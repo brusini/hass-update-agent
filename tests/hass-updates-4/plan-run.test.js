@@ -1,0 +1,94 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { runCode } = require('../n8n-code-harness');
+const { WF, NOW, row, coreRow } = require('./fixtures');
+
+const plan = (rows, now = NOW, timezone) => runCode({ workflow: WF, node: 'Code: plan run', input: rows, now, timezone })
+  .then(r => r.items);
+
+test('one approved add-on inside the window is installed', async () => {
+  const out = await plan([row()]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0]._action, 'install');
+  assert.equal(out[0].id, 2925);
+  assert.equal(out[0].EntityId, 'update.plex_media_server_update');
+});
+
+test('only one row per run, the oldest id first', async () => {
+  const out = await plan([row({ id: 3001 }), row({ id: 2990 }), row({ id: 3100 })]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].id, 2990);
+});
+
+test('a busy row is the lock: the run only verifies', async () => {
+  const out = await plan([row(), row({ id: 2930, Status: 'installing' }), row({ id: 2931, Status: 'verifying' })]);
+  assert.deepEqual(out.map(i => [i._action, i.id]), [['verify', 2930], ['verify', 2931]]);
+});
+
+test('verification runs outside the install window', async () => {
+  const out = await plan([row({ Status: 'verifying' })], '2026-09-22T21:40:00.000Z');
+  assert.equal(out[0]._action, 'verify');
+});
+
+test('the window is 10:00-19:59 in the time zone of n8n (Europe/Berlin in the tests)', async () => {
+  const at = async (iso) => (await plan([row()], iso))[0];
+  assert.equal((await at('2026-09-22T07:59:00.000Z'))._action, 'idle');   // 09:59 CEST
+  assert.equal((await at('2026-09-22T08:00:00.000Z'))._action, 'install'); // 10:00 CEST
+  assert.equal((await at('2026-09-22T17:59:00.000Z'))._action, 'install'); // 19:59 CEST
+  const late = await at('2026-09-22T18:00:00.000Z');                      // 20:00 CEST
+  assert.equal(late._action, 'idle');
+  assert.match(late.reason, /outside the install window \(hour 20\)/);
+  // Winter time: 10:00 CET is 09:00 UTC.
+  assert.equal((await at('2026-12-01T08:59:00.000Z'))._action, 'idle');
+  assert.equal((await at('2026-12-01T09:00:00.000Z'))._action, 'install');
+});
+
+test('approved rows of other classes wait', async () => {
+  for (const UpdateClass of ['os', 'supervisor', 'hacs']) {
+    const out = await plan([row({ UpdateClass, EntityId: 'update.other' })]);
+    assert.equal(out[0]._action, 'idle', UpdateClass);
+    assert.match(out[0].reason, /none of an installable class/);
+    assert.equal(out[0].approved, 1);
+  }
+});
+
+test('an add-on is picked over an older row of a class that is not installed', async () => {
+  const out = await plan([row({ id: 2800, UpdateClass: 'hacs' }), row({ id: 2925 })]);
+  assert.equal(out[0]._action, 'install');
+  assert.equal(out[0].id, 2925);
+});
+
+// History §8 item 40.
+test('an approved core row is installed like an add-on: same window, oldest id first, one per run', async () => {
+  const out = await plan([coreRow()]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0]._action, 'install');
+  assert.equal(out[0].EntityId, 'update.home_assistant_core_update');
+  assert.equal((await plan([coreRow()], '2026-09-22T18:00:00.000Z'))[0]._action, 'idle');   // 20:00 CEST
+  const both = await plan([row({ id: 2980 }), coreRow()]);
+  assert.deepEqual(both.map(i => i.id), [2970]);
+});
+
+test('a busy core row is the lock for every other install', async () => {
+  const out = await plan([row(), coreRow({ Status: 'verifying' })]);
+  assert.deepEqual(out.map(i => [i._action, i.id]), [['verify', 2970]]);
+});
+
+test('nothing approved is idle', async () => {
+  const out = await plan([]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0]._action, 'idle');
+  assert.equal(out[0].reason, 'nothing approved');
+});
+
+test('an empty Data Table item ({}) is ignored', async () => {
+  const out = await plan([{}]);
+  assert.equal(out[0]._action, 'idle');
+});
+
+test('the window follows the time zone of n8n, not a zone of its own', async () => {
+  // 08:00 UTC is 10:00 in Berlin, 04:00 in New York; 14:00 UTC is 10:00 in New York.
+  assert.equal((await plan([row()], '2026-09-22T08:00:00.000Z', 'America/New_York'))[0]._action, 'idle');
+  assert.equal((await plan([row()], '2026-09-22T14:00:00.000Z', 'America/New_York'))[0]._action, 'install');
+});

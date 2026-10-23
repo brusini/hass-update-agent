@@ -1,0 +1,201 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { runCode } = require('../n8n-code-harness');
+const { WF, NOW, row, coreRow } = require('./fixtures');
+
+const build = (items) => runCode({ workflow: WF, node: 'Code: build message', input: items, now: NOW })
+  .then(r => r.items);
+
+test('install started: a reply to the verdict message', async () => {
+  const [out] = await build([row({ Status: 'verifying' })]);
+  assert.equal(out._send, true);
+  assert.equal(out.replyTo, 14);
+  assert.equal(out.rowId, 2925);
+  assert.equal(out.text, '⏳ Installing <b>Plex Media Server Update</b>: 4.1.0 → 4.1.1\nBackup requested before the install');
+});
+
+test('done with a backup slug', async () => {
+  const [out] = await build([row({ Status: 'done', VerifyResult: 'ok', BackupSlug: '9a1c2b3d' })]);
+  assert.equal(out.text, '✅ Installed: <b>Plex Media Server Update</b> 4.1.1\nBackup: <code>9a1c2b3d</code>');
+});
+
+test('done while the add-on stays not running as before (ok_not_running)', async () => {
+  const [out] = await build([row({ Status: 'done', VerifyResult: 'ok_not_running', BackupSlug: '9a1c2b3d',
+    Signals: JSON.stringify({ addon_state: 'error' }) })]);
+  assert.equal(out.text, '✅ Installed: <b>Plex Media Server Update</b> 4.1.1\n'
+    + 'Add-on not running — as before the update (was: error)\nBackup: <code>9a1c2b3d</code>');
+  assert.equal(out._problemButton, true);
+});
+
+test('done, backup requested (Supervisor never names it: history §8 item 31)', async () => {
+  const [out] = await build([row({ Status: 'done' })]);
+  assert.match(out.text, /Backup: requested from HA$/);
+});
+
+// ── Log check of Code: check verify (history §8 item 67) ──
+
+test('done with a clean log: no log line', async () => {
+  const [out] = await build([row({ Status: 'done', VerifyResult: 'ok', Error: 'log: new=0 repeated=2 lines=9 window=20m' })]);
+  assert.equal(out.text, '✅ Installed: <b>Plex Media Server Update</b> 4.1.1\nBackup: requested from HA');
+});
+
+test('done with new errors in the log: a warning with the lines, HTML escaped', async () => {
+  const [out] = await build([row({ Status: 'done', VerifyResult: 'ok',
+    Error: 'log: new=3 repeated=1 lines=40 window=21m | [11:45:00] ERROR: <db> is locked ×2 ‖ nginx: [emerg] host not found' })]);
+  assert.equal(out.text, '✅ Installed: <b>Plex Media Server Update</b> 4.1.1\n'
+    + '⚠️ New errors in the log after the start: 3\n'
+    + '<code>[11:45:00] ERROR: &lt;db&gt; is locked ×2</code>\n'
+    + '<code>nginx: [emerg] host not found</code>\n'
+    + 'Backup: requested from HA');
+  assert.equal(out._problemButton, true);
+});
+
+test('done, the log check failed: said plainly, without a warning sign', async () => {
+  const cases = [
+    ['log: not read (400 - "Invalid range header")', 'Log not checked: not read (400 - "Invalid range header")'],
+    ['log: unparsed', 'Log not checked: format not recognised'],
+    ['log: window short', 'Log not checked: the log does not reach back to the install'],
+  ];
+  for (const [error, line] of cases) {
+    const [out] = await build([row({ Status: 'done', VerifyResult: 'ok', Error: error })]);
+    assert.equal(out.text, `✅ Installed: <b>Plex Media Server Update</b> 4.1.1\n${line}\nBackup: requested from HA`);
+  }
+});
+
+test('failed with a log part: the reason, then the log lines', async () => {
+  const [out] = await build([row({ Status: 'failed', VerifyResult: 'timeout',
+    Error: 'add-on not started 20 min after the install: installed 4.1.1, add-on stopped; '
+      + 'log: new=1 repeated=0 lines=9 window=20m | [11:41:00] ERROR: Config file not found' })]);
+  assert.match(out.text, /\nReason: add-on not started 20 min after the install: installed 4\.1\.1, add-on stopped\n/);
+  assert.match(out.text, /\nFrom the log:\n<code>\[11:41:00\] ERROR: Config file not found<\/code>\nBackup: /);
+});
+
+test('failed, the log not read: said after the reason', async () => {
+  const [out] = await build([row({ Status: 'failed', VerifyResult: 'timeout',
+    Error: 'add-on not started 20 min after the install: x; log: not read (502 - Bad Gateway)' })]);
+  assert.match(out.text, /\nReason: add-on not started 20 min after the install: x\nLog not checked: not read \(502 - Bad Gateway\)\n/);
+});
+
+test('failed: reason, backup and rollback hint, HTML escaped', async () => {
+  const [out] = await build([row({ Status: 'failed', VerifyResult: 'timeout', BackupSlug: '9a1c2b3d',
+    Error: 'update.install failed: 400 - <html>' })]);
+  assert.match(out.text, /^❌ Install failed: <b>Plex Media Server Update<\/b> 4\.1\.1\n/);
+  assert.match(out.text, /Reason: update\.install failed: 400 - &lt;html&gt;\n/);
+  assert.match(out.text, /Backup: <code>9a1c2b3d<\/code>\n/);
+  assert.match(out.text, /No automatic rollback/);
+});
+
+test('no backup support is said plainly', async () => {
+  const [out] = await build([row({ Status: 'failed', SupportsBackup: false, Error: 'x' })]);
+  assert.match(out.text, /Backup: not supported/);
+});
+
+test('a compare-and-set that matched nothing sends nothing', async () => {
+  const [out] = await build([{}]);
+  assert.equal(out._send, false);
+  assert.equal(out.text, null);
+  assert.equal(out.rowId, null);
+});
+
+test('a row without a verdict message is sent without a reply', async () => {
+  const [out] = await build([row({ Status: 'done', TgMessageId: 0 })]);
+  assert.equal(out._send, true);
+  assert.equal(out.replyTo, 0);
+});
+
+// ── Core (history §8 item 40) ──
+
+const CORE = '<b>Home Assistant Core Update</b>';
+
+test('core, install started: says that HA restarts and when to worry', async () => {
+  const [out] = await build([coreRow({ Status: 'verifying' })]);
+  assert.equal(out.replyTo, 40);
+  assert.equal(out.text, `⏳ Installing ${CORE}: 2026.9.4 → 2026.9.5\n`
+    + 'Home Assistant will restart. A ✅ follows after the check; if it has not arrived within 2 hours, check HA.\n'
+    + 'Backup requested before the install');
+});
+
+test('core, done with every integration loaded: no extra line; the problem button as for add-ons', async () => {
+  const [out] = await build([coreRow({ Status: 'done', VerifyResult: 'ok', Error: 'ha: missing=0 loaded=148' })]);
+  assert.equal(out.text, `✅ Installed: ${CORE} 2026.9.5\nBackup: requested from HA`);
+  assert.equal(out._problemButton, true);
+});
+
+test('core, done with integrations that did not load: a warning with the domains, HTML escaped', async () => {
+  const [out] = await build([coreRow({ Status: 'done', VerifyResult: 'ok', Error: 'ha: missing=2 loaded=146 | sonoff, <x>' })]);
+  assert.equal(out.text, `✅ Installed: ${CORE} 2026.9.5\n`
+    + '⚠️ Integrations present at the analysis did not load: 2 (for reference)\n'
+    + '<code>sonoff, &lt;x&gt;</code>\n'
+    + 'Backup: requested from HA');
+});
+
+test('core, done without a comparison: the reason is said', async () => {
+  const cases = [
+    ['ha: safe mode', '⚠️ Home Assistant is in safe mode: integrations were not compared'],
+    ['ha: no baseline', 'Integrations were not compared: no list from the time of the analysis'],
+    ['ha: not read (no component list)', 'Integrations were not compared: not read (no component list)'],
+  ];
+  for (const [error, line] of cases) {
+    const [out] = await build([coreRow({ Status: 'done', VerifyResult: 'ok', Error: error })]);
+    assert.equal(out.text, `✅ Installed: ${CORE} 2026.9.5\n${line}\nBackup: requested from HA`);
+  }
+});
+
+test('core, rolled back: nothing to restore', async () => {
+  const [out] = await build([coreRow({ Status: 'failed', VerifyResult: 'rolled_back',
+    Error: 'Home Assistant restarted on 2026.9.4: the update was rolled back: installed 2026.9.4' })]);
+  assert.match(out.text, /^❌ Install failed: <b>Home Assistant Core Update<\/b> 2026\.9\.5\nReason: Home Assistant restarted on 2026\.9\.4/);
+  assert.match(out.text, /\nHome Assistant runs 2026\.9\.4 again: the update rolled back by itself\. No backup needs restoring\./);
+  assert.doesNotMatch(out.text, /restore only/);
+  assert.equal(out._problemButton, false);
+});
+
+test('core, recovery mode and timeout: how to get back to the old version, never "restore only this add-on"', async () => {
+  const recovery = (await build([coreRow({ Status: 'failed', VerifyResult: 'recovery_mode', Error: 'Home Assistant started in recovery mode: x' })]))[0];
+  assert.match(recovery.text, /\nHome Assistant started in recovery mode: check configuration\.yaml and restart\. Roll back to 2026\.9\.4: /);
+  const timeout = (await build([coreRow({ Status: 'failed', VerifyResult: 'timeout', Error: 'not finished after 90 min: x' })]))[0];
+  assert.match(timeout.text, /\nNo automatic rollback\. If Home Assistant runs 2026\.9\.4, nothing needs restoring\. Roll back to 2026\.9\.4: /);
+  for (const m of [recovery, timeout]) {
+    assert.match(m.text, /restore Home Assistant only, or <code>ha core update --version 2026\.9\.4<\/code>\.$/);
+    assert.doesNotMatch(m.text, /this add-on/);
+  }
+});
+
+test('an add-on keeps its texts: no restart line, the add-on rollback hint', async () => {
+  const [started] = await build([row({ Status: 'verifying' })]);
+  assert.doesNotMatch(started.text, /will restart/);
+  const [failed] = await build([row({ Status: 'failed', VerifyResult: 'timeout', Error: 'x' })]);
+  assert.match(failed.text, /restore only this add-on\.$/);
+});
+
+// ── The Problem button under the "installed" message (verdict audit step 2, 25.09) ──
+
+test('only the "installed" message carries the problem button', async () => {
+  const out = await build([row({ Status: 'done' }), row({ Status: 'verifying' }), row({ Status: 'failed' }), {}]);
+  assert.deepEqual(out.map(o => o._problemButton), [true, false, false, false]);
+});
+
+test('wiring: done messages go through Telegram: send done with the button, the rest as before', () => {
+  const c = WF.connections;
+  assert.deepEqual(c['IF: message needed'].main[0], [{ node: 'IF: done message', type: 'main', index: 0 }]);
+  assert.deepEqual(c['IF: done message'].main[0], [{ node: 'Telegram: send done', type: 'main', index: 0 }]);
+  assert.deepEqual(c['IF: done message'].main[1], [{ node: 'Telegram: send result', type: 'main', index: 0 }]);
+  assert.deepEqual(c['Telegram: send done'].main[0], [{ node: 'Skip: message sent', type: 'main', index: 0 }]);
+  const node = (name) => WF.nodes.find(n => n.name === name);
+  assert.equal(node('IF: done message').parameters.conditions.conditions[0].leftValue, '={{ $json._problemButton }}');
+  const done = node('Telegram: send done');
+  const result = node('Telegram: send result');
+  assert.equal(done.parameters.replyMarkup, 'inlineKeyboard');
+  assert.deepEqual(done.parameters.inlineKeyboard.rows[0].row.buttons,
+    [{ text: '={{ $json.problemLabel }}', additionalFields: { callback_data: '={{ $json.rowId }}:problem' } }]);
+  for (const k of ['chatId', 'text', 'additionalFields']) assert.deepEqual(done.parameters[k], result.parameters[k], k);
+  assert.equal(done.retryOnFail, result.retryOnFail);
+  assert.equal(done.waitBetweenTries, result.waitBetweenTries);
+  assert.deepEqual(done.credentials, result.credentials);
+});
+
+test('the Problem button is labelled by Code: build message from the catalogue', async () => {
+  const out = await build([row({ Status: 'done' }), {}]);
+  assert.deepEqual(out.map(o => o.problemLabel), ['💥 Problem', '💥 Problem']);
+});

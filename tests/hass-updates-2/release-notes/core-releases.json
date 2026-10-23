@@ -1,0 +1,802 @@
+[
+ {
+  "tag_name": "2026.9.4",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-09-27T09:51:05Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.9.4",
+  "body": "- Turn off Tuya fans when the speed is set to 0% ([@frenck] - [#181972]) ([tuya docs])\r\n- Fix Todoist timed calendar event duration ([@andremmfaria] - [#182121]) ([todoist docs])\r\n- Fix ISEO Argo BLE offering unrelated devices for discovery ([@FezVrasta] - [#182315]) ([iseo_argo_ble docs])\r\n- Bump pyenphase to 4.0.5 ([@catsmanac] - [#182473]) ([enphase_envoy docs]) (dependency)\r\n- Make HTTP security filter scan cost track request target length ([@frenck] - [#182570]) ([http docs])\r\n- Fix HomematicIP Cloud config flow advancing on a rejected PIN ([@frenck] - [#182601]) ([homematicip_cloud docs])\r\n- Fix friends' achievement stats in Xbox integration ([@scardus] - [#182686]) ([xbox docs])\r\n- Fix typo in the Z-Wave controller statistics key ([@balloob] - [#182827]) ([zwave_js docs])\r\n- Log the entity ID in the MQTT group member update message ([@David-Wu1119] - [#182928]) ([mqtt docs])\r\n- Bump pyenphase to 4.0.6 ([@catsmanac] - [#183094]) ([enphase_envoy docs]) (dependency)\r\n- Handle MissingSerial during OpenEVSE entry setup ([@firstof9] - [#183105]) ([openevse docs])\r\n- Bump imgw_pib to 2.5.2 ([@bieniu] - [#183111]) ([imgw_pib docs]) (dependency)\r\n- Bump python-xbox to 0.2.2 ([@tr4nt0r] - [#182072]) ([xbox docs]) (dependency)\r\n- Bump python-xbox to 0.3.0 ([@tr4nt0r] - [#182643]) ([xbox docs]) (dependency)\r\n\r\n[#181088]: https://github.com/home-assistant/core/pull/181088\r\n[#181370]: https://github.com/home-assistant/core/pull/181370\r\n[#181972]: https://github.com/home-assistant/core/pull/181972\r\n[#181976]: https://github.com/home-assistant/core/pull/181976\r\n[#182072]: https://github.com/home-assistant/core/pull/182072\r\n[#182121]: https://github.com/home-assistant/core/pull/182121\r\n[#182315]: https://github.com/home-assistant/core/pull/182315\r\n[#182473]: https://github.com/home-assistant/core/pull/182473\r\n[#182570]: https://github.com/home-assistant/core/pull/182570\r\n[#182582]: https://github.com/home-assistant/core/pull/182582\r\n[#182601]: https://github.com/home-assistant/core/pull/182601\r\n[#182643]: https://github.com/home-assistant/core/pull/182643\r\n[#182686]: https://github.com/home-assistant/core/pull/182686\r\n[#182827]: https://github.com/home-assistant/core/pull/182827\r\n[#182928]: https://github.com/home-assistant/core/pull/182928\r\n[#183094]: https://github.com/home-assistant/core/pull/183094\r\n[#183105]: https://github.com/home-assistant/core/pull/183105\r\n[#183111]: https://github.com/home-assistant/core/pull/183111\r\n[@David-Wu1119]: https://github.com/David-Wu1119\r\n[@FezVrasta]: https://github.com/FezVrasta\r\n[@andremmfaria]: https://github.com/andremmfaria\r\n[@balloob]: https://github.com/balloob\r\n[@bieniu]: https://github.com/bieniu\r\n[@catsmanac]: https://github.com/catsmanac\r\n[@firstof9]: https://github.com/firstof9\r\n[@frenck]: https://github.com/frenck\r\n[@scardus]: https://github.com/scardus\r\n[@tr4nt0r]: https://github.com/tr4nt0r\r\n[abode docs]: https://www.home-assistant.io/integrations/abode/\r\n[actron_air docs]: https://www.home-assistant.io/integrations/actron_air/\r\n[enphase_envoy docs]: https://www.home-assistant.io/integrations/enphase_envoy/\r\n[homematicip_cloud docs]: https://www.home-assistant.io/integrations/homematicip_cloud/\r\n[http docs]: https://www.home-assistant.io/integrations/http/\r\n[imgw_pib docs]: https://www.home-assistant.io/integrations/imgw_pib/\r\n[iseo_argo_ble docs]: https://www.home-assistant.io/integrations/iseo_argo_ble/\r\n[mqtt docs]: https://www.home-assistant.io/integrations/mqtt/\r\n[openevse docs]: https://www.home-assistant.io/integrations/openevse/\r\n[todoist docs]: https://www.home-assistant.io/integrations/todoist/\r\n[tuya docs]: https://www.home-assistant.io/integrations/tuya/\r\n[xbox docs]: https://www.home-assistant.io/integrations/xbox/\r\n[zwave_js docs]: https://www.home-assistant.io/integrations/zwave_js/"
+ },
+ {
+  "tag_name": "2026.9.3",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-09-18T12:11:05Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.9.3",
+  "body": "- Fix EnergyZero market price regression ([@klaasnicolaas] - [#181230]) ([energyzero docs])\r\n- Require the IRK in the Private BLE Device config flow ([@frenck] - [#181969]) ([private_ble_device docs])\r\n- Keep the known Bond host when zeroconf still announces it ([@frenck] - [#181975]) ([bond docs])\r\n- Fix function name in external statistics mean_type message ([@Booyaka101] - [#182031]) ([recorder docs])\r\n- Fix Matter cover entity not created when tilt attribute is null for Shelly devices ([@jowi24] - [#182042]) ([matter docs])\r\n- Bump holidays to 0.104 ([@gjohansson-ST] - [#182044]) ([workday docs]) ([holiday docs]) (dependency)\r\n- Bump pylutron to 0.4.4 ([@cdheiser] - [#182049]) ([lutron docs]) (dependency)\r\n- Make Nest climate turn_on idempotent ([@allenporter] - [#182086]) ([nest docs])\r\n- Increase Hot Spring polling interval to 60 seconds ([@Moustachauve] - [#182150]) ([hotspring docs])\r\n- Fix Google Tasks error handling on DNS failure ([@joostlek] - [#182195]) ([google_tasks docs])\r\n- Fix Alexa doorbell raises error in state report becase the return status is NO_CONTENT ([@jbouwh] - [#182209]) ([alexa docs])\r\n- Bump hassil to 3.12.1 ([@synesthesiam] - [#182213]) ([conversation docs]) ([assist_satellite docs]) (dependency)\r\n- Encrypt and decrypt supervisor.tar in backup rewrites ([@agners] - [#182220]) ([backup docs])\r\n- Bump waterfurnace to 1.9.2 ([@sdague] - [#182019]) ([waterfurnace docs]) (dependency)\r\n- Bump waterfurnace to 1.9.7 ([@sdague] - [#182263]) ([waterfurnace docs]) (dependency)\r\n- Redact the AirVisual API key in debug logging ([@frenck] - [#182280]) ([airvisual docs])\r\n- Fix Spotify reauth crash when config entry data lacks \"id\" ([@joostlek] - [#182290]) ([spotify docs])\r\n- Validate username during onboarding before creating a new user ([@edenhaus] - [#182320]) ([onboarding docs])\r\n- Fix missing f-string prefix in wiz error message ([@David-Wu1119] - [#182363]) ([wiz docs])\r\n- Fix IMAP custom data event template option not reset when cleared ([@jbouwh] - [#182377]) ([imap docs])\r\n- Fix duplicate devices in Airthings BLE on incomplete read ([@joostlek] - [#182417]) ([airthings_ble docs])\r\n- Log exception when api fails in WAQI ([@chemelli74] - [#182419]) ([waqi docs])\r\n- bump aioamazondevices to 15.2.0 ([@jamesonuk] - [#182204]) ([alexa_devices docs]) (dependency)\r\n- Bump aioamazondevices to 16.3.0 ([@chemelli74] - [#182438]) ([alexa_devices docs]) (dependency)\r\n- Bump reolink_aio to 0.21.17 ([@starkillerOG] - [#182472]) ([reolink docs]) (dependency)\r\n\r\n[#181088]: https://github.com/home-assistant/core/pull/181088\r\n[#181230]: https://github.com/home-assistant/core/pull/181230\r\n[#181370]: https://github.com/home-assistant/core/pull/181370\r\n[#181969]: https://github.com/home-assistant/core/pull/181969\r\n[#181975]: https://github.com/home-assistant/core/pull/181975\r\n[#181976]: https://github.com/home-assistant/core/pull/181976\r\n[#182019]: https://github.com/home-assistant/core/pull/182019\r\n[#182031]: https://github.com/home-assistant/core/pull/182031\r\n[#182042]: https://github.com/home-assistant/core/pull/182042\r\n[#182044]: https://github.com/home-assistant/core/pull/182044\r\n[#182049]: https://github.com/home-assistant/core/pull/182049\r\n[#182086]: https://github.com/home-assistant/core/pull/182086\r\n[#182150]: https://github.com/home-assistant/core/pull/182150\r\n[#182195]: https://github.com/home-assistant/core/pull/182195\r\n[#182204]: https://github.com/home-assistant/core/pull/182204\r\n[#182209]: https://github.com/home-assistant/core/pull/182209\r\n[#182213]: https://github.com/home-assistant/core/pull/182213\r\n[#182220]: https://github.com/home-assistant/core/pull/182220\r\n[#182263]: https://github.com/home-assistant/core/pull/182263\r\n[#182280]: https://github.com/home-assistant/core/pull/182280\r\n[#182290]: https://github.com/home-assistant/core/pull/182290\r\n[#182320]: https://github.com/home-assistant/core/pull/182320\r\n[#182363]: https://github.com/home-assistant/core/pull/182363\r\n[#182377]: https://github.com/home-assistant/core/pull/182377\r\n[#182417]: https://github.com/home-assistant/core/pull/182417\r\n[#182419]: https://github.com/home-assistant/core/pull/182419\r\n[#182438]: https://github.com/home-assistant/core/pull/182438\r\n[#182472]: https://github.com/home-assistant/core/pull/182472\r\n[@Booyaka101]: https://github.com/Booyaka101\r\n[@David-Wu1119]: https://github.com/David-Wu1119\r\n[@Moustachauve]: https://github.com/Moustachauve\r\n[@agners]: https://github.com/agners\r\n[@allenporter]: https://github.com/allenporter\r\n[@cdheiser]: https://github.com/cdheiser\r\n[@chemelli74]: https://github.com/chemelli74\r\n[@edenhaus]: https://github.com/edenhaus\r\n[@frenck]: https://github.com/frenck\r\n[@gjohansson-ST]: https://github.com/gjohansson-ST\r\n[@jamesonuk]: https://github.com/jamesonuk\r\n[@jbouwh]: https://github.com/jbouwh\r\n[@joostlek]: https://github.com/joostlek\r\n[@jowi24]: https://github.com/jowi24\r\n[@klaasnicolaas]: https://github.com/klaasnicolaas\r\n[@sdague]: https://github.com/sdague\r\n[@starkillerOG]: https://github.com/starkillerOG\r\n[@synesthesiam]: https://github.com/synesthesiam\r\n[abode docs]: https://www.home-assistant.io/integrations/abode/\r\n[actron_air docs]: https://www.home-assistant.io/integrations/actron_air/\r\n[airthings_ble docs]: https://www.home-assistant.io/integrations/airthings_ble/\r\n[airvisual docs]: https://www.home-assistant.io/integrations/airvisual/\r\n[alexa docs]: https://www.home-assistant.io/integrations/alexa/\r\n[alexa_devices docs]: https://www.home-assistant.io/integrations/alexa_devices/\r\n[assist_satellite docs]: https://www.home-assistant.io/integrations/assist_satellite/\r\n[backup docs]: https://www.home-assistant.io/integrations/backup/\r\n[bond docs]: https://www.home-assistant.io/integrations/bond/\r\n[conversation docs]: https://www.home-assistant.io/integrations/conversation/\r\n[energyzero docs]: https://www.home-assistant.io/integrations/energyzero/\r\n[google_tasks docs]: https://www.home-assistant.io/integrations/google_tasks/\r\n[holiday docs]: https://www.home-assistant.io/integrations/holiday/\r\n[hotspring docs]: https://www.home-assistant.io/integrations/hotspring/\r\n[imap docs]: https://www.home-assistant.io/integrations/imap/\r\n[lutron docs]: https://www.home-assistant.io/integrations/lutron/\r\n[matter docs]: https://www.home-assistant.io/integrations/matter/\r\n[nest docs]: https://www.home-assistant.io/integrations/nest/\r\n[onboarding docs]: https://www.home-assistant.io/integrations/onboarding/\r\n[private_ble_device docs]: https://www.home-assistant.io/integrations/private_ble_device/\r\n[recorder docs]: https://www.home-assistant.io/integrations/recorder/\r\n[reolink docs]: https://www.home-assistant.io/integrations/reolink/\r\n[spotify docs]: https://www.home-assistant.io/integrations/spotify/\r\n[waqi docs]: https://www.home-assistant.io/integrations/waqi/\r\n[waterfurnace docs]: https://www.home-assistant.io/integrations/waterfurnace/\r\n[wiz docs]: https://www.home-assistant.io/integrations/wiz/\r\n[workday docs]: https://www.home-assistant.io/integrations/workday/"
+ },
+ {
+  "tag_name": "2026.9.2",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-09-11T19:40:36Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.9.2",
+  "body": "- Normalize Hive auth username before login ([@Oluwatobi-Mustapha] - [#168827]) ([hive docs])\r\n- Don't mutate the module level Roomba SENSORS list ([@jasondillingham] - [#181107]) ([roomba docs])\r\n- Fix Openhome players becoming unavailable between polls ([@bazwilliams] - [#181238]) ([openhome docs]) (dependency)\r\n- Clear webostv source when the current app is not in the source list ([@darkrain-nl] - [#181381]) ([webostv docs])\r\n- Bump adext to 0.4.7 ([@Chang-Jin-Lee] - [#181384]) ([alarmdecoder docs]) (dependency)\r\n- Bump midea-local to 11.0.1 ([@chemelli74] - [#181405]) ([midea docs]) (dependency)\r\n- Drop the unknown-app sentinel from vizio app_name on non-app inputs ([@raman325] - [#181417]) ([vizio docs])\r\n- Add l/min unit mapping to nibe_heatpump sensors ([@frankkopp] - [#181433]) ([nibe_heatpump docs])\r\n- Bump airos to 0.6.12 ([@CoMPaTech] - [#181473]) ([airos docs]) (dependency)\r\n- Bump gcal-sync to 9.1.1 ([@allenporter] - [#181499]) ([google docs]) (dependency)\r\n- Add volume filter DF Portainer ([@erwindouna] - [#181510]) ([portainer docs])\r\n- Bump satel_integra to 1.4.0 ([@Tommatheussen] - [#180960]) ([satel_integra docs]) (dependency)\r\n- Bump satel-integra to 1.5.0 ([@Tommatheussen] - [#181523]) ([satel_integra docs]) (dependency)\r\n- Bump aiortm to 0.20.1 ([@MartinHjelmare] - [#181524]) ([remember_the_milk docs]) (dependency)\r\n- Fix unique_id for service entities in Alexa Devices ([@chemelli74] - [#181526]) ([alexa_devices docs])\r\n- Handle monitoring failure for Satel Integra ([@Tommatheussen] - [#181548]) ([satel_integra docs])\r\n- Fix Vizio soundbars requiring authentication ([@raman325] - [#181556]) ([vizio docs])\r\n- Bump vizaio to 0.6.2 ([@raman325] - [#181562]) ([vizio docs]) (dependency)\r\n- Improve error messages in remote_calendar ([@allenporter] - [#181571]) ([remote_calendar docs])\r\n- Update local_todo to explicitly specify UTF-8 encoding for ICS storage ([@allenporter] - [#181578]) ([local_todo docs])\r\n- Repair local_todo malformed ICS files with CRLF newlines on setup ([@allenporter] - [#181581]) ([local_todo docs])\r\n- Redact credentials from go2rtc server log output ([@balloob] - [#181583]) ([go2rtc docs])\r\n- Fix MCP client double initialize in config flow ([@allenporter] - [#181594]) ([mcp docs])\r\n- Increase HTTP timeout in remote_calendar ([@allenporter] - [#181599]) ([remote_calendar docs])\r\n- Bound Tesla Fleet vehicle first refresh with a timeout ([@Bre77] - [#181606]) ([tesla_fleet docs])\r\n- Bump ZHA to 2.2.2, zha-quirks to 2.2.2 ([@TheJulianJES] - [#181610]) ([zha docs]) (dependency)\r\n- Retry ViCare setup when the API quota is spent ([@lackas] - [#181629]) ([vicare docs])\r\n- Bump actron-neo-api to 0.5.16 ([@kclif9] - [#181639]) ([actron_air docs])\r\n- Rename Xbox follower sensor name to 'Followers' ([@neyzm] - [#181654]) ([xbox docs])\r\n- Fix shared wakelock across Tesla Fleet vehicles ([@Bre77] - [#181658]) ([tesla_fleet docs])\r\n- Nest climate: recompute supported_features from live device traits ([@rqi14] - [#181660]) ([nest docs])\r\n- Bump waterfurnace to 1.9.0 ([@sdague] - [#181746]) ([waterfurnace docs]) (dependency)\r\n- Bump python-roborock to 7.4.1 ([@piitaya] - [#181754]) ([roborock docs]) (dependency)\r\n- Retry sftp_storage setup when the SSH connection fails ([@lackas] - [#181769]) ([sftp_storage docs])\r\n- Stream usage prediction events instead of loading them into memory ([@balloob] - [#181770]) ([usage_prediction docs])\r\n- Bump pyatag to 0.3.7.1 ([@JamieMagee] - [#181796]) ([atag docs]) (dependency)\r\n- Do not fail esphome setup when Supervisor is not ready ([@balloob] - [#181805]) ([esphome docs])\r\n- Report UniFi WAN latency as unknown when a monitor is unresponsive ([@sdelmas] - [#181809]) ([unifi docs])\r\n- Bump PyViCare to 2.62.1 ([@lackas] - [#181830]) ([vicare docs]) (dependency)\r\n- Bump reolink_aio to 0.21.16 ([@starkillerOG] - [#181861]) ([reolink docs]) (dependency)\r\n- Use PKCE for Weheat OAuth2 authorization ([@barryvdh] - [#181881]) ([weheat docs])\r\n- Bump python-roborock to 7.4.2 ([@allenporter] - [#181907]) ([roborock docs]) (dependency)\r\n- Preserve form values on error in Remote Calendar config flow ([@allenporter] - [#181908]) ([remote_calendar docs])\r\n- Fix MELCloud Home energy interval ([@erwindouna] - [#181937]) ([melcloud_home docs])\r\n- bump pyenphase to 4.0.3 ([@catsmanac] - [#181940]) ([enphase_envoy docs]) (dependency)\r\n- Update frontend to 20260826.7 ([@bramkragten] - [#181950]) ([frontend docs]) (dependency)\r\n\r\n[#168827]: https://github.com/home-assistant/core/pull/168827\r\n[#180960]: https://github.com/home-assistant/core/pull/180960\r\n[#181088]: https://github.com/home-assistant/core/pull/181088\r\n[#181107]: https://github.com/home-assistant/core/pull/181107\r\n[#181238]: https://github.com/home-assistant/core/pull/181238\r\n[#181370]: https://github.com/home-assistant/core/pull/181370\r\n[#181381]: https://github.com/home-assistant/core/pull/181381\r\n[#181384]: https://github.com/home-assistant/core/pull/181384\r\n[#181405]: https://github.com/home-assistant/core/pull/181405\r\n[#181417]: https://github.com/home-assistant/core/pull/181417\r\n[#181433]: https://github.com/home-assistant/core/pull/181433\r\n[#181473]: https://github.com/home-assistant/core/pull/181473\r\n[#181499]: https://github.com/home-assistant/core/pull/181499\r\n[#181510]: https://github.com/home-assistant/core/pull/181510\r\n[#181523]: https://github.com/home-assistant/core/pull/181523\r\n[#181524]: https://github.com/home-assistant/core/pull/181524\r\n[#181526]: https://github.com/home-assistant/core/pull/181526\r\n[#181548]: https://github.com/home-assistant/core/pull/181548\r\n[#181556]: https://github.com/home-assistant/core/pull/181556\r\n[#181562]: https://github.com/home-assistant/core/pull/181562\r\n[#181571]: https://github.com/home-assistant/core/pull/181571\r\n[#181578]: https://github.com/home-assistant/core/pull/181578\r\n[#181581]: https://github.com/home-assistant/core/pull/181581\r\n[#181583]: https://github.com/home-assistant/core/pull/181583\r\n[#181594]: https://github.com/home-assistant/core/pull/181594\r\n[#181599]: https://github.com/home-assistant/core/pull/181599\r\n[#181606]: https://github.com/home-assistant/core/pull/181606\r\n[#181610]: https://github.com/home-assistant/core/pull/181610\r\n[#181629]: https://github.com/home-assistant/core/pull/181629\r\n[#181639]: https://github.com/home-assistant/core/pull/181639\r\n[#181654]: https://github.com/home-assistant/core/pull/181654\r\n[#181658]: https://github.com/home-assistant/core/pull/181658\r\n[#181660]: https://github.com/home-assistant/core/pull/181660\r\n[#181746]: https://github.com/home-assistant/core/pull/181746\r\n[#181754]: https://github.com/home-assistant/core/pull/181754\r\n[#181769]: https://github.com/home-assistant/core/pull/181769\r\n[#181770]: https://github.com/home-assistant/core/pull/181770\r\n[#181796]: https://github.com/home-assistant/core/pull/181796\r\n[#181805]: https://github.com/home-assistant/core/pull/181805\r\n[#181809]: https://github.com/home-assistant/core/pull/181809\r\n[#181830]: https://github.com/home-assistant/core/pull/181830\r\n[#181861]: https://github.com/home-assistant/core/pull/181861\r\n[#181881]: https://github.com/home-assistant/core/pull/181881\r\n[#181907]: https://github.com/home-assistant/core/pull/181907\r\n[#181908]: https://github.com/home-assistant/core/pull/181908\r\n[#181937]: https://github.com/home-assistant/core/pull/181937\r\n[#181940]: https://github.com/home-assistant/core/pull/181940\r\n[#181950]: https://github.com/home-assistant/core/pull/181950\r\n[@Bre77]: https://github.com/Bre77\r\n[@Chang-Jin-Lee]: https://github.com/Chang-Jin-Lee\r\n[@CoMPaTech]: https://github.com/CoMPaTech\r\n[@JamieMagee]: https://github.com/JamieMagee\r\n[@MartinHjelmare]: https://github.com/MartinHjelmare\r\n[@Oluwatobi-Mustapha]: https://github.com/Oluwatobi-Mustapha\r\n[@TheJulianJES]: https://github.com/TheJulianJES\r\n[@Tommatheussen]: https://github.com/Tommatheussen\r\n[@allenporter]: https://github.com/allenporter\r\n[@balloob]: https://github.com/balloob\r\n[@barryvdh]: https://github.com/barryvdh\r\n[@bazwilliams]: https://github.com/bazwilliams\r\n[@bramkragten]: https://github.com/bramkragten\r\n[@catsmanac]: https://github.com/catsmanac\r\n[@chemelli74]: https://github.com/chemelli74\r\n[@darkrain-nl]: https://github.com/darkrain-nl\r\n[@erwindouna]: https://github.com/erwindouna\r\n[@frankkopp]: https://github.com/frankkopp\r\n[@frenck]: https://github.com/frenck\r\n[@jasondillingham]: https://github.com/jasondillingham\r\n[@kclif9]: https://github.com/kclif9\r\n[@lackas]: https://github.com/lackas\r\n[@neyzm]: https://github.com/neyzm\r\n[@piitaya]: https://github.com/piitaya\r\n[@raman325]: https://github.com/raman325\r\n[@rqi14]: https://github.com/rqi14\r\n[@sdague]: https://github.com/sdague\r\n[@sdelmas]: https://github.com/sdelmas\r\n[@starkillerOG]: https://github.com/starkillerOG\r\n[abode docs]: https://www.home-assistant.io/integrations/abode/\r\n[actron_air docs]: https://www.home-assistant.io/integrations/actron_air/\r\n[airos docs]: https://www.home-assistant.io/integrations/airos/\r\n[alarmdecoder docs]: https://www.home-assistant.io/integrations/alarmdecoder/\r\n[alexa_devices docs]: https://www.home-assistant.io/integrations/alexa_devices/\r\n[atag docs]: https://www.home-assistant.io/integrations/atag/\r\n[enphase_envoy docs]: https://www.home-assistant.io/integrations/enphase_envoy/\r\n[esphome docs]: https://www.home-assistant.io/integrations/esphome/\r\n[frontend docs]: https://www.home-assistant.io/integrations/frontend/\r\n[go2rtc docs]: https://www.home-assistant.io/integrations/go2rtc/\r\n[google docs]: https://www.home-assistant.io/integrations/google/\r\n[hive docs]: https://www.home-assistant.io/integrations/hive/\r\n[local_todo docs]: https://www.home-assistant.io/integrations/local_todo/\r\n[mcp docs]: https://www.home-assistant.io/integrations/mcp/\r\n[melcloud_home docs]: https://www.home-assistant.io/integrations/melcloud_home/\r\n[midea docs]: https://www.home-assistant.io/integrations/midea/\r\n[nest docs]: https://www.home-assistant.io/integrations/nest/\r\n[nibe_heatpump docs]: https://www.home-assistant.io/integrations/nibe_heatpump/\r\n[openhome docs]: https://www.home-assistant.io/integrations/openhome/\r\n[portainer docs]: https://www.home-assistant.io/integrations/portainer/\r\n[remember_the_milk docs]: https://www.home-assistant.io/integrations/remember_the_milk/\r\n[remote_calendar docs]: https://www.home-assistant.io/integrations/remote_calendar/\r\n[reolink docs]: https://www.home-assistant.io/integrations/reolink/\r\n[roborock docs]: https://www.home-assistant.io/integrations/roborock/\r\n[roomba docs]: https://www.home-assistant.io/integrations/roomba/\r\n[satel_integra docs]: https://www.home-assistant.io/integrations/satel_integra/\r\n[sftp_storage docs]: https://www.home-assistant.io/integrations/sftp_storage/\r\n[tesla_fleet docs]: https://www.home-assistant.io/integrations/tesla_fleet/\r\n[unifi docs]: https://www.home-assistant.io/integrations/unifi/\r\n[usage_prediction docs]: https://www.home-assistant.io/integrations/usage_prediction/\r\n[vicare docs]: https://www.home-assistant.io/integrations/vicare/\r\n[vizio docs]: https://www.home-assistant.io/integrations/vizio/\r\n[waterfurnace docs]: https://www.home-assistant.io/integrations/waterfurnace/\r\n[webostv docs]: https://www.home-assistant.io/integrations/webostv/\r\n[weheat docs]: https://www.home-assistant.io/integrations/weheat/\r\n[xbox docs]: https://www.home-assistant.io/integrations/xbox/\r\n[zha docs]: https://www.home-assistant.io/integrations/zha/"
+ },
+ {
+  "tag_name": "2026.9.1",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-09-05T12:54:55Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.9.1",
+  "body": "- Fix SMTP attaching valid images as files when content sniffing fails ([@Chang-Jin-Lee] - [#176774]) ([smtp docs])\r\n- Warn that removing an app deletes its data in repair flows ([@agners] - [#181009]) ([hassio docs])\r\n- Fix receive backup streaming ([@MartinHjelmare] - [#181012]) ([backup docs])\r\n- Fix potential deadlock in receive_file backup util ([@emontnemery] - [#181070]) ([backup docs])\r\n- Add missing state_class for miele filling level sensors ([@astrandb] - [#181093]) ([miele docs])\r\n- Update python-roborock to 7.2.3 ([@Lash-L] - [#181096]) ([roborock docs])\r\n- Bump vizaio to 0.6.1 for vizio state_extended 404 fallback fix ([@raman325] - [#181131]) ([vizio docs]) (dependency)\r\n- Stop rounding Amber Electric prices to 2 decimal places ([@romeovan] - [#181157]) ([amberelectric docs])\r\n- Fix host override ignored in UniFi Protect public-only mode ([@RaHehl] - [#181176]) ([unifiprotect docs])\r\n- Purge unreachable deleted devices on device registry load ([@emontnemery] - [#181207])\r\n- Bump pydaikin to 2.19.1 (hotfix) ([@GhislainC] - [#181219]) ([daikin docs]) (dependency)\r\n- Fix Besen config flow schema serialization ([@moryoav] - [#181223]) ([besen docs])\r\n- Speed up lookup of colliding orphans in device registry ([@arturpragacz] - [#181244])\r\n- Revert orjson to 3.11.9 ([@emontnemery] - [#181245]) (dependency)\r\n- Bump aioflo to 2026.9.3 and scope Flo consumption by device ([@BradKollmyer] - [#181246]) ([flo docs])\r\n- Bump serialx to 1.10.0 ([@puddly] - [#181249]) ([serial docs]) ([usb docs])\r\n- Bump env-canada to 0.19.2 ([@michaeldavie] - [#181250]) ([environment_canada docs]) (dependency)\r\n- Bump python-hotspring to 2.1.0 (hotfix) ([@Moustachauve] - [#181256]) ([hotspring docs]) (dependency)\r\n- Bump samsung-exlink to 1.1.1 ([@balloob] - [#181260]) ([samsung_exlink docs]) (dependency)\r\n- Reject Hot Spring Spa Network Adapter (SNA) in config flow (hotfix) ([@Moustachauve] - [#181261]) ([hotspring docs])\r\n- Update knx-frontend to 2026.9.4.63549 ([@farmio] - [#181268]) ([knx docs]) (dependency)\r\n- Allow empty motionEye usernames ([@frenck] - [#181270]) ([motioneye docs])\r\n- Handle Tradfri devices without a firmware version ([@frenck] - [#181276]) ([tradfri docs])\r\n- Update frontend to 20260826.6 ([@bramkragten] - [#181293]) ([frontend docs]) (dependency)\r\n- Bump reolink_aio to 0.21.15 ([@starkillerOG] - [#181300]) ([reolink docs]) (dependency)\r\n- Bump pylitterbot to 2025.6.5 ([@natekspencer] - [#181346]) ([litterrobot docs]) (dependency)\r\n- Bump uiprotect to 16.6.1 ([@RaHehl] - [#180670]) ([unifiprotect docs]) (dependency)\r\n\r\n[#176774]: https://github.com/home-assistant/core/pull/176774\r\n[#180670]: https://github.com/home-assistant/core/pull/180670\r\n[#181009]: https://github.com/home-assistant/core/pull/181009\r\n[#181012]: https://github.com/home-assistant/core/pull/181012\r\n[#181070]: https://github.com/home-assistant/core/pull/181070\r\n[#181088]: https://github.com/home-assistant/core/pull/181088\r\n[#181093]: https://github.com/home-assistant/core/pull/181093\r\n[#181096]: https://github.com/home-assistant/core/pull/181096\r\n[#181131]: https://github.com/home-assistant/core/pull/181131\r\n[#181157]: https://github.com/home-assistant/core/pull/181157\r\n[#181176]: https://github.com/home-assistant/core/pull/181176\r\n[#181207]: https://github.com/home-assistant/core/pull/181207\r\n[#181219]: https://github.com/home-assistant/core/pull/181219\r\n[#181223]: https://github.com/home-assistant/core/pull/181223\r\n[#181244]: https://github.com/home-assistant/core/pull/181244\r\n[#181245]: https://github.com/home-assistant/core/pull/181245\r\n[#181246]: https://github.com/home-assistant/core/pull/181246\r\n[#181249]: https://github.com/home-assistant/core/pull/181249\r\n[#181250]: https://github.com/home-assistant/core/pull/181250\r\n[#181256]: https://github.com/home-assistant/core/pull/181256\r\n[#181260]: https://github.com/home-assistant/core/pull/181260\r\n[#181261]: https://github.com/home-assistant/core/pull/181261\r\n[#181268]: https://github.com/home-assistant/core/pull/181268\r\n[#181270]: https://github.com/home-assistant/core/pull/181270\r\n[#181276]: https://github.com/home-assistant/core/pull/181276\r\n[#181293]: https://github.com/home-assistant/core/pull/181293\r\n[#181300]: https://github.com/home-assistant/core/pull/181300\r\n[#181346]: https://github.com/home-assistant/core/pull/181346\r\n[@BradKollmyer]: https://github.com/BradKollmyer\r\n[@Chang-Jin-Lee]: https://github.com/Chang-Jin-Lee\r\n[@GhislainC]: https://github.com/GhislainC\r\n[@Lash-L]: https://github.com/Lash-L\r\n[@MartinHjelmare]: https://github.com/MartinHjelmare\r\n[@Moustachauve]: https://github.com/Moustachauve\r\n[@RaHehl]: https://github.com/RaHehl\r\n[@agners]: https://github.com/agners\r\n[@arturpragacz]: https://github.com/arturpragacz\r\n[@astrandb]: https://github.com/astrandb\r\n[@balloob]: https://github.com/balloob\r\n[@bramkragten]: https://github.com/bramkragten\r\n[@emontnemery]: https://github.com/emontnemery\r\n[@farmio]: https://github.com/farmio\r\n[@frenck]: https://github.com/frenck\r\n[@michaeldavie]: https://github.com/michaeldavie\r\n[@moryoav]: https://github.com/moryoav\r\n[@natekspencer]: https://github.com/natekspencer\r\n[@puddly]: https://github.com/puddly\r\n[@raman325]: https://github.com/raman325\r\n[@romeovan]: https://github.com/romeovan\r\n[@starkillerOG]: https://github.com/starkillerOG"
+ },
+ {
+  "tag_name": "2026.9.0",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-09-02T16:08:56Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.9.0",
+  "body": "https://www.home-assistant.io/blog/2026/09/02/release-20269/"
+ },
+ {
+  "tag_name": "2026.9.0b9",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-09-02T12:19:02Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.9.0b9",
+  "body": "- Ignore static add-on devices when attributing serial ports (@balloobbot - #181074)"
+ },
+ {
+  "tag_name": "2026.9.0b8",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-09-02T11:07:58Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.9.0b8",
+  "body": "- Update frontend to 20260826.4 (@bramkragten - #181072)"
+ },
+ {
+  "tag_name": "2026.9.0b7",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-09-02T10:03:01Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.9.0b7",
+  "body": "- Use iter_chunked for STT audio stream to prevent LineTooLong (@GiacomoSaccaggi - #180831)\r\n- Bump brother to 6.1.2 (@bieniu - #180998)\r\n- Drop the DC claim from the Fronius MPPT energy sensor (@farm"
+ },
+ {
+  "tag_name": "2026.9.0b6",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-09-01T09:35:02Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.9.0b6",
+  "body": "- Add map tiles integration to proxy the OpenStreetMap base map (@bramkragten - #180441)\r\n- Close the Firestore clients when the Vistapool auth is done (@fdebrus - #180866)\r\n- Restore Husqvarna Automo"
+ },
+ {
+  "tag_name": "2026.9.0b5",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-08-31T13:42:24Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.9.0b5",
+  "body": "- Resolve missing local addresses for Mitsubishi Comfort devices (@nikolairahimi - #173270)\r\n- velbus: fix unique_id collision for Property sensor entities (@StefCoene - #176343)\r\n- Fix mangled model "
+ },
+ {
+  "tag_name": "2026.9.0b4",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-08-29T20:55:06Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.9.0b4",
+  "body": "- Fix Growatt V1 total output power (@HansKDev - #176513)\r\n- Fix SmartThings AC temperature range unit conversion (@StellarSea - #180299)\r\n- Recognize AirGradient 0-1PS as an outdoor model (@samuelble"
+ },
+ {
+  "tag_name": "2026.9.0b3",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-08-29T08:46:22Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.9.0b3",
+  "body": "- Validate KNX entity store data before setting up UI entities (@farmio - #180067)\r\n- Poll the myStrom motion sensor readings (@frenck - #180416)\r\n- Restore Plex recovery from a changed plex.direct ce"
+ },
+ {
+  "tag_name": "2026.9.0b2",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-08-28T20:12:59Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.9.0b2",
+  "body": "- Fix homematicip_cloud shutter group resetting slats on close (@mastameista - #172278)\r\n- Fix TemperatureOffset native min/max unit conversion for Matter thermostats (@lboue - #180172)\r\n- Add device "
+ },
+ {
+  "tag_name": "2026.9.0b1",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-08-27T16:35:10Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.9.0b1",
+  "body": "- Reclassify Matter IKEA air quality sensor switch as config entity (@staticdev - #179546)\r\n- Disconnect the Litter-Robot account when Home Assistant stops (@pszypowicz - #180048)\r\n- Fix ViCare setup "
+ },
+ {
+  "tag_name": "2026.9.0b0",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-08-26T19:15:42Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.9.0b0",
+  "body": "Beta release notes can be found here: https://rc.home-assistant.io/latest-release-notes\r\n\r\nPlease note that these release notes are a work in progress. 👷‍♀️ We will be completing them over the next c"
+ },
+ {
+  "tag_name": "2026.8.3",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-08-21T20:45:05Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.8.3",
+  "body": "- Show artwork and a play button when opening a Sonos music library album ([@bharat] - [#177510]) ([sonos docs])\r\n- Pass config entry explicitly in Supla coordinator ([@Fistacho] - [#178347]) ([supla "
+ },
+ {
+  "tag_name": "2026.8.2",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-08-14T16:39:39Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.8.2",
+  "body": "- Teslemetry: convert streamed tyre pressure and isolation resistance to their declared units ([@Bre77] - [#177541]) ([teslemetry docs])\r\n- Handle inconsistence api response in Husqvarna Automower ([@"
+ },
+ {
+  "tag_name": "2026.8.1",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-08-07T18:09:05Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.8.1",
+  "body": "- Fixes #173399 Seerr webhook registration ([@shtefko] - [#177201]) ([overseerr docs])\r\n- Debounce Matter cover state writes to coalesce split attribute updates ([@agners] - [#177540]) ([matter docs])"
+ },
+ {
+  "tag_name": "2026.8.0",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-08-05T15:23:11Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.8.0",
+  "body": "https://www.home-assistant.io/blog/2026/08/05/release-20268/"
+ },
+ {
+  "tag_name": "2026.8.0b6",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-08-05T09:59:47Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.8.0b6",
+  "body": "- Add scan timing info to config_flow for Alexa Devices (@chemelli74 - #177223)\r\n- Make Portainer container recreate service admin-only (@balloob - #177301)\r\n- Allow Alexa Devices setup to continue wh"
+ },
+ {
+  "tag_name": "2026.8.0b5",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-08-04T12:36:39Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.8.0b5",
+  "body": "- Fix teslemetry streaming enum sensors swallowing None updates (@Bre77 - #175746)\r\n- Bump py-opendisplay to 7.15.0 (@g4bri3lDev - #177405)\r\n- Fix Hue button automations not triggering after a restart"
+ },
+ {
+  "tag_name": "2026.8.0b4",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-08-03T09:05:58Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.8.0b4",
+  "body": "- Bump python-homewizard-energy to 10.2.0 (@DCSBL - #172311)\r\n- Bump anova-wifi to 1.0.1 (@rhys-saldanha - #175146)\r\n- Bump pyintelliclima to 0.4.0 (@dvdinth - #177561)\r\n- Fix Hue MotionAware motion s"
+ },
+ {
+  "tag_name": "2026.8.0b3",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-07-31T15:27:58Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.8.0b3",
+  "body": "- Bump afsapi to 1.0.2 (@ashh87 - #177498)\r\n- Add slugify websocket command (@piitaya - #177623)\r\n- Fix the uom for the serial_pm sensor (@mib1185 - #177648)\r\n- Fix: Silently ignore empty JSON string "
+ },
+ {
+  "tag_name": "2026.8.0b2",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-07-30T21:46:51Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.8.0b2",
+  "body": "- Don't use the new default port (80) during yaml http config migration (@edenhaus - #177638)\r\n- Fix airgradient co2 unit (@joostlek - #177639)\r\n- Fix airgradient display brightness value (@joostlek -"
+ },
+ {
+  "tag_name": "2026.8.0b1",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-07-30T09:31:28Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.8.0b1",
+  "body": "- daikin: map Empty values exception to cannot_connect in config flow (@Rodrigorm33 - #174243)\r\n- Correct description of \"shopping_list.complete_item\" action (@jamesmyatt - #175534)\r\n- Catch missing r"
+ },
+ {
+  "tag_name": "2026.8.0b0",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-07-29T14:33:03Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.8.0b0",
+  "body": "Beta release notes can be found here: https://rc.home-assistant.io/latest-release-notes\r\n\r\nPlease note that these release notes are a work in progress. 👷‍♀️ We will be completing them over the next c"
+ },
+ {
+  "tag_name": "2026.7.4",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-07-24T07:32:30Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.7.4",
+  "body": "- Fix for ProxmoxVE compoenent failing authentication with realms containg upper case letters. ([@crmason2] - [#176742]) ([proxmoxve docs])\r\n- Bump yoto-api to 4.3.2 ([@piitaya] - [#176987]) ([yoto do"
+ },
+ {
+  "tag_name": "2026.7.3",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-07-21T18:40:38Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.7.3",
+  "body": "Some background, this release should have shipped last Friday. Due to technical difficulties we have been unable to ship at our normal pace. Sorry about that 🙏 \r\n\r\n- Fix Hitachi Yutaki second heating"
+ },
+ {
+  "tag_name": "2026.7.2",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-07-10T21:15:27Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.7.2",
+  "body": "- Store recovery HTTP config with the full trusted proxy network ([@agners] - [#176075]) ([http docs])\r\n- Trigger reauth on Teslemetry LoginRequired errors ([@Bre77] - [#174255]) ([teslemetry docs])\r\n"
+ },
+ {
+  "tag_name": "2026.7.1",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-07-03T18:58:50Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.7.1",
+  "body": "- Proximity: Fix/improve matching against trackers with `in_zones` attributes ([@kbuck1] - [#172602]) ([proximity docs])\r\n- Fix HomeKit Controller doorbell event entity to use ring event type ([@frenc"
+ },
+ {
+  "tag_name": "2026.7.0",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-07-01T17:50:22Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.7.0",
+  "body": "https://www.home-assistant.io/blog/2026/07/01/release-20267/"
+ },
+ {
+  "tag_name": "2026.7.0b4",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-07-01T12:33:41Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.7.0b4",
+  "body": "- Avoid blocking call in Anthropic client construction (@frenck - #174690)\r\n- Expose selected state attributes in the logbook (@piitaya - #174808)\r\n- Bump aioecowitt to 2026.6.0 (@GSzabados - #174903)"
+ },
+ {
+  "tag_name": "2026.7.0b3",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-06-30T13:29:36Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.7.0b3",
+  "body": "- Fix swallowed exception in opendisplay upload_image action handler (@g4bri3lDev - #170660)\r\n- Handle SSE updates of single miele devices (@astrandb - #174955)\r\n- Remove BlinkStick (@tr4nt0r - #17496"
+ },
+ {
+  "tag_name": "2026.7.0b2",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-06-27T11:31:40Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.7.0b2",
+  "body": "- Fix hassio job subscribe returning None instead of unsubscribe callback (@agners - #174063)\r\n- Add WS command recorder/entity_options/get (@emontnemery - #174134)\r\n- Update enphase_envoy diagnostics"
+ },
+ {
+  "tag_name": "2026.7.0b1",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-06-24T21:30:33Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.7.0b1",
+  "body": "- Add missing scope and authorize param to Dropbox OAuth (@bdr99 - #174587)\r\n- Bump zha-quirks to 2.1.0 (@TheJulianJES - #174662)\r\n- Tami4 group executor job (@erwindouna - #174668)\r\n- Vera core group"
+ },
+ {
+  "tag_name": "2026.7.0b0",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-06-24T16:41:28Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.7.0b0",
+  "body": "Beta release notes can be found here: https://rc.home-assistant.io/latest-release-notes\r\n\r\nPlease note that these release notes are a work in progress. 👷‍♀️ We will be completing them over the next c"
+ },
+ {
+  "tag_name": "2026.6.4",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-06-19T20:58:50Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.6.4",
+  "body": "- Fix Growatt total_output_power 1000x too low with V1 API ([@johanzander] - [#172474]) ([growatt_server docs])\r\n- Solve issue with double slash in url when writing data to InfluxDB ([@RobBie1221] - ["
+ },
+ {
+  "tag_name": "2026.6.3",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-06-12T19:51:07Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.6.3",
+  "body": "- Add debug logging for Mitsubishi Comfort polling failures ([@nikolairahimi] - [#173364]) ([mitsubishi_comfort docs])\r\n- Do not enable MQTT entities though discovery that were disabled by user ([@jbo"
+ },
+ {
+  "tag_name": "2026.6.2",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-06-09T20:14:36Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.6.2",
+  "body": "- Update PARALLEL_UPDATES to 0 for Squeezebox platforms ([@peteS-UK] - [#172906]) ([squeezebox docs])\r\n- Bump pyyardian to 1.4.0 ([@aeon-matrix] - [#173020]) ([yardian docs]) (dependency)\r\n- Bump pytr"
+ },
+ {
+  "tag_name": "2026.6.1",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-06-05T20:26:48Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.6.1",
+  "body": "- Fix Lyric sensor crash when next_period_time is None ([@bk86a] - [#167831]) ([lyric docs])\r\n- Fix SleepIQ 401 storm by isolating client session cookies ([@Stormalong] - [#172276]) ([sleepiq docs])\r\n"
+ },
+ {
+  "tag_name": "2026.6.0",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-06-03T18:00:08Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.6.0",
+  "body": "https://www.home-assistant.io/blog/2026/06/03/release-20266/"
+ },
+ {
+  "tag_name": "2026.6.0b4",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-06-03T15:10:10Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.6.0b4",
+  "body": "- Bump intents to 2026.6.1 (@synesthesiam - #172842)\r\n- Don't log condition errors when executing WS test_condition (@emontnemery - #172897)\r\n- Add Avea Bluetooth reachability diagnostics (@pattyland "
+ },
+ {
+  "tag_name": "2026.6.0b3",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-06-03T10:06:13Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.6.0b3",
+  "body": "- Add zone entered left triggers (@emontnemery - #172412)\r\n- Add zone triggers occupancy detected/cleared (@emontnemery - #172438)\r\n- alexa devices - media player code quality (@jamesonuk - #172650)\r\n"
+ },
+ {
+  "tag_name": "2026.6.0b2",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-06-01T21:07:39Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.6.0b2",
+  "body": "- media_player platform fixes for Alexa Devices (@jamesonuk - #172611)\r\n- Use proper user-agent to fetch feeds (@mib1185 - #172655)\r\n- Fix get_play_status function call in frontier silicon (@wlcrs - #"
+ },
+ {
+  "tag_name": "2026.6.0b1",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-06-01T16:56:33Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.6.0b1",
+  "body": "- Reset MQTT valve opening/closing state at intermediate positions (@nikhil8182 - #165176)\r\n- Fix apple_tv HomePod streaming failures when device is idle (@CSdread - #170033)\r\n- Fix zeversolar coordin"
+ },
+ {
+  "tag_name": "2026.6.0b0",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-05-27T16:44:49Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.6.0b0",
+  "body": "Beta release notes can be found here: https://rc.home-assistant.io/latest-release-notes\r\n\r\nPlease note that these release notes are a work in progress. 👷‍♀️ We will be completing them over the next c"
+ },
+ {
+  "tag_name": "2026.5.4",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-05-22T17:26:58Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.5.4",
+  "body": "- Apply web search citation stripping for GPT-5.x models in OpenAI conversation ([@frenck] - [#170956]) ([openai_conversation docs])\r\n- Bump aiolyric to 2.1.0 ([@yonib05] - [#171007]) ([lyric docs]) ("
+ },
+ {
+  "tag_name": "2026.5.3",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-05-19T09:54:59Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.5.3",
+  "body": "- Bump qbittorrent-api to 2026.5.1 ([@lumatijev] - [#170181]) ([qbittorrent docs]) (dependency)\r\n- Improve iaqualink 429 handling ([@flz] - [#170231]) ([iaqualink docs])\r\n- Fix Apple TV keyboard focus"
+ },
+ {
+  "tag_name": "2026.5.2",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-05-15T20:56:53Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.5.2",
+  "body": "- Fix ValueError for non-numeric value in LG ThinQ ([@LG-ThinQ-Integration] - [#166300]) ([lg_thinq docs])\r\n- Only use SmartThings switch for light if it should ([@r2xj] - [#166424]) ([smartthings doc"
+ },
+ {
+  "tag_name": "2026.5.1",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-05-08T20:08:55Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.5.1",
+  "body": "- Added wfsens as a occupancy source in wiz ([@th3spis] - [#166799]) ([wiz docs])\r\n- Fix WiZ Light config flow timeout by properly closing UDP connections ([@robwasripped] - [#168456]) ([wiz docs])\r\n-"
+ },
+ {
+  "tag_name": "2026.5.0",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-05-06T15:31:21Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.5.0",
+  "body": "https://www.home-assistant.io/blog/2026/05/06/release-20265/"
+ },
+ {
+  "tag_name": "2026.5.0b4",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-05-06T13:28:41Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.5.0b4",
+  "body": "- Unload scripts and conditions created by template entities (@emontnemery - #169366)\r\n- Exclude incompatible climate entities from climate automations (@emontnemery - #169903)\r\n- Exclude incompatible"
+ },
+ {
+  "tag_name": "2026.5.0b3",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-05-06T11:17:10Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.5.0b3",
+  "body": "- Catch additional errors as potentially retryable errors during energy data updates (@masterkoppa - #169646)\r\n- Expose SET_SPEED for all fans via PercentSetting in Matter (@lboue - #169696)\r\n- Add tr"
+ },
+ {
+  "tag_name": "2026.5.0b2",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-05-05T14:30:07Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.5.0b2",
+  "body": "- Add trigger media_player.muted (@emontnemery - #156736)\r\n- Use all_devices in ViCare diagnostics for completeness (@lackas - #169429)\r\n- Improve template reload (@emontnemery - #169480)\r\n- Fix async"
+ },
+ {
+  "tag_name": "2026.5.0b1",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-05-04T16:45:20Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.5.0b1",
+  "body": "- Check device registration before completing Hive reauth flow (@KJonline - #168035)\r\n- Fix reasoning summary handling for OpenAI o-models (@jftkcs - #168093)\r\n- Victron GX: bug fix for missing transl"
+ },
+ {
+  "tag_name": "2026.5.0b0",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-04-29T16:42:38Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.5.0b0",
+  "body": "Beta release notes can be found here: https://rc.home-assistant.io/latest-release-notes\r\n\r\nPlease note that these release notes are a work in progress. 👷‍♀️ We will be completing them over the next c"
+ },
+ {
+  "tag_name": "2026.4.4",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-04-24T18:38:39Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.4",
+  "body": "- Fixed Kodi Media Browsing ([@albaintor] - [#165819]) ([kodi docs])\r\n- Fix Victron BLE false reauth on unrecognised advertisement mode bytes ([@rajlaud] - [#168209]) ([victron_ble docs])\r\n- Fix case-"
+ },
+ {
+  "tag_name": "2026.4.3",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-04-17T20:09:49Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.3",
+  "body": "- Fix Proxmox VE storage usage percentage crash on missing used_fraction ([@irishpadres] - [#167136]) ([proxmoxve docs])\r\n- Fix device_class removal in template binary sensors ([@timmo001] - [#167775]"
+ },
+ {
+  "tag_name": "2026.4.2",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-04-11T18:42:44Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.2",
+  "body": "- Improve handling of disconnected meters with Rainforest Automation Eagle-200 ([@SkySrfr] - [#161185]) ([rainforest_eagle docs])\r\n- Prevent the intellifire client from polling independently of its co"
+ },
+ {
+  "tag_name": "2026.4.1",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-04-03T20:59:59Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.1",
+  "body": "- Fix tuya energy sensor units ([@jbouwh] - [#160392]) ([tuya docs])\r\n- Fix Ring snapshots ([@Ltek] - [#164337]) ([ring docs])\r\n- Fix Tesla Fleet charge current scope handling ([@Bre77] - [#166919]) ("
+ },
+ {
+  "tag_name": "2026.4.0",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-04-01T12:36:25Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.0",
+  "body": "https://www.home-assistant.io/blog/2026/04/01/release-20264/"
+ },
+ {
+  "tag_name": "2026.4.0b9",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-04-01T06:36:33Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.0b9",
+  "body": "- Fix grammar of `input_shutdown_failure` error in `victron_ble` (@NoRi2909 - #166972)\r\n- Make sure we can fetch player stats in Chess.com (@joostlek - #166980)\r\n- Add skeleton with repair issue to bm"
+ },
+ {
+  "tag_name": "2026.4.0b10",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-04-01T10:24:53Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.0b10",
+  "body": "- Store received backup in temp backup dir only (@agners - #166982)\r\n- Update frontend to 20260325.5 (@bramkragten - #167050)\r\n"
+ },
+ {
+  "tag_name": "2026.4.0b8",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-03-31T18:02:03Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.0b8",
+  "body": "- Improve date action naming consistency (@frenck - #166529)\r\n- Improve datetime action naming consistency (@frenck - #166530)\r\n- Improve time action naming consistency (@frenck - #166532)\r\n- Prevent "
+ },
+ {
+  "tag_name": "2026.4.0b7",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-03-31T08:26:55Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.0b7",
+  "body": "- Use async download for translations (@edenhaus - #166940)"
+ },
+ {
+  "tag_name": "2026.4.0b6",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-03-31T07:38:01Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.0b6",
+  "body": "- Improve text action naming consistency (@frenck - #166523)\r\n- Add valve conditions (@emontnemery - #166634)\r\n- Convert Z-Wave Opening state to separate Open/Closed and Tilted sensors (@AlCalzone - #"
+ },
+ {
+  "tag_name": "2026.4.0b5",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-03-30T08:57:15Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.0b5",
+  "body": "- Add new OAuth exceptions to Neato (@erwindouna - #166584)\r\n- Handle Oauth2 ImplementationUnavailableError in husqvarna_automower (@wmoss - #166633)\r\n- Correct Musiccast sound mode name (@crash0verri"
+ },
+ {
+  "tag_name": "2026.4.0b4",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-03-27T21:48:00Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.0b4",
+  "body": "- Add weather support to humidity conditions (@emontnemery - #166599)\r\n- Add select conditions (@emontnemery - #166612)\r\n- Wait for device registry in entity registry loading (@arturpragacz - #166636)"
+ },
+ {
+  "tag_name": "2026.4.0b3",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-03-26T19:52:28Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.0b3",
+  "body": "- Update rainmachine solar radiation to reflect it is per day, not per … (@jmActifio - #166040)\r\n- Verify Proxmox permissions when creating snapshots (@CoMPaTech - #166547)\r\n- Bump lojack-api to 0.7.2"
+ },
+ {
+  "tag_name": "2026.4.0b2",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-03-26T10:59:53Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.0b2",
+  "body": "- Add trigger humidifier.mode_changed (@emontnemery - #166241)\r\n- Add battery triggers (@justanotherariel - #166258)\r\n- Add Google Drive backup upload progress (@tronikos - #166549)\r\n- Bump sense-ener"
+ },
+ {
+  "tag_name": "2026.4.0b1",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-03-26T00:02:25Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.0b1",
+  "body": "- growatt_server: use human-readable labels in exception messages (@johanzander - #166024)\r\n- Add trigger water_heater.operation_mode_changed (@emontnemery - #166450)\r\n- Use NumericThresholdSelector i"
+ },
+ {
+  "tag_name": "2026.4.0b0",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-03-25T19:29:08Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.4.0b0",
+  "body": "Beta release notes can be found here: https://rc.home-assistant.io/latest-release-notes\r\n\r\nPlease note that these release notes are a work in progress. 👷‍♀️ We will be completing them over the next c"
+ },
+ {
+  "tag_name": "2026.3.4",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-03-24T07:13:07Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.3.4",
+  "body": "- Correct validation of scripts in template entities ([@Petro31] - [#165226]) ([template docs])\r\n- Update starlink-grpc-core to 1.2.4 ([@boswelja] - [#165882]) ([starlink docs]) (dependency)\r\n- Bump p"
+ },
+ {
+  "tag_name": "2026.3.3",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-03-20T22:02:15Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.3.3",
+  "body": "- Fix Tibber update token ([@Danielhiversen] - [#164295]) ([tibber docs])\r\n- Add correct speed fan mapping for Z-Wave GE/Jasco Enbrighten ZWA4013 ([@martinecker] - [#164500]) ([zwave_js docs])\r\n- Impr"
+ },
+ {
+  "tag_name": "2026.3.2",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-03-16T12:24:10Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.3.2",
+  "body": "- Fix wifi switch status and add 100% coverage for Fritz ([@chemelli74] - [#164696]) ([fritz docs])\r\n- Fix dnd switch status for Alexa Devices ([@chemelli74] - [#164953]) ([alexa_devices docs])\r\n- Fix"
+ },
+ {
+  "tag_name": "2026.3.1",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-03-06T21:11:10Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.3.1",
+  "body": "- Fix Rain Bird controllers updated by Rain Bird 2.x ([@rblakemesser] - [#163915]) ([rainbird docs]) (dependency)\r\n- Bump spotifyaio to 2.0.2 ([@joostlek] - [#164114]) ([spotify docs]) (breaking-chang"
+ },
+ {
+  "tag_name": "2026.3.0",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-03-04T19:18:03Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.3.0",
+  "body": "https://www.home-assistant.io/blog/2026/03/04/release-20263/"
+ },
+ {
+  "tag_name": "2026.3.0b4",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-03-04T17:11:27Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.3.0b4",
+  "body": "- Fix handling of several thermostat QuickApp's in fibaro (@rappenze - #164344)\r\n- Fix this variable preview issue with template entities from the UI (@Petro31 - #164740)"
+ },
+ {
+  "tag_name": "2026.3.0b3",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-03-04T14:31:01Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.3.0b3",
+  "body": "- Bump ring-doorbell to 0.9.14 (@Schneidoa - #158074)\r\n- Improve mobile_app `notify.notify` with not connected targets (@Diegorro98 - #161855)\r\n- Fix HomematicIP heating group availability with unreac"
+ },
+ {
+  "tag_name": "2026.3.0b2",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-03-02T18:34:38Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.3.0b2",
+  "body": "- Fix RpcSensorDescription for Shelly (@chemelli74 - #150719)\r\n- Google Cast: detect state and attributes when device is doing active non-media casting (@nopoz - #160819)\r\n- Fix AccuWeather daily fore"
+ },
+ {
+  "tag_name": "2026.3.0b1",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-02-26T19:32:56Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.3.0b1",
+  "body": "- Bump accuweather to 5.1.0 (@bieniu - #164034)\r\n- Fix Matter vacuum clean area status check (@arturpragacz - #164108)\r\n- Sonarr post merge changes (@Liquidmasl - #164112)\r\n- Remove error translation "
+ },
+ {
+  "tag_name": "2026.3.0b0",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-02-25T20:21:40Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.3.0b0",
+  "body": "Beta release notes can be found here: https://rc.home-assistant.io/latest-release-notes\r\n\r\nPlease note that these release notes are a work in progress. 👷‍♀️ We will be completing them over the next c"
+ },
+ {
+  "tag_name": "2026.2.3",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-02-20T20:44:52Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.2.3",
+  "body": "- Add the ability to select region for Roborock ([@Lash-L] - [#160898]) ([roborock docs])\r\n- Fix dynamic entity creation in eheimdigital ([@autinerd] - [#161155]) ([eheimdigital docs])\r\n- Fix Homemati"
+ },
+ {
+  "tag_name": "2026.2.2",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-02-13T20:06:00Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.2.2",
+  "body": "- Bump essent-dynamic-pricing to 0.3.1 ([@jaapp] - [#160958]) ([essent docs]) (dependency)\r\n- Fix AsyncIteratorReader blocking after stream exhaustion ([@ElCruncharino] - [#161731])\r\n- Fix absolute hu"
+ },
+ {
+  "tag_name": "2026.2.1",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-02-06T21:44:53Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.2.1",
+  "body": "- Fix redundant `off` preset in Tuya climate ([@epenet] - [#161040]) ([tuya docs]) (breaking-change)\r\n- Fix device_class of backup reserve sensor ([@jonootto] - [#161178]) ([tesla_fleet docs])\r\n- Bump"
+ },
+ {
+  "tag_name": "2026.2.0",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-02-04T19:39:19Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.2.0",
+  "body": "https://www.home-assistant.io/blog/2026/02/04/release-20262/"
+ },
+ {
+  "tag_name": "2026.2.0b5",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-02-04T18:46:19Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.2.0b5",
+  "body": "- Filter out invalid trackers in fressnapf_tracker (@eifinger - #161670)\r\n- Bump fressnapftracker to 0.2.2 (@eifinger - #161913)\r\n- Fix evohome not updating scheduled setpoints in state attrs (@zxdavb"
+ },
+ {
+  "tag_name": "2026.2.0b4",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-02-04T16:15:05Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.2.0b4",
+  "body": "- Add missing OUI to Axis integration, discovery would abort with unsup… (@Kane610 - #161943)\r\n- Fix template weather humidity (@Petro31 - #161945)\r\n- Jellyfin native client controls (@Liquidmasl - #1"
+ },
+ {
+  "tag_name": "2026.2.0b3",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-02-03T17:04:42Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.2.0b3",
+  "body": "- Handle missing battery stats in systemmonitor (@mik-laj - #158287)\r\n- Remove invalid notification sensors for Alexa devices (@jamesonuk - #160422)\r\n- Remove coffee machine's hot water sensor's state"
+ },
+ {
+  "tag_name": "2026.2.0b2",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-02-02T18:13:45Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.2.0b2",
+  "body": "- Restore the Home Connect program option entities (@Diegorro98 - #156401)\r\n- Fix mired warning in template light (@epenet - #161923)\r\n- Bump pyotgw to 2.2.3 (@mvn23 - #161928)\r\n- Fix OpenTherm Gatewa"
+ },
+ {
+  "tag_name": "2026.2.0b1",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-01-30T11:47:59Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.2.0b1",
+  "body": "- Fix validation of actions config in intent_script (@arturpragacz - #158266)\r\n- Make viaggiatreno work by fixing some critical bugs (@monga - #160093)\r\n- Bump pydexcom to 0.5.1 (@gagebenne - #161549)"
+ },
+ {
+  "tag_name": "2026.2.0b0",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-01-28T20:32:32Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.2.0b0",
+  "body": "Beta release notes can be found here: https://rc.home-assistant.io/latest-release-notes\r\n\r\nPlease note that these release notes are a work in progress. 👷‍♀️ We will be completing them over the next c"
+ },
+ {
+  "tag_name": "2026.1.3",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-01-23T20:15:10Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.1.3",
+  "body": "- Bump uiprotect to 8.1.1 ([@RaHehl] - [#160816]) ([unifiprotect docs]) (dependency)\r\n- Update list of supported locations for London Air ([@allanlewis] - [#160884]) ([london_air docs])\r\n- Bump onedri"
+ },
+ {
+  "tag_name": "2026.1.2",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-01-16T21:40:31Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.1.2",
+  "body": "- Fix Airzone Q-Adapt select entities ([@Noltari] - [#160695]) ([airzone docs])\r\n- Revert back to microVAD ([@synesthesiam] - [#160821]) ([assist_pipeline docs])\r\n- Bump opower to 0.16.2 ([@tronikos] "
+ },
+ {
+  "tag_name": "2026.1.1",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-01-12T10:52:35Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.1.1",
+  "body": "- Fix Hikvision NVR binary sensors not being detected ([@ptarjan] - [#160254]) ([hikvision docs])\r\n- Bump eheimdigital to 1.5.0 ([@autinerd] - [#160312]) ([eheimdigital docs])\r\n- Bump ZHA to 0.0.84 (["
+ },
+ {
+  "tag_name": "2026.1.0",
+  "prerelease": false,
+  "draft": false,
+  "published_at": "2026-01-07T17:38:27Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.1.0",
+  "body": "https://www.home-assistant.io/blog/2026/01/07/release-20261/"
+ },
+ {
+  "tag_name": "2026.1.0b5",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-01-07T13:53:54Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.1.0b5",
+  "body": "- Fix Ring integration log flooding for accounts without subscription (@ptarjan - #158012)\r\n- Bump ZHA to 0.0.83 (@TheJulianJES - #160342)\r\n- Fix IndexError in Israel Rail sensor when no departures av"
+ },
+ {
+  "tag_name": "2026.1.0b4",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-01-06T16:57:42Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.1.0b4",
+  "body": "- Fix rain count sensors' state class of Ecowitt (@upsuper - #158204)\r\n- Add Resideo X2S Smart Thermostat to Matter fan-only mode list (@frederic - #160260)\r\n- Fix unit for Tibber sensor (@Danielhiver"
+ },
+ {
+  "tag_name": "2026.1.0b3",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2026-01-05T15:54:47Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.1.0b3",
+  "body": "- Move Tibber to OAuth (@Danielhiversen - #156690)\r\n- Handle export options when enrolled to VPP in Teslemetry (@Bre77 - #157665)\r\n- Add support for health_overview API endpoint to Tractive integratio"
+ },
+ {
+  "tag_name": "2026.1.0b2",
+  "prerelease": true,
+  "draft": false,
+  "published_at": "2025-12-31T15:34:58Z",
+  "html_url": "https://github.com/home-assistant/core/releases/tag/2026.1.0b2",
+  "body": "- Update knx-frontend to 2025.12.30.151231 (@farmio - #159999)\r\n- Bump eternalegypt to 0.0.18 (@amelchio - #160006)\r\n- Move async_setup_services to async_setup for netgear_lte (@amelchio - #160007)\r\n-"
+ }
+]

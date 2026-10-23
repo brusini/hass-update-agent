@@ -1,0 +1,166 @@
+# WF3 "HASS Updates 3 · Verdict buttons" — Buttons
+
+**Status:** September 2026 · **active** since 17.09, Telegram trigger.
+The deployed version is the `versionId` in `workflows/hass-updates-3.json`; what changed when is in
+[`history.md`](history.md).
+**Built:** the handler of the three buttons under the verdict messages of HASS Updates 2 · AI verdict, of
+«↩️ Cancel» that it draws itself after «Install», and of «💥 Problem» under the "installed" messages of HASS Updates
+4 · Install and verify. The answers and the labels come from the catalogue in the language of
+`HASS_UPDATES_LOCALE` ([`locales/README.md`](../../locales/README.md)); the English ones are quoted here.
+
+Related: [`architecture.md`](architecture.md) · [`wf2-evaluator.md`](wf2-evaluator.md) · [`history.md`](history.md)
+
+---
+
+## 1. Why a separate workflow
+
+The buttons were first planned as a second trigger inside WF2. The owner chose a separate workflow (17.09): editing and
+saving WF2 no longer restarts the Telegram Trigger, so a press cannot be lost while the evaluator is being worked on.
+WF2 draws the buttons, WF3 handles them; the contract between them is `callback_data` (§3).
+
+---
+
+## 2. Flow
+
+```text
+Trigger: button press (Telegram Trigger, credential Updates Bot, updates: callback_query)
+ → Code: pick locale            (texts of the answers and the buttons, locales/README.md)
+ → Code: parse press
+ → IF: press valid ─ false → Telegram: answer unknown → Skip: press ignored
+ → Table: get row                 (Always Output Data)
+ → Code: plan decision
+ → IF: row actionable ─┬─ true  → Table: write decision (Always Output Data) ─┐
+                       └─ false ──────────────────────────────────────────────┤
+ → Code: build reply ◄────────────────────────────────────────────────────────┘
+ → Telegram: answer press
+ → HTTP POST: Telegram remove buttons
+ → Skip: press handled
+```
+
+Settings: Error Workflow Global Error Handler, the time zone of n8n, execution order v1.
+
+---
+
+## 3. Press
+
+**`Code: parse press`** accepts a press only when all of these hold:
+
+- the update carries a `callback_query` with an id;
+- the chat is `HASS_UPDATES_CHAT_ID` from the n8n environment; without it the node fails (Global Error Handler)
+  rather than trust any press. The trigger has no chat restriction: *Restrict to Chat IDs* dropped every press (no
+  execution at all), apparently because it looks for the chat of a message, not of a callback query;
+- `data` matches `^<row id>:(install|skip|snooze7)$`, as written by `Telegram: send verdict` in WF2,
+  `<row id>:problem`, as written by `Telegram: send done` in WF4, or `<row id>:cancel`, as drawn by
+  `Code: build reply` here (§5).
+
+Anything else goes to `Telegram: answer unknown` (`toast.unknown`, «Button not recognised», read from
+`Code: pick locale` in the node's expression): the press is answered so the client stops
+its spinner, and nothing is read or written.
+
+---
+
+## 4. Decision
+
+**`Table: get row`** reads the row by `id`. **`Code: plan decision`** acts only on a row in the status the button is
+for (compared case-insensitively; owner decisions 25.09). The plan carries no text: `Code: build reply` words the
+answer (§5).
+
+| Button | Acts on | `Status` | `DecisionBy` | `SnoozeUntil` | `VerifyResult` | Answer |
+| --- | --- | --- | --- | --- | --- | --- |
+| `install` | `awaiting_approval`, `waiting` | `approved` | `user` | empty | as read | `toast.approved`: «Approved for install: <name> <version>. I will install it between 10:00 and 19:59; you can cancel until then» |
+| `skip` | `awaiting_approval`, `waiting` | `skipped` | `user` | empty | as read | `toast.skipped` |
+| `snooze7` | `awaiting_approval`, `waiting` | `discovered` | empty | now + 7 days | as read | `toast.snoozed` |
+| `cancel` | `approved` | `awaiting_approval`, or `waiting` when the row's `Verdict` is `wait` | empty | as read | as read | `toast.cancelled` |
+| `problem` | `done` | `done` | as read | as read | `problem` | `toast.problem` |
+
+- **Classes.** `install` approves only a class HASS Updates 4 · Install and verify installs — `INSTALL_CLASSES`
+  (`addon`, `core`), the same list as in its `Code: plan run` (`tests/contracts/classes.test.js`). On another class
+  (`os`, `supervisor`, `hacs`, or none) nothing is written: the answer is `toast.manual_class` («<name> <version>: this class is
+  installed by hand in HA (Settings → System → Updates)…»), and the row keeps its status — WF1
+  closes it as `resolved_externally` once the update is installed. Before, such a row went to `approved` and hung
+  ([`history.md`](history.md) §8 item 40). `skip` and `snooze7` work on every class.
+- **Cancel.** `approved` could not be taken back ([`history.md`](history.md) §8 item 56); with core in the Installer
+  a press may schedule an HA restart for the next morning. `cancel` returns the row to where its verdict left it and
+  clears `DecisionBy`. It races the Installer safely: both write compare-and-set from `approved`, the first one wins,
+  and a cancel that comes too late answers `toast.stale` with the status `installing`.
+- A press under a `wait` verdict overrides it: the owner disagrees with the model, which is the label the verdict
+  audit needs most ([`architecture.md`](architecture.md) §12).
+- «💥 Problem» marks a finished install as having caused a problem. The row stays `done`; the date of the report is
+  the row's `updatedAt` — nothing else writes a `done` row. No rollback is triggered.
+
+- `approved` installs nothing here: HASS Updates 4 · Install and verify picks the row up ([`wf4-installer.md`](wf4-installer.md)).
+- `skipped` is terminal: the pair `EntityId|TargetVersion` is never inserted again. A misclick is fixed by hand in the
+  table (`Status` → `discovered`). Skip is written without confirmation (owner decision 17.09).
+- `snooze7` returns the row to the gate of WF2; after `SnoozeUntil` it is analysed and sent again.
+
+**`Table: write decision`** updates `Status`, `DecisionBy`, `SnoozeUntil` and `VerifyResult` (every
+other column is not mapped); whatever a press does not change is written back as it was read.
+Filter: `id` **and** `Status` equal to the status just read — compare-and-set
+([`architecture.md`](architecture.md) §5).
+
+**Not current.** A press does nothing when:
+
+- the row is gone or in another status — WF1 closed it (`superseded`, `resolved_externally`, `skipped_externally`, `gone`), or an earlier
+  press already decided it: `toast.stale` with the status;
+- the status changed between the read and the write, so the update matched no row (the empty item of *Always Output
+  Data*): `toast.stale_race`.
+
+---
+
+## 5. Reply
+
+- **`Telegram: answer press`** — `answerCallbackQuery` with the text from `Code: build reply` (at most 200 characters).
+- **`HTTP POST: Telegram remove buttons`** — Bot API `editMessageReplyMarkup` with the keyboard `Code: build reply`
+  decided on (the node keeps its name from the time it only removed them):
+
+  | After | Keyboard left under the message |
+  | --- | --- |
+  | `install` written | «↩️ Cancel» (`<row id>:cancel`) |
+  | `cancel` written | the three verdict buttons again, as WF2 sent them |
+  | `install` on a class installed by hand | «⏭ Skip» and «😴 +7 days» |
+  | anything else (decided, not current) | none |
+
+  The labels are `button.*` with the icons in front, the same as HASS Updates 2 · AI verdict → `Code: format telegram`
+  draws (`tests/contracts/buttons.test.js`). The message text stays as WF2 sent it. The node continues on error: a
+  second «Install» on a manual class sets the same two buttons and Telegram answers 400 "message is not modified".
+  «↩️ Cancel» stays under the message after
+  the Installer has started; a press then is answered as not current and removes it. The token comes from
+  `$env.TELEGRAM_UPDATES_BOT_TOKEN` (Telegram accepts it only in the URL path; the n8n Telegram node has no
+  "edit reply markup" operation; owner decision 17.09).
+
+The answer goes first: Telegram expects it within seconds.
+
+---
+
+## 6. Environment
+
+- `TELEGRAM_UPDATES_BOT_TOKEN` (token of `Updates Bot`) and `HASS_UPDATES_CHAT_ID` (the owner's chat) in the
+  environment of the n8n add-on.
+- Publishing registers the Telegram webhook of `Updates Bot`; a bot has exactly one webhook, so no other workflow may
+  use a Telegram Trigger with this credential.
+- Presses made while the workflow was not receiving them are not redelivered: their buttons stay until pressed again.
+
+---
+
+## 7. Tests
+
+- **Local:** `tests/hass-updates-3/` — `Code: parse press`, `Code: plan decision`, `Code: build reply`; the
+  press fixture follows the verdict message of WF2 live run 3037. `Code: pick locale`: `tests/contracts/locales.test.js`.
+- **Mock run 3756** (25.09): «💥 Problem» on a `done` row — planned `VerifyResult = problem`, `DecisionBy`
+  kept, answer «Problem after the install noted: Plex Media Server Update 4.1.1».
+- **Mock runs** (every Telegram and Data Table node pinned): 3039 (`install` written), 3040 (row `superseded`, no
+  write), 3041 (`snooze7`, write matched no row), 3042 (`=2925:install`, rejected before the table).
+- **Live presses** (17.09, version `c699a7ec`): 3043 — plex `install` → `approved`, `DecisionBy = user`; 3044 —
+  zigbee2mqtt `skip` → `skipped`. Both answered and both messages lost their buttons (`editMessageReplyMarkup` ok, the
+  `$env` token works); other columns kept their values. Presses on the first published version (with *Restrict to
+  Chat IDs*) produced no execution at all. Both presses were tests and were reverted: rows back to
+  `awaiting_approval`, buttons restored (temporary workflows, executions 3046 and 3047, archived).
+- **Mock runs of 30.09** (the trigger, the table and Telegram pinned): 4419 — `install` on a core row → `approved`,
+  the answer with the window, keyboard «↩️ Cancel»; 4420 — `cancel` on the `approved` row → `awaiting_approval`, the
+  three verdict buttons back; 4421 — `install` on a HACS row → nothing written, "install by hand", skip and snooze
+  stay.
+- **Mock runs of 22.10** (texts from the locale; the trigger, the table and Telegram pinned): 7275 — `install`
+  → «Approved for install: … between 10:00 and 19:59…», keyboard «↩️ Cancel»; 7276 — `cancel` → «Install cancelled: …»,
+  the three verdict buttons back in English; 7277 — unknown data → `Telegram: answer unknown`, no table read.
+- Not verified live: a press on a row that is no longer current, a write that matches no row, `cancel`, a press on a
+  class installed by hand.

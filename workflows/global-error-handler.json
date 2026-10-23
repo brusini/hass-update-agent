@@ -1,0 +1,75 @@
+{
+  "name": "Global Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b15db527-c496-4293-8be8-c86b434fac91",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.HASS_UPDATES_ALERT_CHAT_ID }}",
+        "text": "=🚨 <b>n8n Workflow Error</b>\n\n<b>Workflow:</b> <code>{{ String($json.workflow.name || 'Unknown').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}</code> \n<b>Failed node:</b> <code>{{ String($json.execution.lastNodeExecuted || 'Unknown').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}</code> \n<b>Execution ID:</b> <code>{{ $json.execution.id }}</code>\n\n<b>Error:</b> <code>{{ String($json.execution.error.message || 'Unknown error').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}</code>\n\n<b>Description:</b>\n{{ String($json.execution.error.description || $json.execution.error.cause?.message || 'No additional details available.').slice(0, 800).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\n\n<b>Stack Trace:</b>\n<blockquote expandable>{{ String($json.execution.error.stack || 'No stack trace available.').slice(0, 2000).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}</blockquote>\n\n\n\n",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "55fabde7-f652-4be1-bf62-6c8e826cf4a6",
+      "name": "Send a text message",
+      "webhookId": "00000000-0000-4000-8000-000000000023",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "telegramApi": {
+          "id": "credential-id-5",
+          "name": "Updates Bot"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "96722ba0-c670-4dad-9178-494395e33996",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [],
+  "id": "workflow-or-table-id-7",
+  "tags": []
+}

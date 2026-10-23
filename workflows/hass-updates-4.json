@@ -1,0 +1,2136 @@
+{
+  "name": "HASS Updates 4 · Install and verify",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 20
+            }
+          ]
+        }
+      },
+      "id": "a572e65a-0e26-4fff-902a-b0c1e52e9bf5",
+      "name": "Trigger: every 20 min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -272,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "HassUpdates",
+          "mode": "name"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "Status",
+              "keyValue": "approved"
+            },
+            {
+              "keyName": "Status",
+              "keyValue": "installing"
+            },
+            {
+              "keyName": "Status",
+              "keyValue": "verifying"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "612eaf62-d1ec-4db0-812d-6550d2dc7987",
+      "name": "Table: get busy rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Code: plan run — WF4\n// Input: rows of HassUpdates in approved / installing / verifying.\n// One run either verifies the busy rows or starts one installation, never both:\n// a busy row is the lock, so two installations never overlap.\n\n// Installations start only inside this window ([from, to)), in the time zone of\n// n8n (GENERIC_TIMEZONE), which $now follows.\n// Verification runs around the clock: an install started at 19:40 is checked later.\nconst WINDOW_FROM_HOUR = 10;\nconst WINDOW_TO_HOUR = 20;\n\n// Classes the Installer handles: add-ons since 22.09, core since 30.09 (history\n// §8 item 40). HASS Updates 3 · Verdict buttons keeps the same list and does not\n// approve a row of another class (tests/contracts/classes.test.js); an approved\n// row of another class, if one exists, waits until WF1 closes it.\nconst INSTALL_CLASSES = new Set(['addon', 'core']);\n\nconst BUSY = new Set(['installing', 'verifying']);\n\nconst status = (r) => String(r.Status || '').toLowerCase();\nconst rows = $input.all().map(i => i.json).filter(r => r && r.id != null);\n\nconst busy = rows.filter(r => BUSY.has(status(r)));\nif (busy.length) {\n  console.log(`Plan run: verify ${busy.length} busy row(s): ${busy.map(r => r.id).join(', ')}`);\n  return busy.map(r => ({ json: { _action: 'verify', ...r } }));\n}\n\nconst approved = rows.filter(r => status(r) === 'approved');\nconst eligible = approved\n  .filter(r => INSTALL_CLASSES.has(r.UpdateClass))\n  .sort((a, b) => a.id - b.id);\n\nconst hour = $now.hour;\nconst inWindow = hour >= WINDOW_FROM_HOUR && hour < WINDOW_TO_HOUR;\n\nlet reason = null;\nif (!approved.length) reason = 'nothing approved';\nelse if (!eligible.length) reason = `${approved.length} approved row(s), none of an installable class`;\nelse if (!inWindow) reason = `outside the install window (hour ${hour})`;\n\nif (reason) {\n  console.log(`Plan run: idle, ${reason}`);\n  return [{ json: { _action: 'idle', reason, approved: approved.length, hour } }];\n}\n\nconst row = eligible[0];\nconsole.log(`Plan run: install row ${row.id} ${row.EntityId} -> ${row.TargetVersion}`);\nreturn [{ json: { _action: 'install', ...row } }];"
+      },
+      "id": "aba7236f-caa2-46b7-a725-ef8547893e48",
+      "name": "Code: plan run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "4b0e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a01",
+                    "leftValue": "={{ $json._action }}",
+                    "rightValue": "install",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "install"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "4b0e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a02",
+                    "leftValue": "={{ $json._action }}",
+                    "rightValue": "verify",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "verify"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "4b0e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a03",
+                    "leftValue": "={{ $json._action }}",
+                    "rightValue": "idle",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "idle"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "e12fa297-caf8-4cd7-a404-d54ea5038d9f",
+      "name": "Switch: route action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "0a2ab002-5779-4e98-a369-0dfa4cb59701",
+      "name": "Skip: nothing to do",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        896,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "Code: plan run produced an unknown _action."
+      },
+      "id": "407cd26e-103b-485f-96c5-2b637cc3745e",
+      "name": "Fail: unknown action",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        896,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://homeassistant:8123/api/states/{{ $json.EntityId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {
+          "allowUnauthorizedCerts": true
+        }
+      },
+      "id": "6c6ebe5c-07d1-4e66-a27e-60047bed625c",
+      "name": "HTTP GET: HA check entity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        -336
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-1",
+          "name": "HA (local)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Code: check install — WF4\n// Input: the entity from \"HTTP GET: HA check entity\" (errors come through as items).\n// The row is installed only if HA still offers exactly its target version.\n// Otherwise nothing is written: WF1 closes the row on its next run (decision of 16.09).\n\nconst row = $('Code: plan run').first().json;\nconst e = $input.first().json || {};\nconst a = e.attributes || {};\n\nlet reason = null;\nif (e.error) reason = 'HA entity read failed';\nelse if (a.in_progress) reason = 'an installation is already running';\nelse if (a.installed_version === row.TargetVersion) reason = 'target version already installed';\nelse if (e.state !== 'on') reason = `entity is ${e.state}`;\nelse if (a.latest_version !== row.TargetVersion) reason = `HA offers ${a.latest_version}, row targets ${row.TargetVersion}`;\n\n// A backup only where both the row and the entity say it is supported.\nconst backup = row.SupportsBackup === true && Boolean(Number(a.supported_features) & 8);\n\nconsole.log(reason\n  ? `Check install: row ${row.id} skipped, ${reason}`\n  : `Check install: row ${row.id} ${row.EntityId} ${a.installed_version} -> ${row.TargetVersion}, backup ${backup}`);\n\nreturn [{ json: {\n  _go: reason === null,\n  _reason: reason,\n  _rowId: row.id,\n  _expectedStatus: row.Status,\n  Status: 'installing',\n  InstalledAt: new Date().toISOString(),\n  serviceBody: { entity_id: row.EntityId, backup },\n} }];"
+      },
+      "id": "6c443c06-6426-4f27-be97-2cb95d919562",
+      "name": "Code: check install",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -336
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e01",
+              "leftValue": "={{ $json._go }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6d1533d4-50eb-4683-8cbe-aae08851132a",
+      "name": "IF: install current",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1344,
+        -336
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "f81e4764-bc41-4030-8250-cfd017af671d",
+      "name": "Skip: install not current",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1568,
+        -224
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "HassUpdates",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json._rowId }}"
+            },
+            {
+              "keyName": "Status",
+              "keyValue": "={{ $json._expectedStatus }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Status": "={{ $json.Status }}",
+            "InstalledAt": "={{ $json.InstalledAt }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "EntityId",
+              "displayName": "EntityId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FriendlyName",
+              "displayName": "FriendlyName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "UpdateClass",
+              "displayName": "UpdateClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Slug",
+              "displayName": "Slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "InstalledVersion",
+              "displayName": "InstalledVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "TargetVersion",
+              "displayName": "TargetVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SemverDelta",
+              "displayName": "SemverDelta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SupportsBackup",
+              "displayName": "SupportsBackup",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "ReleaseUrl",
+              "displayName": "ReleaseUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FirstSeen",
+              "displayName": "FirstSeen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SnoozeUntil",
+              "displayName": "SnoozeUntil",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AnalysisAttempts",
+              "displayName": "AnalysisAttempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Signals",
+              "displayName": "Signals",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Verdict",
+              "displayName": "Verdict",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Risk",
+              "displayName": "Risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Reasons",
+              "displayName": "Reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SourcesCount",
+              "displayName": "SourcesCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AnalyzedAt",
+              "displayName": "AnalyzedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "TgMessageId",
+              "displayName": "TgMessageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "DecisionBy",
+              "displayName": "DecisionBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "InstalledAt",
+              "displayName": "InstalledAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "BackupSlug",
+              "displayName": "BackupSlug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "VerifyResult",
+              "displayName": "VerifyResult",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Error",
+              "displayName": "Error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AgingFrom",
+              "displayName": "AgingFrom",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AutoUpdate",
+              "displayName": "AutoUpdate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "1e2600ac-0bec-4f6b-bb5b-9134052c4c20",
+      "name": "Table: mark installing",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        -432
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e02",
+              "leftValue": "={{ $json.id != null }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "15f36ce8-00cc-4685-8b1b-04044403e9cd",
+      "name": "IF: installing written",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1792,
+        -432
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c1cd67e6-16c6-4ad7-b10b-e5606cfdf43d",
+      "name": "Skip: install lost race",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2016,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://homeassistant:8123/api/services/update/install",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Code: check install').first().json.serviceBody) }}",
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "timeout": 30000
+        }
+      },
+      "id": "69bb7a37-fb4d-4a1d-9a59-337abc9bfc43",
+      "name": "HTTP POST: HA update install",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2016,
+        -528
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-1",
+          "name": "HA (local)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Code: install result — WF4\n// Input: the answer of \"HTTP POST: HA update install\" (errors come through as items).\n// HA's service call blocks until the update is done, which takes minutes; the\n// node gives up after 30 s. A timeout therefore means the call went out and HA\n// carries on: the row goes to verifying. An answer with an HTTP error status\n// means HA refused it. A core update restarts HA, so for core a connection that\n// dropped or was refused also counts as \"went out\": the verify branch decides,\n// and fails the row when HA keeps running the old version (history §8 item 40).\n\nconst plan = $('Code: check install').first().json;\nconst row = $('Code: plan run').first().json || {};\nconst r = $input.first().json || {};\nconst err = r.error || null;\n\n// Classes whose update restarts HA itself.\nconst RESTARTS_HA = new Set(['core']);\n\nconst text = err\n  ? [err.message, err.description, err.code].filter(Boolean).join(' ') || JSON.stringify(err)\n  : '';\nconst timedOut = Boolean(err) && /timeout|timed out|ECONNABORTED|ETIMEDOUT|ESOCKETTIMEDOUT/i.test(text);\n// HA answered and said no: n8n keeps the status in error.status and starts the\n// message with it (\"400 - {…}\"). Anything else never reached an answer.\nconst answered = Boolean(err) && (Number.isInteger(err.status) || /^\\d{3} - /.test(String(err.message || '')));\nconst dropped = Boolean(err) && !answered && !timedOut && RESTARTS_HA.has(String(row.UpdateClass || '').toLowerCase());\nconst accepted = !err || timedOut || dropped;\n\nconst clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);\n\nconsole.log(accepted\n  ? `Install result: row ${plan._rowId} accepted${timedOut ? ' (call timed out, HA carries on)' : ''}${dropped ? ` (connection lost: ${text})` : ''}`\n  : `Install result: row ${plan._rowId} refused: ${text}`);\n\nreturn [{ json: {\n  _rowId: plan._rowId,\n  _expectedStatus: plan.Status,\n  Status: accepted ? 'verifying' : 'failed',\n  VerifyResult: accepted ? null : 'failed',\n  Error: accepted ? null : clip(`update.install failed: ${text}`, 500),\n} }];"
+      },
+      "id": "7366065a-1c9d-4650-bac3-791b099918eb",
+      "name": "Code: install result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        -528
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "HassUpdates",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json._rowId }}"
+            },
+            {
+              "keyName": "Status",
+              "keyValue": "={{ $json._expectedStatus }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Status": "={{ $json.Status }}",
+            "VerifyResult": "={{ $json.VerifyResult }}",
+            "Error": "={{ $json.Error }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "EntityId",
+              "displayName": "EntityId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FriendlyName",
+              "displayName": "FriendlyName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "UpdateClass",
+              "displayName": "UpdateClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Slug",
+              "displayName": "Slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "InstalledVersion",
+              "displayName": "InstalledVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "TargetVersion",
+              "displayName": "TargetVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SemverDelta",
+              "displayName": "SemverDelta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SupportsBackup",
+              "displayName": "SupportsBackup",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "ReleaseUrl",
+              "displayName": "ReleaseUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FirstSeen",
+              "displayName": "FirstSeen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SnoozeUntil",
+              "displayName": "SnoozeUntil",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AnalysisAttempts",
+              "displayName": "AnalysisAttempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Signals",
+              "displayName": "Signals",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Verdict",
+              "displayName": "Verdict",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Risk",
+              "displayName": "Risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Reasons",
+              "displayName": "Reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SourcesCount",
+              "displayName": "SourcesCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AnalyzedAt",
+              "displayName": "AnalyzedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "TgMessageId",
+              "displayName": "TgMessageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "DecisionBy",
+              "displayName": "DecisionBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "InstalledAt",
+              "displayName": "InstalledAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "BackupSlug",
+              "displayName": "BackupSlug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "VerifyResult",
+              "displayName": "VerifyResult",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Error",
+              "displayName": "Error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AgingFrom",
+              "displayName": "AgingFrom",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AutoUpdate",
+              "displayName": "AutoUpdate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "3ae34d14-07c4-4406-a647-cc67f09a57ca",
+      "name": "Table: write install result",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2464,
+        -528
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "url": "=https://homeassistant:8123/api/states/{{ $json.EntityId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {
+          "allowUnauthorizedCerts": true
+        }
+      },
+      "id": "1cf849c9-ddda-4215-8abd-c0db0f9ac381",
+      "name": "HTTP GET: HA verify entity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        16
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-1",
+          "name": "HA (local)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=http://supervisor/addons/{{ $('Code: plan run').item.json.Slug || '-' }}/info",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2a73ed03-4db5-4883-b422-2b89c57aebd6",
+      "name": "HTTP GET: Supervisor addon info",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        16
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Code: check verify — WF4\n// One item per busy row; the four HTTP nodes before this one run per row and\n// pass errors through as items, so all five lists pair by index.\n// done:   HA reports the target version installed and nothing running;\n//         an add-on must also be started again — unless it was not running\n//         before the update either (Signals.addon_state, recorded by HASS\n//         Updates 2 · AI verdict): Supervisor restarts only an add-on that was\n//         running, so a stopped or broken one stays so after a good install\n//         → VerifyResult ok_not_running (history §8 item 33).\n// failed: installed, but an add-on that is known not to be started (and was\n//         not \"as before\") NOT_STARTED_TIMEOUT_MIN after InstalledAt; or not\n//         done after the timeout (a stuck row would block its entity for ever:\n//         WF1 never touches installing / verifying). The timeout does not run\n//         while HA reports the installation in progress or cannot be asked;\n//         HARD_CAP_MIN ends the wait in any case (history §8 item 53).\n// wait:   anything else — nothing is written, the next run looks again.\n//\n// Core (history §8 item 40). A core update restarts HA, so the entity's\n// last_changed is the start of the new process.\n// done:   the entity and the running HA (\"HTTP GET: HA config\") both report the\n//         target version, HA is RUNNING and has been up SETTLE_MIN — slow\n//         integrations load after RUNNING. Then the integrations loaded at\n//         analysis (Signals.loaded_components) are compared with those loaded\n//         now; the missing ones go into Error with the \"ha:\" prefix (grammar in\n//         architecture §5). Advice only: it sees an integration that did not\n//         load at all, not one whose setup failed later.\n// failed: HA restarted and runs the old version again (Supervisor rolled the\n//         update back) → VerifyResult rolled_back, at once; HA started in\n//         recovery mode → recovery_mode; the timeout as above.\n//\n// Log check (history §8 item 67): a done add-on, and one that failed by not\n// starting, gets its log checked. \"HTTP GET: HA addon log\" reads the journal\n// from 30 min before InstalledAt; the new container starts at the first start\n// marker after InstalledAt (the old one stops after it: backup and image pull\n// come first). Error lines of the new container go into Error with the \"log:\"\n// prefix, grammar in architecture §5. An error whose text was logged before\n// the new container started counts as repeated; only new ones are shown.\n// Advice only: Status and VerifyResult do not change.\n\nconst TIMEOUT_MIN = 60;\n// Core: a backup with the database, the image pull and Supervisor's own wait\n// for the new version to come up.\nconst CORE_TIMEOUT_MIN = 90;\n// No wait is longer than this, whatever HA reports.\nconst HARD_CAP_MIN = 240;\n// Installed but the add-on is not started: Supervisor starts a running add-on\n// right after its update, so there is no reason to wait long (owner, 27.09).\nconst NOT_STARTED_TIMEOUT_MIN = 20;\n// Core: minutes HA has to be up before its integrations are compared; when the\n// start time is unknown, minutes since InstalledAt instead.\nconst SETTLE_MIN = 10;\nconst SETTLE_FALLBACK_MIN = 30;\n\nconst LOG = 'log:';\nconst HA = 'ha:';\n// n8n itself: its update stops this very run, and its log has no levels.\nconst LOG_SKIP_SLUGS = ['6560bdea_hass-n8n'];\nconst MAX_ERROR = 500;\nconst MAX_SAMPLE = 150;\nconst UNPARSED_MAX = 0.1;\n// Start markers closer than this belong to the same container start.\nconst RESTART_GAP_MS = 10000;\n\n// \"2026-09-24 08:00:57.955 homeassistant app_core_duckdns[698]: <message>\" —\n// a ?verbose journal line; the time is UTC without a zone suffix, so it is\n// built with Date.UTC (Date.parse would read it as local time).\nconst LINE = /^(\\d{4})-(\\d\\d)-(\\d\\d) (\\d\\d):(\\d\\d):(\\d\\d)(?:\\.(\\d{1,6}))? (?:\\S+ )?[^\\s[:]+(?:\\[\\d+\\])?: ?(.*)$/;\nconst ANSI = /\\x1b\\[[0-9;]*m/g;\n// A new container: s6-overlay preinit and its first service, or the banner of\n// an add-on without s6 lines (Glances).\nconst START = /s6-overlay\\/libexec\\/preinit: info:|s6-rc: info: service s6rc-oneshot-runner: starting|^\\s*(?:App|Add-on) version:/;\n// Error lines by log format, case-sensitive. A level word elsewhere in the text\n// does not count: Mosquitto logs \"Protocol error\" on every healthy start, and\n// Nginx Proxy Manager's \"› ⚠  warning   CommandError: error: …\" is a warning.\nconst ERROR_LINES = [\n  /^\\[\\d\\d:\\d\\d:\\d\\d\\] (?:ERROR|CRITICAL|FATAL):/, // bashio: [15:39:35] ERROR: …\n  /^\\[\\d{4}-\\d\\d-\\d\\d[ T]\\d\\d:\\d\\d:\\d\\d(?:\\.\\d+)?\\] (?:error|fatal):/, // Zigbee2MQTT: [2026-09-29 16:03:39] error: …\n  /^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d: Error:/, // Mosquitto: 2026-09-29 15:41:32: Error: …\n  /^\\d{4}-\\d\\d-\\d\\d[ T]\\d\\d:\\d\\d:\\d\\d(?:[.,]\\d+)?\\s+(?:ERROR|CRITICAL|FATAL)\\b/, // Python / Go with a timestamp\n  / - (?:ERROR|CRITICAL) - /, // Python logging default format\n  /^(?:ERROR|CRITICAL|FATAL):\\s/, // uvicorn and plain tools\n  /^error:\\s/, // logrotate\n  /^\\d{4}\\/\\d\\d\\/\\d\\d \\d\\d:\\d\\d:\\d\\d \\[(?:error|crit|alert|emerg)\\]/, // nginx error log\n  /^nginx: \\[(?:error|crit|alert|emerg)\\]/, // nginx on start\n  /› \\S+\\s+error\\s/, // Nginx Proxy Manager: [Global   ] › ✖  error     …\n  /^[\\w/.-]+: fatal:/, // s6-overlay and other tools\n  /\\blevel=(?:error|fatal|panic)\\b/, // logfmt\n  /\"level\":\\s*\"(?:error|fatal)\"/, // JSON logs\n  /^panic:|\\bfatal error:/, // Go\n];\n// s6 service exits: code 0 and SIGTERM (signal 15, a stop) are normal.\nconst EXIT = /exited with code (\\d+) \\(by signal (\\d+)\\)/;\nconst TRACEBACK = /Traceback \\(most recent call last\\)/;\n// Error lines known to be harmless (none seen so far).\nconst NOISE = [];\n\nconst rows = $('Code: plan run').all().map(i => i.json);\nconst entities = $('HTTP GET: HA verify entity').all().map(i => i.json || {});\nconst infos = $('HTTP GET: Supervisor addon info').all().map(i => i.json || {});\nconst logs = $('HTTP GET: HA addon log').all().map(i => i.json || {});\nconst confs = $input.all().map(i => i.json || {});\n\nconst now = Date.now();\n// Cut by code points, so an emoji is never split in two.\nconst clip = (s, n) => {\n  const a = Array.from(String(s));\n  return a.length > n ? a.slice(0, n - 1).join('') + '…' : a.join('');\n};\n\n// State of the add-on when HASS Updates 2 · AI verdict analysed the row.\nfunction stateBefore(row) {\n  try {\n    const s = JSON.parse(row.Signals || 'null');\n    return s && typeof s.addon_state === 'string' && s.addon_state ? s.addon_state : null;\n  } catch (e) {\n    return null;\n  }\n}\n\n// The log text is stored in the table and sent to Telegram: secrets go first.\nfunction mask(s) {\n  return String(s)\n    .replace(/(:\\/\\/)[^/\\s:@]+:[^/\\s@]+@/g, '$1***@')\n    .replace(/\\bBearer\\s+\\S+/gi, 'Bearer ***')\n    .replace(/([A-Za-z_]*(?:token|secret|passw(?:or)?d|api_?key|auth(?:orization)?|sig(?:nature)?)[A-Za-z_]*)([\"']?\\s*[=:]\\s*[\"']?)[^\\s\"'&,;]+/gi, '$1$2***')\n    .replace(/\\bbot\\d+:[\\w-]+/g, 'bot***')\n    .replace(/\\beyJ[\\w-]+\\.[\\w-]+\\.[\\w-]+/g, '***')\n    .replace(/(?=[A-Za-z0-9+_-]*\\d)(?=[A-Za-z0-9+_-]*[A-Za-z])[A-Za-z0-9+_-]{32,}={0,2}/g, '***');\n}\n\n// Comparable text of an error line: without the add-on's own time, numbers and ids.\nfunction norm(s) {\n  return String(s)\n    .replace(/^\\[[^\\]]*\\]\\s*/, '')\n    .replace(/^\\d{4}[-/]\\d\\d[-/]\\d\\d[ T]\\d\\d:\\d\\d:\\d\\d(?:[.,]\\d+)?:?\\s*/, '')\n    .replace(/\\b[0-9a-f]{6,}\\b/gi, '#')\n    .replace(/\\d+(?:\\.\\d+)*/g, '#')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\nfunction parseLog(text) {\n  const entries = [];\n  let lines = 0;\n  let unparsed = 0;\n  for (const raw of String(text).split('\\n')) {\n    const line = raw.replace(/\\r/g, '').replace(ANSI, '');\n    if (!line.trim()) continue;\n    lines++;\n    const m = LINE.exec(line);\n    if (!m) {\n      // A message with a newline comes out as lines without the journal prefix.\n      unparsed++;\n      if (entries.length) entries[entries.length - 1].msg += ' ' + line.trim();\n      continue;\n    }\n    const ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], m[7] ? +m[7].slice(0, 3).padEnd(3, '0') : 0);\n    entries.push({ ms, msg: m[8] });\n  }\n  return { entries, lines, unparsed };\n}\n\n// The error text of entry i, or null. A traceback is named by its exception\n// line: the first following line that is not indented.\nfunction errorAt(entries, i) {\n  const msg = entries[i].msg;\n  if (NOISE.some(re => re.test(msg))) return null;\n  if (TRACEBACK.test(msg)) {\n    for (let j = i + 1; j < Math.min(entries.length, i + 40); j++) {\n      const next = entries[j].msg;\n      if (next.trim() && !/^\\s/.test(next) && !TRACEBACK.test(next)) return 'Traceback: ' + next.trim();\n    }\n    return 'Traceback';\n  }\n  const exit = EXIT.exec(msg);\n  if (exit) return exit[1] !== '0' && exit[2] !== '15' ? msg : null;\n  return ERROR_LINES.some(re => re.test(msg)) ? msg : null;\n}\n\n// Errors of the container started after InstalledAt, or a string when the log\n// could not be checked.\nfunction readLog(row, item) {\n  if (item.error) {\n    const reason = item.error.message || JSON.stringify(item.error);\n    return `${LOG} not read (${clip(mask(reason), 80)})`;\n  }\n  const installedMs = Date.parse(row.InstalledAt || '');\n  if (!Number.isFinite(installedMs)) return `${LOG} not read (no InstalledAt)`;\n  const { entries, lines, unparsed } = parseLog(typeof item.data === 'string' ? item.data : '');\n  if (lines > 0 && unparsed > lines * UNPARSED_MAX) return `${LOG} unparsed`;\n  if (lines > 0 && !entries.some(e => e.ms >= installedMs)) return `${LOG} window short`;\n\n  const startAt = entries.findIndex(e => e.ms >= installedMs && START.test(e.msg));\n  const from = startAt >= 0 ? startAt : entries.findIndex(e => e.ms >= installedMs);\n  const startMs = startAt >= 0 ? entries[startAt].ms : installedMs;\n  const beforeKeys = new Set();\n  for (let i = 0; i < (from < 0 ? entries.length : from); i++) {\n    const text = errorAt(entries, i);\n    if (text) beforeKeys.add(norm(text));\n  }\n  const found = new Map();\n  let lastStart = startMs;\n  for (let i = Math.max(from, 0); from >= 0 && i < entries.length; i++) {\n    const e = entries[i];\n    let text = null;\n    if (i > from && START.test(e.msg)) {\n      if (e.ms - lastStart > RESTART_GAP_MS) text = 'container started again';\n      lastStart = e.ms;\n    }\n    text = text || errorAt(entries, i);\n    if (!text) continue;\n    const key = norm(text);\n    const seen = found.get(key);\n    if (seen) seen.n++;\n    else found.set(key, { text, n: 1, repeated: beforeKeys.has(key) });\n  }\n  const all = [...found.values()];\n  const fresh = all.filter(f => !f.repeated);\n  return {\n    fresh,\n    all,\n    repeated: all.length - fresh.length,\n    lines: from < 0 ? 0 : entries.length - from,\n    windowMin: Math.max(0, Math.round((now - startMs) / 60000)),\n    tail: from < 0 ? [] : entries.slice(Math.max(from, entries.length - 2)).map(e => ({ text: e.msg, n: 1 })),\n  };\n}\n\n// \"log: new=N repeated=M lines=L window=Wm[ | sample ‖ sample]\" within max characters.\nfunction logSummary(r, samples, max) {\n  if (typeof r === 'string') return r;\n  const head = `${LOG} new=${r.fresh.length} repeated=${r.repeated} lines=${r.lines} window=${r.windowMin}m`;\n  const shown = samples.slice(0, 2).map(f => clip(mask(f.text.trim()), MAX_SAMPLE) + (f.n > 1 ? ` ×${f.n}` : ''));\n  return clip(shown.length ? `${head} | ${shown.join(' ‖ ')}` : head, max);\n}\n\n// Integrations loaded at analysis that are not loaded now, as the \"ha:\" value of\n// Error: \"ha: missing=N loaded=M[ | a, b, …]\", or why nothing was compared.\n// Both sides are reduced to domains the way HASS Updates 2 · AI verdict → Code:\n// build signals does it (\"sonoff.switch\" → \"sonoff\").\nfunction integrations(row, conf) {\n  if (conf.safe_mode === true) return `${HA} safe mode`;\n  if (!Array.isArray(conf.components)) return `${HA} not read (no component list)`;\n  let base = null;\n  try {\n    const s = JSON.parse(row.Signals || 'null');\n    base = s && Array.isArray(s.loaded_components) && s.loaded_components.length ? s.loaded_components : null;\n  } catch (e) {\n    base = null;\n  }\n  if (!base) return `${HA} no baseline`;\n  const domain = c => String(c).split('.')[0];\n  const loaded = new Set(conf.components.map(domain));\n  const missing = [...new Set(base.map(domain))].filter(d => !loaded.has(d)).sort();\n  const head = `${HA} missing=${missing.length} loaded=${loaded.size}`;\n  return clip(missing.length ? `${head} | ${missing.join(', ')}` : head, MAX_ERROR);\n}\n\nreturn rows.map((row, i) => {\n  const e = entities[i] || {};\n  const a = e.attributes || {};\n  const info = infos[i] || {};\n  const conf = confs[i] || {};\n  const isCore = String(row.UpdateClass || '').toLowerCase() === 'core';\n  const startedMs = Date.parse(row.InstalledAt || row.updatedAt || '');\n  const ageMin = Number.isFinite(startedMs) ? Math.round((now - startedMs) / 60000) : null;\n\n  const installed = !e.error\n    && a.installed_version === row.TargetVersion\n    && !a.in_progress\n    && (e.state === 'off' || a.latest_version !== row.TargetVersion);\n\n  // Add-on state from Supervisor; unknown when the add-on has no slug.\n  const needsRunning = row.UpdateClass === 'addon' && Boolean(row.Slug);\n  const addonState = needsRunning && !info.error ? ((info.data && info.data.state) || info.state || null) : null;\n  const running = !needsRunning || addonState === 'started';\n  const before = needsRunning ? stateBefore(row) : null;\n  const notStarted = needsRunning && addonState !== null && addonState !== 'started';\n  const asBefore = notStarted && before !== null && before !== 'started';\n\n  // Core: what the running HA says about itself, and when it started.\n  const confOk = isCore && !conf.error && typeof conf.state === 'string';\n  const haUp = confOk && conf.state === 'RUNNING';\n  const restartMs = Date.parse(e.last_changed || '');\n  const restarted = !e.error && Number.isFinite(restartMs) && Number.isFinite(startedMs) && restartMs > startedMs;\n  const upMin = restarted ? Math.floor((now - restartMs) / 60000) : null;\n  const settled = upMin !== null ? upMin >= SETTLE_MIN : (ageMin !== null && ageMin >= SETTLE_FALLBACK_MIN);\n  const coreInstalled = installed && haUp && conf.version === row.TargetVersion;\n  const rolledBack = isCore && restarted && haUp && !a.in_progress\n    && row.InstalledVersion !== row.TargetVersion\n    && a.installed_version === row.InstalledVersion && conf.version === row.InstalledVersion;\n\n  // The timeout waits while HA works on the update or cannot be asked.\n  const timeoutMin = isCore ? CORE_TIMEOUT_MIN : TIMEOUT_MIN;\n  const working = a.in_progress === true || Boolean(e.error) || (isCore && Boolean(conf.error));\n  const timedOut = ageMin === null || ageMin > HARD_CAP_MIN || (ageMin > timeoutMin && !working);\n\n  let decision = 'wait';\n  let result = 'timeout';\n  let why = `not finished after ${ageMin !== null && ageMin > HARD_CAP_MIN ? HARD_CAP_MIN : timeoutMin} min`;\n  let notStartedFail = false;\n  if (isCore) {\n    if (confOk && conf.recovery_mode === true) {\n      decision = 'failed';\n      result = 'recovery_mode';\n      why = 'Home Assistant started in recovery mode';\n    } else if (coreInstalled) {\n      decision = settled ? 'done' : 'wait';\n    } else if (rolledBack) {\n      decision = 'failed';\n      result = 'rolled_back';\n      why = `Home Assistant restarted on ${row.InstalledVersion}: the update was rolled back`;\n    } else if (timedOut) decision = 'failed';\n  } else if (installed && running) decision = 'done';\n  else if (installed && asBefore) decision = 'done_not_running';\n  else if (timedOut) decision = 'failed';\n  else if (installed && notStarted && ageMin >= NOT_STARTED_TIMEOUT_MIN) {\n    decision = 'failed';\n    why = `add-on not started ${NOT_STARTED_TIMEOUT_MIN} min after the install`;\n    notStartedFail = true;\n  }\n\n  const detail = `installed ${a.installed_version ?? '?'}, entity ${e.error ? 'unreadable' : e.state}`\n    + (needsRunning ? `, add-on ${addonState ?? 'unknown'}` + (before !== null ? ` (before ${before})` : '') : '')\n    + (isCore ? `, HA ${confOk ? `${conf.state} ${conf.version ?? '?'}` : 'unreadable'}` + (upMin !== null ? `, up ${upMin} min` : '') : '')\n    + `, ${ageMin ?? '?'} min since start`;\n  console.log(`Check verify: row ${row.id} ${row.EntityId} -> ${decision} (${detail})`);\n\n  const checkLog = needsRunning && !LOG_SKIP_SLUGS.includes(row.Slug) && (decision === 'done' || notStartedFail);\n  let error = null;\n  if (isCore && decision === 'done') {\n    error = integrations(row, conf);\n    console.log(`Integration check: row ${row.id}: ${error}`);\n  } else if (checkLog) {\n    const r = readLog(row, logs[i] || {});\n    if (decision === 'done') {\n      error = logSummary(r, typeof r === 'string' ? [] : r.fresh, MAX_ERROR);\n    } else {\n      const reason = clip(`${why}: ${detail}`, 300);\n      const samples = typeof r === 'string' ? [] : (r.fresh.length ? r.fresh : (r.all.length ? r.all : r.tail));\n      error = `${reason}; ${logSummary(r, samples, MAX_ERROR - Array.from(reason).length - 2)}`;\n    }\n    console.log(`Log check: row ${row.id} ${row.Slug}: ${typeof r === 'string' ? r : logSummary(r, [], MAX_ERROR)}`);\n  } else if (decision === 'failed') {\n    error = clip(`${why}: ${detail}`, MAX_ERROR);\n  }\n\n  return { json: {\n    _decision: decision,\n    _rowId: row.id,\n    _expectedStatus: row.Status,\n    Status: decision === 'done' || decision === 'done_not_running' ? 'done' : 'failed',\n    VerifyResult: decision === 'done' ? 'ok' : (decision === 'done_not_running' ? 'ok_not_running' : result),\n    // Supervisor refuses /backups to the n8n add-on (history §8 item 31): HA makes the backup itself.\n    BackupSlug: null,\n    Error: error,\n  } };\n});"
+      },
+      "id": "7de71076-4f00-4c5f-a035-76b792531634",
+      "name": "Code: check verify",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e03",
+              "leftValue": "={{ $json._decision !== 'wait' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "57c51f3a-6afa-44b0-b132-773d4d3c6b3d",
+      "name": "IF: verify decided",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2016,
+        16
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "2db273f8-a796-4496-8fe9-f776fe0bbae7",
+      "name": "Skip: still installing",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2240,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "HassUpdates",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json._rowId }}"
+            },
+            {
+              "keyName": "Status",
+              "keyValue": "={{ $json._expectedStatus }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Status": "={{ $json.Status }}",
+            "VerifyResult": "={{ $json.VerifyResult }}",
+            "BackupSlug": "={{ $json.BackupSlug }}",
+            "Error": "={{ $json.Error }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "EntityId",
+              "displayName": "EntityId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FriendlyName",
+              "displayName": "FriendlyName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "UpdateClass",
+              "displayName": "UpdateClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Slug",
+              "displayName": "Slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "InstalledVersion",
+              "displayName": "InstalledVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "TargetVersion",
+              "displayName": "TargetVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SemverDelta",
+              "displayName": "SemverDelta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SupportsBackup",
+              "displayName": "SupportsBackup",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "ReleaseUrl",
+              "displayName": "ReleaseUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FirstSeen",
+              "displayName": "FirstSeen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SnoozeUntil",
+              "displayName": "SnoozeUntil",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AnalysisAttempts",
+              "displayName": "AnalysisAttempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Signals",
+              "displayName": "Signals",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Verdict",
+              "displayName": "Verdict",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Risk",
+              "displayName": "Risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Reasons",
+              "displayName": "Reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SourcesCount",
+              "displayName": "SourcesCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AnalyzedAt",
+              "displayName": "AnalyzedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "TgMessageId",
+              "displayName": "TgMessageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "DecisionBy",
+              "displayName": "DecisionBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "InstalledAt",
+              "displayName": "InstalledAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "BackupSlug",
+              "displayName": "BackupSlug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "VerifyResult",
+              "displayName": "VerifyResult",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Error",
+              "displayName": "Error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AgingFrom",
+              "displayName": "AgingFrom",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AutoUpdate",
+              "displayName": "AutoUpdate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "f5a00742-b4e7-42ff-b72d-475771ead13f",
+      "name": "Table: write verify result",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2240,
+        -96
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Code: build message — WF4\n// Input: rows returned by \"Table: write install result\" or \"Table: write verify\n// result\". An empty item ({}, Always Output Data) means the compare-and-set\n// matched nothing — the status changed in between — so nothing is announced.\n// The message replies to the verdict message of the row. An \"installed\" message\n// carries the Problem button (IF: done message → Telegram: send done), labelled\n// here. The texts come from Code: pick locale (locales/*.json): t() fills a\n// text, h() escapes the values for HTML; the texts themselves carry no markup.\n\nconst L = $('Code: pick locale').first().json._i18n;\nconst esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\nconst h = (key, vars = {}) => t(key, Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, esc(v)])));\n\n// Supervisor refuses /backups to the n8n add-on, so no slug is ever known\n// (history §8 item 31): HA makes the pre-install backup itself.\nfunction backupLine(r) {\n  if (r.SupportsBackup !== true) return h('result.backup.unsupported');\n  if (r.BackupSlug) return t('result.backup.slug', { slug: `<code>${esc(r.BackupSlug)}</code>` });\n  return h('result.backup.requested');\n}\n\n// An add-on that was not running before the update stays so (Code: check verify,\n// VerifyResult ok_not_running): say it, with the state recorded at analysis.\nfunction notRunningLine(r) {\n  if (r.VerifyResult !== 'ok_not_running') return '';\n  let before = null;\n  try { const s = JSON.parse(r.Signals || 'null'); before = s && s.addon_state ? s.addon_state : null; } catch (e) { /* none */ }\n  return '\\n' + (before ? h('result.not_running_was', { before }) : h('result.not_running'));\n}\n\n// Log check of Code: check verify (history §8 item 67; grammar in architecture §5):\n// \"log: new=N repeated=M lines=L window=Wm[ | sample ‖ sample]\", or a check that\n// failed: \"log: not read (…)\", \"log: unparsed\", \"log: window short\".\nconst LOG_RESULT = /^log: new=(\\d+) repeated=(\\d+) lines=(\\d+) window=(\\d+)m(?: \\| ([\\s\\S]*))?$/;\nconst LOG_FAILED = { 'unparsed': t('result.log.unparsed'), 'window short': t('result.log.window_short') };\n\nfunction parseLog(s) {\n  const m = LOG_RESULT.exec(s);\n  if (m) return { fresh: +m[1], samples: m[5] ? m[5].split(' ‖ ') : [] };\n  const reason = s.replace(/^log:\\s*/, '');\n  const notRead = /^not read \\(([\\s\\S]*)\\)$/.exec(reason);\n  return { failed: notRead ? t('result.log.not_read', { reason: notRead[1] }) : (LOG_FAILED[reason] || reason) };\n}\n\nconst codeLines = (samples) => samples.map(s => `\\n<code>${esc(s)}</code>`).join('');\n\n// \"✅\" (installed): new errors after the start are a warning; a failed check is said plainly.\nfunction doneLogLines(r) {\n  const e = String(r.Error || '');\n  if (!e.startsWith('log:')) return '';\n  const log = parseLog(e);\n  if (log.failed) return `\\n${h('result.log.unchecked', { reason: log.failed })}`;\n  return log.fresh > 0 ? `\\n⚠️ ${h('result.log.new_errors', { count: log.fresh })}${codeLines(log.samples)}` : '';\n}\n\nconst isCore = (r) => String(r.UpdateClass || '').toLowerCase() === 'core';\n\n// Integration check of a core row (history §8 item 40; grammar in architecture §5):\n// \"ha: missing=N loaded=M[ | a, b]\", or why nothing was compared: \"ha: safe mode\",\n// \"ha: no baseline\", \"ha: not read (…)\".\nconst HA_RESULT = /^ha: missing=(\\d+) loaded=(\\d+)(?: \\| ([\\s\\S]*))?$/;\n\nfunction doneHaLines(r) {\n  const e = String(r.Error || '');\n  if (!e.startsWith('ha:')) return '';\n  const m = HA_RESULT.exec(e);\n  if (m) {\n    return +m[1] > 0\n      ? `\\n⚠️ ${h('result.ha.missing_integrations', { count: +m[1] })}\\n<code>${esc(m[3] || '')}</code>`\n      : '';\n  }\n  if (e === 'ha: safe mode') return `\\n⚠️ ${h('result.ha.safe_mode')}`;\n  if (e === 'ha: no baseline') return `\\n${h('result.ha.no_baseline')}`;\n  return `\\n${h('result.ha.not_compared', { reason: e.replace(/^ha:\\s*/, '') })}`;\n}\n\n// What to do after a failed core update. Supervisor rolls back by itself when\n// the new version does not start; restoring a backup then would only do harm.\nfunction coreAdvice(r) {\n  const old = esc(r.InstalledVersion);\n  const restore = t('result.core.restore', { version: old, command: `<code>ha core update --version ${old}</code>` });\n  if (r.VerifyResult === 'rolled_back') return t('result.core.rolled_back', { version: old });\n  if (r.VerifyResult === 'recovery_mode') return t('result.core.recovery', { restore });\n  return t('result.core.no_rollback', { version: old, restore });\n}\n\n// \"❌\": the reason, then what the log said (\"<reason>; log: …\" from Code: check verify).\nfunction failedReason(r) {\n  const e = String(r.Error || r.VerifyResult || t('result.unknown'));\n  const at = e.indexOf('; log:');\n  if (at < 0) return h('result.reason', { reason: e });\n  const log = parseLog(e.slice(at + 2));\n  const tail = log.failed ? `\\n${h('result.log.unchecked', { reason: log.failed })}`\n    : (log.samples.length ? `\\n${h('result.from_log')}${codeLines(log.samples)}` : '');\n  return h('result.reason', { reason: e.slice(0, at) }) + tail;\n}\n\nfunction text(r) {\n  const name = `<b>${esc(r.FriendlyName || r.EntityId)}</b>`;\n  switch (String(r.Status || '').toLowerCase()) {\n    case 'verifying':\n      return `⏳ ${t('result.installing', { name, from: esc(r.InstalledVersion), to: esc(r.TargetVersion) })}\\n`\n        + (isCore(r) ? `${h('result.core_restart', { icon: '✅' })}\\n` : '')\n        + (r.SupportsBackup === true ? h('result.backup_requested') : h('result.no_backup'));\n    case 'done':\n      return `✅ ${t('result.installed', { name, version: esc(r.TargetVersion) })}`\n        + `${notRunningLine(r)}${doneLogLines(r)}${doneHaLines(r)}\\n${backupLine(r)}`;\n    case 'failed':\n      return `❌ ${t('result.failed', { name, version: esc(r.TargetVersion) })}\\n`\n        + `${failedReason(r)}\\n`\n        + `${backupLine(r)}\\n`\n        + (isCore(r) ? coreAdvice(r) : h('result.addon.restore'));\n    default:\n      return null;\n  }\n}\n\nconst problemLabel = `💥 ${t('button.problem')}`;\n\nreturn $input.all().map(({ json: r }) => {\n  const msg = r && r.id != null ? text(r) : null;\n  const replyTo = Number(r && r.TgMessageId) > 0 ? Number(r.TgMessageId) : 0;\n  const done = msg !== null && String(r.Status || '').toLowerCase() === 'done';\n  return { json: { _send: msg !== null, _problemButton: done, text: msg, replyTo, rowId: r && r.id != null ? r.id : null, problemLabel } };\n});"
+      },
+      "id": "7600f1ca-ec5f-48e1-bd9a-fdc355b52ec7",
+      "name": "Code: build message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2768,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e04",
+              "leftValue": "={{ $json._send }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1e6b87f7-40a6-4e77-b8c9-868849d64c1f",
+      "name": "IF: message needed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2992,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.HASS_UPDATES_CHAT_ID }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML",
+          "reply_to_message_id": "={{ $json.replyTo }}"
+        }
+      },
+      "id": "b47b32b4-df4e-4fe8-91ac-b51ba7cad0f6",
+      "name": "Telegram: send result",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3504,
+        -288
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "webhookId": "00000000-0000-4000-8000-000000000010",
+      "credentials": {
+        "telegramApi": {
+          "id": "credential-id-4",
+          "name": "Updates Bot"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "b4da45e1-5815-4491-a8a8-5434d704520e",
+      "name": "Skip: message sent",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3776,
+        -384
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "2bc7a98e-5493-4c4c-849d-da10e892ac9a",
+      "name": "Skip: nothing to send",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3216,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.HASS_UPDATES_CHAT_ID }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.problemLabel }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.rowId }}:problem"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML",
+          "reply_to_message_id": "={{ $json.replyTo }}"
+        }
+      },
+      "id": "5b08e748-5c40-4051-8e04-1e01f57ee2b2",
+      "name": "Telegram: send done",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3504,
+        -496
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "webhookId": "00000000-0000-4000-8000-000000000011",
+      "credentials": {
+        "telegramApi": {
+          "id": "credential-id-4",
+          "name": "Updates Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "81c24f4f-9888-4634-9f1e-dff862e2240d",
+              "leftValue": "={{ $json._problemButton }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5d1fdf46-52e2-4bb5-86c8-f72a909bdaf1",
+      "name": "IF: done message",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        3216,
+        -384
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://homeassistant:8123/api/services/input_datetime/set_datetime",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ entity_id: 'input_datetime.hass_updates_last_install_check', timestamp: Math.floor(Date.now() / 1000) }) }}",
+        "options": {
+          "allowUnauthorizedCerts": true
+        }
+      },
+      "id": "6bd6433c-bb9d-42ef-8e3e-1f220e850a02",
+      "name": "HTTP POST: HA installer timestamp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        240,
+        -272
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-1",
+          "name": "HA (local)"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "2cf1891f-2abe-4303-b172-aeeb17c7ee7c",
+      "name": "Skip: installer timestamp sent",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        464,
+        -272
+      ]
+    },
+    {
+      "parameters": {
+        "content": "Keep node \"HTTP POST: HA installer timestamp\" higher than node \"Table: get busy rows\": branches run top to bottom, the timestamp first",
+        "height": 80,
+        "width": 352
+      },
+      "id": "5b13f472-e319-4631-9cc7-b5d0235bdcd9",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        224,
+        -368
+      ]
+    },
+    {
+      "parameters": {
+        "content": "Keep node \"Table: get busy rows\" lower than node \"HTTP POST: HA installer timestamp\"",
+        "height": 80,
+        "width": 352
+      },
+      "id": "c8055ad6-7811-4fb4-9b85-27829c142340",
+      "name": "Sticky Note1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        224,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://homeassistant:8123/api/hassio/addons/{{ $('Code: plan run').item.json.Slug || '-' }}/logs?verbose&no_colors",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Range",
+              "value": "={{ 'realtime=' + Math.floor((Date.parse($('Code: plan run').item.json.InstalledAt || '') - 1800000) / 1000) + '::0:3000' }}"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "98a59438-5821-4108-a145-531635ef0e5a",
+      "name": "HTTP GET: HA addon log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1344,
+        16
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-1",
+          "name": "HA (local)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://homeassistant:8123/api/config",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "timeout": 15000
+        }
+      },
+      "id": "1a8d5848-bdb8-485e-adb7-82d48dc97bf7",
+      "name": "HTTP GET: HA config",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1568,
+        16
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-1",
+          "name": "HA (local)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── Code: pick locale ──────────────────────────────────────────────────────────\n// Generated by scripts/build-locales.js from locales/*.json. Do not edit the texts here: edit the locale files and\n// rebuild (locales/README.md). The same code runs in every HASS workflow that sends text.\n//\n// Picks the language from $env.HASS_UPDATES_LOCALE (default en) and passes every input item through with `_i18n`\n// added: { locale, requested, language_name, quotes, strings }. Each key is looked up along the tag chain\n// (de-AT → de → en); a translation whose placeholders differ from English is skipped, so a broken translation never\n// breaks a message. Consumers read $('Code: pick locale').first().json._i18n.\n\nconst CATALOG = {\n  \"en\": {\n    \"_meta\": {\n      \"language_name\": \"English\",\n      \"quotes\": [\n        \"“\",\n        \"”\"\n      ]\n    },\n    \"card.head.install\": \"INSTALL\",\n    \"card.head.wait\": \"WAIT\",\n    \"card.head.invalid\": \"COULD NOT DECIDE\",\n    \"card.confidence\": \"confidence {level}\",\n    \"card.risk\": \"risk {level}\",\n    \"card.auto\": \"auto\",\n    \"card.age.version\": \"version {days} d\",\n    \"card.age.line\": \"line {days} d\",\n    \"card.age.queue\": \"in queue {days} d\",\n    \"card.age.release\": \"release {days} d\",\n    \"card.affected\": \"Affected: {components}\",\n    \"card.foreign_sources\": \"Sources outside trusted sites: {hosts}\",\n    \"card.why\": \"Why\",\n    \"card.manual\": \"By hand\",\n    \"card.shortened\": \"Shortened; the full analysis is in the table.\",\n    \"card.dismissed\": \"Dismissed:\",\n    \"level.confidence.high\": \"high\",\n    \"level.confidence.medium\": \"medium\",\n    \"level.confidence.low\": \"low\",\n    \"level.risk.high\": \"high\",\n    \"level.risk.medium\": \"medium\",\n    \"level.risk.low\": \"low\",\n    \"fallback.no_verdict\": \"No verdict received: {reason}\",\n    \"fallback.no_blocker\": \"The model named no deciding fact.\",\n    \"button.install\": \"Install\",\n    \"button.skip\": \"Skip\",\n    \"button.snooze7\": \"+7 days\",\n    \"button.cancel\": \"Cancel\",\n    \"button.problem\": \"Problem\",\n    \"toast.approved\": \"Approved for install: {what}. I will install it between {from} and {to}; you can cancel until then\",\n    \"toast.skipped\": \"Skipped, this version will not be offered again: {what}\",\n    \"toast.snoozed\": \"Postponed for 7 days: {what}\",\n    \"toast.cancelled\": \"Install cancelled: {what}\",\n    \"toast.problem\": \"Problem after the install noted: {what}\",\n    \"toast.manual_class\": \"{what}: this class is installed by hand in HA (Settings → System → Updates). The row closes by itself after the install\",\n    \"toast.stale_race\": \"No longer relevant: the status changed during the press\",\n    \"toast.stale\": \"No longer relevant: status {status}\",\n    \"toast.unknown\": \"Button not recognised\",\n    \"alert.webhook.head\": \"HASS Updates: update buttons may not reach n8n.\",\n    \"alert.webhook.pending\": \"Presses not delivered: {count}.\",\n    \"alert.webhook.check\": \"Check that HASS Updates 3 · Verdict buttons is published and active.\",\n    \"alert.hardware.head\": \"HASS Updates: the hardware this system reports changed since the last run.\",\n    \"alert.hardware.note\": \"Hardware note: {note}\",\n    \"alert.hardware.no_note\": \"Hardware note: not set.\",\n    \"alert.hardware.check\": \"If a part the Supervisor cannot see changed too, update HASS_UPDATES_HARDWARE_NOTE in the configuration of the n8n add-on and restart it.\",\n    \"result.installing\": \"Installing {name}: {from} → {to}\",\n    \"result.core_restart\": \"Home Assistant will restart. A {icon} follows after the check; if it has not arrived within 2 hours, check HA.\",\n    \"result.backup_requested\": \"Backup requested before the install\",\n    \"result.no_backup\": \"No backup: not supported\",\n    \"result.installed\": \"Installed: {name} {version}\",\n    \"result.failed\": \"Install failed: {name} {version}\",\n    \"result.reason\": \"Reason: {reason}\",\n    \"result.unknown\": \"unknown\",\n    \"result.from_log\": \"From the log:\",\n    \"result.backup.unsupported\": \"Backup: not supported\",\n    \"result.backup.slug\": \"Backup: {slug}\",\n    \"result.backup.requested\": \"Backup: requested from HA\",\n    \"result.not_running\": \"Add-on not running — as before the update\",\n    \"result.not_running_was\": \"Add-on not running — as before the update (was: {before})\",\n    \"result.log.unchecked\": \"Log not checked: {reason}\",\n    \"result.log.unparsed\": \"format not recognised\",\n    \"result.log.window_short\": \"the log does not reach back to the install\",\n    \"result.log.not_read\": \"not read ({reason})\",\n    \"result.log.new_errors\": \"New errors in the log after the start: {count}\",\n    \"result.ha.missing_integrations\": \"Integrations present at the analysis did not load: {count} (for reference)\",\n    \"result.ha.safe_mode\": \"Home Assistant is in safe mode: integrations were not compared\",\n    \"result.ha.no_baseline\": \"Integrations were not compared: no list from the time of the analysis\",\n    \"result.ha.not_compared\": \"Integrations were not compared: {reason}\",\n    \"result.core.restore\": \"Roll back to {version}: Settings → System → Backups → the backup before the update → restore Home Assistant only, or {command}.\",\n    \"result.core.rolled_back\": \"Home Assistant runs {version} again: the update rolled back by itself. No backup needs restoring. The cause is in Settings → System → Repairs and in the Supervisor log.\",\n    \"result.core.recovery\": \"Home Assistant started in recovery mode: check configuration.yaml and restart. {restore}\",\n    \"result.core.no_rollback\": \"No automatic rollback. If Home Assistant runs {version}, nothing needs restoring. {restore}\",\n    \"result.addon.restore\": \"No automatic rollback. To roll back: HA → Settings → System → Backups → this backup → restore only this add-on.\",\n    \"digest.title\": \"Verdict audit\",\n    \"digest.test\": \"test\",\n    \"digest.date\": \"{d}.{m}\",\n    \"digest.no_cases\": \"No cases in the period — the model was not called.\",\n    \"digest.counts\": \"Cases {cases} · owner decisions {labelled} · model calls {verdicts}\",\n    \"digest.agreement\": \"Matched the decision: {agree} of {judged}\",\n    \"digest.flips\": \"Verdict changes: {count}\",\n    \"digest.flips_unattributed\": \"Verdict changes: {count} (unattributed {unattributed})\",\n    \"digest.detectors\": \"Detectors: {list}\",\n    \"digest.detector.foreign_repo\": \"foreign repository\",\n    \"digest.detector.off_domain\": \"third-party domain\",\n    \"digest.detector.unverified_sources\": \"unverified sources\",\n    \"digest.detector.tool_misuse\": \"search errors\",\n    \"digest.detector.rule_violations\": \"rule violations\",\n    \"digest.detector.agent_errors\": \"model failures\",\n    \"digest.detector.invalid\": \"not parsed\",\n    \"digest.details_omitted\": \"No details because of the batch size: {count}\",\n    \"digest.unjudged\": \"Closed without a verdict: {count} ({list})\",\n    \"digest.model_error\": \"The model gave no analysis: {error}. Facts only.\",\n    \"digest.new\": \"New\",\n    \"digest.more\": \"{count} more — in HassAudits.\",\n    \"digest.known\": \"Known and repeats:\",\n    \"digest.known_more\": \"{count} — in HassAudits.\",\n    \"digest.known_item\": \"item {n}\",\n    \"digest.repeat\": \"repeat {id}\",\n    \"digest.dropped\": \"Findings dropped: {count} ({reasons})\",\n    \"digest.footer\": \"The cited facts were checked, not the conclusions. Full text in HassAudits.\"\n  }\n};\nconst DEFAULT = 'en';\n\nconst placeholders = s => [...String(s).matchAll(/\\{([a-z_][a-z0-9_]*)\\}/g)].map(m => m[1]).sort().join(',');\n\n// 'de_at' → 'de-AT', 'zh-hant-tw' → 'zh-Hant-TW'; anything that does not start with a language subtag → null.\nfunction canonical(tag) {\n  const parts = String(tag || '').trim().split(/[-_]/).filter(Boolean);\n  if (!parts.length || !/^[a-z]{2,3}$/i.test(parts[0])) return null;\n  return parts.map((p, i) => (i === 0 ? p.toLowerCase()\n    : /^[a-z]{4}$/i.test(p) ? p[0].toUpperCase() + p.slice(1).toLowerCase()\n      : /^([a-z]{2}|\\d{3})$/i.test(p) ? p.toUpperCase() : p.toLowerCase())).join('-');\n}\n\nlet requested = '';\ntry { requested = String($env.HASS_UPDATES_LOCALE || '').trim(); } catch (e) { /* $env blocked: the default */ }\nconst tag = canonical(requested) || DEFAULT;\n\nconst chain = [];\nfor (const parts = tag.split('-'); parts.length; parts.pop()) chain.push(parts.join('-'));\nif (!chain.includes(DEFAULT)) chain.push(DEFAULT);\nconst found = chain.filter(t => CATALOG[t]);   // DEFAULT is always shipped, so never empty\nconst locale = found[0];\n\nconst base = CATALOG[DEFAULT];\nconst strings = {};\nconst skipped = [];\nfor (const [key, text] of Object.entries(base)) {\n  if (key === '_meta') continue;\n  strings[key] = text;\n  for (const t of found) {\n    const v = CATALOG[t][key];\n    if (typeof v !== 'string' || !v) continue;\n    if (placeholders(v) !== placeholders(text)) { skipped.push(`${t}:${key}`); continue; }\n    strings[key] = v;\n    break;\n  }\n}\n// The most specific _meta wins: de-AT over de over en.\nconst meta = Object.assign({}, ...[...found].reverse().map(t => CATALOG[t]._meta || {}));\n\nconsole.log(`Locale ${locale}` + (requested ? ` (HASS_UPDATES_LOCALE=${requested})` : ' (default)'));\nif (skipped.length) console.log(`Translations skipped, placeholders differ from ${DEFAULT}: ${skipped.join(', ')}`);\n\nconst _i18n = { locale, requested: requested || null, language_name: meta.language_name, quotes: meta.quotes, strings };\nreturn $input.all().map((item, i) => ({ ...item, json: { ...item.json, _i18n }, pairedItem: { item: i } }));\n"
+      },
+      "id": "dd39de28-25d9-4419-b3e0-6d963e3ab360",
+      "name": "Code: pick locale",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -48,
+        -128
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Table: get busy rows": {
+      "main": [
+        [
+          {
+            "node": "Code: plan run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: plan run": {
+      "main": [
+        [
+          {
+            "node": "Switch: route action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch: route action": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: HA check entity",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP GET: HA verify entity",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip: nothing to do",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail: unknown action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA check entity": {
+      "main": [
+        [
+          {
+            "node": "Code: check install",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: check install": {
+      "main": [
+        [
+          {
+            "node": "IF: install current",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: install current": {
+      "main": [
+        [
+          {
+            "node": "Table: mark installing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip: install not current",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: mark installing": {
+      "main": [
+        [
+          {
+            "node": "IF: installing written",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: installing written": {
+      "main": [
+        [
+          {
+            "node": "HTTP POST: HA update install",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip: install lost race",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP POST: HA update install": {
+      "main": [
+        [
+          {
+            "node": "Code: install result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: install result": {
+      "main": [
+        [
+          {
+            "node": "Table: write install result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: write install result": {
+      "main": [
+        [
+          {
+            "node": "Code: build message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA verify entity": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: Supervisor addon info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: check verify": {
+      "main": [
+        [
+          {
+            "node": "IF: verify decided",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: verify decided": {
+      "main": [
+        [
+          {
+            "node": "Table: write verify result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip: still installing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: write verify result": {
+      "main": [
+        [
+          {
+            "node": "Code: build message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: build message": {
+      "main": [
+        [
+          {
+            "node": "IF: message needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: message needed": {
+      "main": [
+        [
+          {
+            "node": "IF: done message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip: nothing to send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: send result": {
+      "main": [
+        [
+          {
+            "node": "Skip: message sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: send done": {
+      "main": [
+        [
+          {
+            "node": "Skip: message sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: done message": {
+      "main": [
+        [
+          {
+            "node": "Telegram: send done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram: send result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP POST: HA installer timestamp": {
+      "main": [
+        [
+          {
+            "node": "Skip: installer timestamp sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: Supervisor addon info": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: HA addon log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA addon log": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: HA config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA config": {
+      "main": [
+        [
+          {
+            "node": "Code: check verify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger: every 20 min": {
+      "main": [
+        [
+          {
+            "node": "Code: pick locale",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: pick locale": {
+      "main": [
+        [
+          {
+            "node": "Table: get busy rows",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP POST: HA installer timestamp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "workflow-or-table-id-7",
+    "callerPolicy": "workflowsFromSameOwner",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "saveDataSuccessExecution": "none"
+  },
+  "versionId": "3f278387-39d2-4660-88e3-71d0d2cb9833",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [],
+  "id": "workflow-or-table-id-5",
+  "tags": []
+}

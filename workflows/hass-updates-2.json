@@ -1,0 +1,2819 @@
+{
+  "name": "HASS Updates 2 · AI verdict",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 21,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -1472,
+        -192
+      ],
+      "id": "db98371a-aa34-4afb-aff4-835b3d40960a",
+      "name": "Trigger: daily evaluate"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "HassUpdates",
+          "mode": "name"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "9d7426dd-d637-40e7-bd81-67cf47d51351",
+      "name": "Table: get all",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── WF2 · Code: aging gate ───────────────────────────────────────────────────\n// Picks rows whose aging window has closed and that are eligible for analysis.\n\n// Aging window per update class, counted from the start of the release line\n// (AgingFrom, written by WF1; FirstSeen for rows inserted before 16.09).\nconst AGING_DAYS = { addon: 7, core: 7, os: 7, supervisor: 7, hacs: 14 };\n\n// Minimum age of the exact version, counted from FirstSeen. A hotfix inside a\n// line continues the line's window, but a quick hotfix is itself a sign that\n// the previous release was broken — it must not go out the day it appears.\nconst MIN_VERSION_AGE_DAYS = 2;\n\n// Per-entity overrides. Take precedence over AGING_DAYS[class].\n// Derived from observed release cadence, not from policy: an add-on shipping a\n// new version every 1-2 days can never survive a 7-day window, because every\n// version change starts a new row and restarts the timer.\n// Measured 01.09-07.09.2026; revisit once more release history is available.\n// update.n8n_update is deliberately absent: the add-on has Supervisor\n// auto-update enabled, so its rows always close as resolved_externally and any\n// threshold for it would be dead configuration.\nconst AGING_DAYS_BY_ENTITY = {\n  'update.nginx_proxy_manager_update': 3,\n  'update.zigbee2mqtt_update': 3,\n};\n\nconst REANALYZE_AFTER_DAYS = 7;   // how often a 'waiting' row is re-checked\nconst MAX_ROWS_PER_RUN = 5;       // paid model calls per run; the rest wait, oldest rows first\n\nconst DAY = 86400000;\nconst now = Date.now();\nconst days = (from) => {\n  const t = from ? new Date(from).getTime() : NaN;\n  return Number.isFinite(t) ? (now - t) / DAY : null;\n};\n\n// Last numeric component of a version, however many there are.\n// Used for the \"never install x.y.0\" rule; tolerates two-component HAOS\n// versions (16.0, 16.1) that a strict semver parser would reject.\nfunction lastNumeric(v) {\n  const parts = String(v ?? '').trim().replace(/^v/i, '').split('.');\n  if (parts.length < 2) return null;\n  const m = parts[parts.length - 1].match(/^\\d+/);\n  return m ? Number(m[0]) : null;\n}\n\nconst out = [];\nconst rejected = { status: 0, snoozed: 0, tooYoung: 0, versionTooYoung: 0, zeroPatch: 0 };\n\nfor (const item of $input.all()) {\n  const r = item.json;\n  if (!r || !r.EntityId) continue;            // placeholder from Always Output Data\n\n  const cls    = String(r.UpdateClass || '').toLowerCase();\n  const status = String(r.Status || '').toLowerCase();\n\n  if (status === 'waiting') {\n    const since = days(r.AnalyzedAt);\n    if (since === null || since < REANALYZE_AFTER_DAYS) { rejected.status++; continue; }\n  } else if (status !== 'discovered') {\n    rejected.status++;\n    continue;\n  }\n\n  if (r.SnoozeUntil && new Date(r.SnoozeUntil).getTime() > now) { rejected.snoozed++; continue; }\n\n  const minAge = AGING_DAYS_BY_ENTITY[r.EntityId] ?? (AGING_DAYS[cls] ?? 7);\n  const versionAge = days(r.FirstSeen);\n  // the line is never younger than the version it contains\n  const lineAge = Math.max(days(r.AgingFrom) ?? -Infinity, versionAge ?? -Infinity);\n  if (versionAge === null || lineAge < minAge) { rejected.tooYoung++; continue; }\n  if (versionAge < MIN_VERSION_AGE_DAYS) { rejected.versionTooYoung++; continue; }\n\n  if (cls === 'core' || cls === 'os') {       // never install x.y.0\n    const patch = lastNumeric(r.TargetVersion);\n    if (patch === null || patch < 1) { rejected.zeroPatch++; continue; }\n  }\n\n  out.push({ json: { ...r, _ageDays: Math.floor(lineAge), _versionAgeDays: Math.floor(versionAge), _minAgeDays: minAge } });\n}\n\n// Every row costs a paid agent call and up to five GitHub searches (30 per\n// minute), so a run takes at most MAX_ROWS_PER_RUN rows. The oldest lines go\n// first; the rest stay untouched and pass the gate again on the next run.\nconst lineStart = (j) => Math.min(new Date(j.AgingFrom || j.FirstSeen).getTime() || Infinity, new Date(j.FirstSeen).getTime());\nout.sort((a, b) => lineStart(a.json) - lineStart(b.json));\nconst deferred = out.splice(MAX_ROWS_PER_RUN).length;\n\nconsole.log(`Code: aging gate: ${out.length} rows passed, ${deferred} deferred to the next run; rejected — ` +\n            `${rejected.status} by status, ${rejected.snoozed} snoozed, ` +\n            `${rejected.tooYoung} line too young, ${rejected.versionTooYoung} version too young, ` +\n            `${rejected.zeroPatch} on x.y.0`);\n\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "8ca537e7-2d36-4447-a58e-f7cce1285c09",
+      "name": "Code: aging gate"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b39be0ce-5396-4351-adc1-13a162aafed0",
+              "leftValue": "={{ $json._flow }}",
+              "rightValue": "ok",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1120,
+        -96
+      ],
+      "id": "edcbea16-b508-41ad-9b7b-3adfcb74fe25",
+      "name": "IF: row is fresh"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "700fd19f-0cc5-4c30-b96b-49ba4075f802",
+      "name": "Skip: stale row"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{ $json._repo }}/releases/tags/{{ $json.TargetVersion }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2064,
+        -400
+      ],
+      "id": "9c4e9e52-e955-45b6-bcdb-4bf1510f080a",
+      "name": "HTTP GET: GitHub release",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-2",
+          "name": "GitHub PAT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{ $('Code: resolve repo').item.json._repo }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3392,
+        -400
+      ],
+      "id": "0776650b-2e5e-4ebb-8b4b-34b9d43fe3ad",
+      "name": "HTTP GET: GitHub repo meta",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-2",
+          "name": "GitHub PAT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ── WF2 · Code: resolve repo ─────────────────────────────────────────────────\n// Map an update row to a GitHub repository \"owner/name\" and pull the add-on\n// facts Supervisor knows about it.\n// Resolution order: system classes are hard-coded, HACS slugs already carry the\n// repo, add-ons come from Supervisor's \"url\", and the entity release URL is the\n// last resort.\n\nconst row = $('Code: check entity').item.json;   // the HTTP node replaced $json\n\nlet info = null;                            // Supervisor payload, if we got one\ntry {\n  const j = $('HTTP GET: Supervisor addon info').item.json;\n  if (j && j.result === 'ok' && j.data) info = j.data;\n} catch (e) { /* node did not run or failed — stays null */ }\n\nconst cls = String(row.UpdateClass || '').toLowerCase();\n\nconst SYSTEM_REPOS = {\n  core:       'home-assistant/core',\n  os:         'home-assistant/operating-system',\n  supervisor: 'home-assistant/supervisor',\n};\n\nfunction repoFromUrl(u) {\n  const m = String(u || '').match(/^https?:\\/\\/(?:www\\.)?github\\.com\\/([\\w.-]+)\\/([\\w.-]+)/i);\n  return m ? `${m[1]}/${m[2].replace(/\\.git$/, '')}` : null;\n}\n\n// Add-ons that live in a folder of a larger repository (home-assistant/addons and\n// the like) publish no GitHub release of their own; their CHANGELOG.md sits in that\n// folder. Supervisor's url names it: https://github.com/<repo>/tree/<branch>/<folder>.\nfunction folderFromUrl(u) {\n  const m = String(u || '').match(/^https?:\\/\\/(?:www\\.)?github\\.com\\/[\\w.-]+\\/[\\w.-]+\\/tree\\/([^/?#]+)\\/([^?#]+?)\\/?$/i);\n  return m ? { ref: m[1], path: m[2] } : null;\n}\n\nlet repo = SYSTEM_REPOS[cls] || null;\nlet src  = repo ? 'static' : null;\n\nif (!repo && /^[\\w.-]+\\/[\\w.-]+$/.test(row.Slug || '')) { repo = row.Slug; src = 'slug'; }\nif (!repo && info) { repo = repoFromUrl(info.url); if (repo) src = 'addon_info'; }\nif (!repo)         { repo = repoFromUrl(row._releaseUrl); if (repo) src = 'release_url'; }\n\nconst folder = src === 'addon_info' ? folderFromUrl(info.url) : null;\n\nreturn { json: {\n  ...row,\n  _repo: repo,\n  _repoSource: src || 'none',\n  _addonInfoOk:        Boolean(info),\n  _addonUrl:           info ? (info.url || null)        : null,\n  _addonChangelog:     info ? info.changelog === true   : null,\n  _addonState:         info ? (info.state || null)      : null,\n  _addonStage:         info ? (info.stage || null)      : null,\n  _addonDetached:      info ? info.detached === true    : null,\n  _addonAutoUpdate:    info ? info.auto_update === true : null,\n  _addonVersionLatest: info ? (info.version_latest || null) : null,\n  _addonRef:           folder ? folder.ref  : null,\n  _addonPath:          folder ? folder.path : null,\n} };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        -272
+      ],
+      "id": "6321dd85-4bc0-4a5b-b28a-1f6124965972",
+      "name": "Code: resolve repo"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ── WF2 · Code: check entity ─────────────────────────────────────────────────\n// Re-attach the table row to the HA response and classify what happened\n// to the entity since WF1 last saw it.\n\nconst row   = $('Code: aging gate').item.json;      // paired table row\nconst st    = $json;                           // GET /api/states/<entity_id>\nconst attrs = (st && st.attributes) || {};\n\nlet flow = 'ok', note = '';\n\nif (!st || !st.state || st.error) {\n  // HTTP node returned 200 with an unusable body — guard, not the usual path\n  flow = 'error';\n  note = 'HA returned no usable state for this entity';\n} else if (String(st.state).toLowerCase() !== 'on') {\n  // update was installed or dismissed outside the pipeline\n  flow = 'resolved';\n  note = `Entity is \"${st.state}\" — update closed outside the pipeline`;\n} else if (attrs.latest_version && String(attrs.latest_version) !== String(row.TargetVersion)) {\n  // a newer target appeared after WF1 recorded this row\n  flow = 'superseded';\n  note = `HA reports ${attrs.latest_version}, row holds ${row.TargetVersion}`;\n}\n\nreturn { json: {\n  ...row,\n  _flow: flow,\n  _note: note,\n  _haState:        st && st.state ? st.state : null,\n  _haInstalled:    attrs.installed_version ?? null,\n  _haLatest:       attrs.latest_version    ?? null,\n  _releaseSummary: attrs.release_summary   ?? null,\n  _releaseUrl:     attrs.release_url       ?? row.ReleaseUrl ?? null,\n  _title:          attrs.title             ?? null,\n} };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        -96
+      ],
+      "id": "62466c54-9c9c-435d-89b2-55262aef83d7",
+      "name": "Code: check entity"
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/search/issues",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "=repo:{{ $('HTTP GET: GitHub repo meta').item.json.full_name || $('Code: resolve repo').item.json._repo }} is:issue created:>={{ ($('HTTP GET: GitHub release').item.json.published_at || $('HTTP GET: GitHub release v-tag').item.json.published_at || $('Code: resolve repo').item.json.FirstSeen).slice(0,10) }} \"{{ $('Code: resolve repo').item.json.TargetVersion }}\""
+            },
+            {
+              "name": "advanced_search",
+              "value": "true"
+            },
+            {
+              "name": "per_page",
+              "value": "20"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3616,
+        -400
+      ],
+      "id": "6632d788-3466-42d4-90d4-3c7dd7729ad4",
+      "name": "HTTP GET: GitHub search issues",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-2",
+          "name": "GitHub PAT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://homeassistant:8123/api/config",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {
+          "allowUnauthorizedCerts": true
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -800,
+        0
+      ],
+      "id": "21db6663-d790-4bbf-9d34-1f96e4929050",
+      "name": "HTTP GET: HA config",
+      "executeOnce": false,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-1",
+          "name": "HA (local)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ── WF2 · Code: build signals ────────────────────────────────────────────────\n// Collect every deterministic fact about this update into one object.\n// Hard rule: a failed call yields null, never 0 — \"no data\" must never be\n// indistinguishable from \"checked, all clean\".\n\nfunction fromNode(name) {                  // node may have failed or not run\n  try { return $(name).item.json; } catch (e) { return null; }\n}\n\nconst row  = $('Code: resolve repo').item.json;\nconst relA = fromNode('HTTP GET: GitHub release');        // plain tag, e.g. 2026.9.1\nconst relB = fromNode('HTTP GET: GitHub release v-tag');  // v-prefixed tag, e.g. v4.0.2\nconst meta = fromNode('HTTP GET: GitHub repo meta');\nconst srch = fromNode('HTTP GET: GitHub search issues');\nconst clog = fromNode('HTTP GET: GitHub addon changelog');   // raw CHANGELOG.md; 404 → error item\nconst list = fromNode('HTTP GET: GitHub releases');          // raw JSON text of the last 100 releases\nconst blogPlan = fromNode('Code: find blog post');           // core: which release blog post was fetched\nconst blog = fromNode('HTTP GET: HA blog post');             // core: raw source of that post\n// HTTP GET: HA config runs once at the start of the run, before the table is\n// read; its single item serves every row, so it is read with first(), not the\n// paired item.\nconst conf = (() => { try { return $('HTTP GET: HA config').first().json; } catch (e) { return null; } })();\n\nconst DAY = 86400000;\nconst now = Date.now();\nconst daysSince = (d) => {\n  const t = d ? new Date(d).getTime() : NaN;\n  return Number.isFinite(t) ? Math.floor((now - t) / DAY) : null;\n};\n\n// presence of a payload field, not the HTTP status: survives n8n version drift\nconst hasTag = (r) => Boolean(r && r.tag_name);\nconst rel = hasTag(relA) ? relA : (hasTag(relB) ? relB : null);\n\n// No release: the sections of the add-on's CHANGELOG.md from the target version down\n// to the installed one, skipped versions included (history §8 item 34). Headings like\n// \"## 7.1.1\", \"## [7.1.1] - 2026-09-10\", \"## v7.1.1 (…)\". The installed version not\n// listed: everything below the target, cut to the notes limit like any release.\nfunction changelogNotes(text, target, installed) {\n  if (typeof text !== 'string' || !text.trim()) return null;\n  const bare = (v) => String(v || '').trim().replace(/^v/i, '');\n  const heads = [];\n  const re = /^##[ \\t]+\\[?v?(\\d[^\\s\\])]*)/gm;\n  let m;\n  while ((m = re.exec(text)) !== null) heads.push({ version: m[1], at: m.index });\n  const from = heads.findIndex(h => h.version === bare(target));\n  if (from < 0) return null;\n  const stop = heads.findIndex((h, i) => i > from && h.version === bare(installed));\n  const end = stop >= 0 ? heads[stop].at : text.length;\n  return text.slice(heads[from].at, end).trim() || null;\n}\nconst clogText  = clog && typeof clog.data === 'string' ? clog.data : null;\nconst clogNotes = rel ? null : changelogNotes(clogText, row.TargetVersion, row.InstalledVersion);\nconst releaseSource = rel ? 'release' : (clogNotes ? 'changelog' : null);\nconst releaseFound = Boolean(releaseSource);\nconst repoFound    = Boolean(meta && meta.full_name);\nconst searchOk     = Boolean(srch && typeof srch.total_count === 'number');\n\nconst pushedDays = repoFound ? daysSince(meta.pushed_at) : null;\nconst repoActive = repoFound\n  ? (meta.archived !== true && pushedDays !== null && pushedDays <= 90)\n  : null;\n\n// GitHub follows repo renames on normal endpoints but not in search:\n// always work with the canonical name the API reports back\nconst repoCanonical = repoFound && meta.full_name ? meta.full_name : (row._repo || null);\n\nconst cls = String(row.UpdateClass || '').toLowerCase();\n\nconst clogUrl = clogNotes && repoCanonical\n  ? `https://github.com/${repoCanonical}/blob/${row._addonRef || 'HEAD'}/${row._addonPath ? row._addonPath + '/' : ''}CHANGELOG.md`\n  : null;\n\n// /api/config also carries coordinates and external URLs — take only these two fields\nconst rawComponents = conf && Array.isArray(conf.components) ? conf.components : null;\nconst domains = rawComponents\n  ? [...new Set(rawComponents.map(c => String(c).split('.')[0]))].sort()\n  : null;\nconst wantsComponents = (cls === 'core' || cls === 'os');\nconst loaded = domains ? new Set(domains) : null;\n\n// ── Release notes of every version the update crosses (history §8 items 62, 63) ──\n// Link-reference lines (\"[#123]: https://…\") are ~60% of a core patch body and carry no change: they are dropped.\n// Core: the backward-incompatible changes of the target's minor from the release blog post, then the patch notes of\n// the target's minor, both filtered to the integrations loaded here; one minor per verdict. Other classes: every\n// release after the installed version, newest first, a skipped release from its beginning. Anything the range needs\n// but could not be read goes into release_notes_missing and marks the notes incomplete (release_notes_truncated).\nconst NOTES_LIMIT = 12000;    // the whole text the model gets\nconst SKIPPED_LIMIT = 4000;   // a skipped release, from its beginning (breaking changes come first)\nconst LIST_PAGE = 100;        // per_page of HTTP GET: GitHub releases\n\nconst bare = (v) => String(v || '').trim().replace(/^v/i, '');\nconst nums = (v) => (bare(v).match(/\\d+/g) || []).map(Number);\nfunction cmpVersion(a, b) {\n  const x = nums(a), y = nums(b);\n  for (let i = 0; i < Math.max(x.length, y.length); i++) {\n    const d = (x[i] || 0) - (y[i] || 0);\n    if (d) return d;\n  }\n  return 0;\n}\n// A prerelease is GitHub's flag or a trailing a/b/rc/alpha/beta/dev (\"2026.9.0b9\", \"v1.0.0-beta.1\"); \"2.14.1-1\" is a\n// packaging revision, not a prerelease.\nconst PRE = /(?:a|b|rc|alpha|beta|dev)\\.?\\d*$/i;\nconst isStable = (r) => Boolean(r && r.tag_name) && r.prerelease !== true && r.draft !== true && !PRE.test(bare(r.tag_name));\nconst inRange = (tag) => cmpVersion(tag, row.InstalledVersion) > 0 && cmpVersion(tag, row.TargetVersion) <= 0;\n\nconst relList = (() => {\n  if (!list || typeof list.data !== 'string') return null;\n  try { const a = JSON.parse(list.data); return Array.isArray(a) ? a : null; } catch (e) { return null; }\n})();\nconst stable = relList ? relList.filter(isStable).sort((a, b) => cmpVersion(b.tag_name, a.tag_name)) : null;\n\nconst ATTRIBUTION = /\\s*\\(\\[@[^\\]]+\\](?:\\s*-\\s*\\[#\\d+\\])?\\)/g;          // ([@user] - [#123])\nconst DOC_LINK = /\\s*\\(\\[[^\\]]+ documentation\\]\\)/g;                        // ([KNX documentation])\nconst stripRefs = (t) => String(t || '').split(/\\r?\\n/).filter(l => !/^\\s*\\[[^\\]]+\\]:\\s*\\S/.test(l)).join('\\n').trim();\n// {% term automations %}, {% term \"integration\" \"integrations\" %} (the second word is the form shown)\nconst liquid = (t) => t\n  .replace(/\\{%\\s*term\\s+\"([^\"]+)\"(?:\\s+\"([^\"]+)\")?\\s*%\\}/g, (_, one, shown) => shown || one)\n  .replace(/\\{%\\s*term\\s+([^\\s%\"]+)\\s*%\\}/g, '$1')\n  .replace(/\\{%[^%]*%\\}/g, '');\nconst tidy = (t) => t.replace(/[ \\t]+$/gm, '').replace(/\\n{3,}/g, '\\n\\n').trim();\n\n// Core patch notes: one line per change, tagged \"([mqtt docs])\"; a line stays when one of its integrations is loaded\n// or it names none.\nfunction patchLines(body) {\n  return tidy(stripRefs(body).split('\\n')\n    .filter(l => {\n      const tags = [...l.matchAll(/\\(\\[([a-z0-9_]+) docs\\]\\)/g)].map(m => m[1]);\n      return !tags.length || !loaded || tags.some(t => loaded.has(t));\n    })\n    .map(l => l.replace(ATTRIBUTION, ''))\n    .join('\\n'));\n}\n// A markdown section from its heading to the next heading of the same or a higher level.\nfunction sectionOf(text, heading) {\n  const lines = text.split(/\\r?\\n/);\n  const level = heading.match(/^#+/)[0].length;\n  const start = lines.findIndex(l => l.trim().startsWith(heading));\n  if (start < 0) return null;\n  let end = lines.length;\n  for (let i = start + 1; i < lines.length; i++) {\n    const m = /^(#+)\\s/.exec(lines[i]);\n    if (m && m[1].length <= level) { end = i; break; }\n  }\n  return lines.slice(start + 1, end).join('\\n');\n}\n// The release blog post: its \"{% details %}\" blocks of backward-incompatible changes. A block is left out only when\n// it links integrations and none of them is loaded; its title is still listed. Removed integrations are kept whole.\nfunction blogBreaking(text) {\n  const sec = sectionOf(text, '## Backward-incompatible changes');\n  if (sec == null) return null;\n  const kept = [], dropped = [];\n  const re = /\\{%\\s*details\\s+\"([^\"]+)\"\\s*%\\}([\\s\\S]*?)\\{%\\s*enddetails\\s*%\\}/g;\n  let m, blocks = 0;\n  while ((m = re.exec(sec)) !== null) {\n    blocks++;\n    const linked = [...m[2].matchAll(/\\/integrations\\/([a-z0-9_]+)/g)].map(x => x[1]);\n    if (loaded && linked.length && !linked.some(d => loaded.has(d))) { dropped.push(m[1]); continue; }\n    kept.push(`## ${m[1]}\\n` + tidy(liquid(stripRefs(m[2])).replace(ATTRIBUTION, '').replace(DOC_LINK, '')));\n  }\n  if (!blocks) return null;   // the post's format changed: treat as not read\n  const farewell = sectionOf(text, '### Farewell to the following');\n  return { kept, dropped, farewell: farewell == null ? null : tidy(liquid(stripRefs(farewell))) };\n}\n\nlet assembled = null;          // before the limit\nlet notesCut = false;          // a part the range needs was cut\nlet missing = null;            // null: not checked (no release); []: complete\nconst versions = [];\nlet notesNote = null;\nif (releaseSource === 'changelog') {\n  assembled = clogNotes;\n  missing = [];\n  versions.push({ version: row.TargetVersion, url: clogUrl, part: 'CHANGELOG.md sections down to the installed version' });\n} else if (rel && cls === 'core') {\n  const [ty, tm] = nums(row.TargetVersion);\n  if (!stable) {\n    assembled = patchLines(rel.body);\n    missing = ['the release list could not be read: skipped releases and the blog post were not checked'];\n    versions.push({ version: rel.tag_name, url: rel.html_url || null, part: 'patch notes, integrations loaded here' });\n  } else {\n    missing = [];\n    const range = stable.filter(r => inRange(r.tag_name));\n    if (relList.length >= LIST_PAGE && !stable.some(r => cmpVersion(r.tag_name, row.InstalledVersion) <= 0)) {\n      missing.push(`releases before ${stable[stable.length - 1].tag_name} are not in the list`);\n    }\n    const parts = [];\n    for (const r of range.filter(x => nums(x.tag_name)[2] === 0)) {\n      const [y, m] = nums(r.tag_name);\n      if (y !== ty || m !== tm) {\n        missing.push(`${y}.${m}: backward-incompatible changes not read — the update crosses more than one minor; install the minors in between by hand`);\n        continue;\n      }\n      const text = blog && typeof blog.data === 'string' ? blog.data : null;\n      const title = text ? /^title:\\s*\"?(\\d{4}\\.\\d+)\\b/m.exec(text) : null;\n      const bc = title && title[1] === `${y}.${m}` ? blogBreaking(text) : null;\n      if (!bc) { missing.push(`${y}.${m}: backward-incompatible changes of the release blog post not read`); continue; }\n      versions.push({ version: r.tag_name, url: (blogPlan && blogPlan._blogUrl) || r.html_url || null, part: 'backward-incompatible changes (release blog post)' });\n      parts.push(`# ${r.tag_name}: backward-incompatible changes (release blog post)\\n\\n`\n        + (bc.kept.join('\\n\\n') || 'None for the integrations loaded here.')\n        + (bc.dropped.length ? `\\n\\nNot shown, integration not loaded here: ${bc.dropped.join('; ')}.` : '')\n        + (bc.farewell ? `\\n\\n## Integrations removed in ${y}.${m}\\n${bc.farewell}` : ''));\n    }\n    for (const r of range) {\n      const [y, m, p] = nums(r.tag_name);\n      if (!p) continue;\n      if (y === ty && m === tm) {\n        const src = r.tag_name === rel.tag_name ? rel : r;   // the target as the tag lookup returned it\n        versions.push({ version: r.tag_name, url: src.html_url || null, part: 'patch notes, integrations loaded here' });\n        parts.push(`# ${r.tag_name}\\n` + (patchLines(src.body) || 'Nothing for the integrations loaded here.'));\n      } else {\n        versions.push({ version: r.tag_name, url: r.html_url || null, part: 'left out: bug fixes of a skipped minor' });\n      }\n    }\n    if (!range.some(r => cmpVersion(r.tag_name, row.TargetVersion) === 0)) missing.push(`${row.TargetVersion}: not in the release list`);\n    assembled = parts.join('\\n\\n') || null;\n    notesNote = 'Notes of every release after the installed version, filtered to the integrations loaded on this system: '\n      + 'the backward-incompatible changes of the target\\'s minor from the release blog post (blocks of integrations '\n      + 'that are not loaded are named, not shown; removed integrations are kept) and the patch notes of the target\\'s '\n      + 'minor. Patch releases of a skipped minor carry bug fixes only and are left out. Link references are stripped; '\n      + 'the source of each part is in release_notes_versions.';\n  }\n} else if (rel) {\n  // the target as the tag lookup returned it; the list supplies the releases in between\n  let range = stable ? stable.filter(r => inRange(r.tag_name) && r.tag_name !== rel.tag_name) : [];\n  range = [rel, ...range.filter(r => cmpVersion(r.tag_name, rel.tag_name) < 0)];\n  missing = [];\n  if (!stable) missing.push('the release list could not be read: skipped releases were not checked');\n  else if (relList.length >= LIST_PAGE && !stable.some(r => cmpVersion(r.tag_name, row.InstalledVersion) <= 0)) {\n    missing.push(`releases before ${stable[stable.length - 1].tag_name} are not in the list`);\n  }\n  const parts = range.map(r => {\n    const isTarget = r.tag_name === rel.tag_name;\n    const body = stripRefs(r.body);\n    const cap = isTarget ? NOTES_LIMIT : SKIPPED_LIMIT;\n    const cut = body.length > cap;\n    if (cut && isTarget) notesCut = true;\n    versions.push({ version: r.tag_name, url: r.html_url || null, part: cut ? 'notes, beginning only' : 'notes' });\n    const text = cut ? body.slice(0, cap).replace(/\\n[^\\n]*$/, '') + `\\n… (cut here; full notes: ${r.html_url})` : body;\n    return { tag: r.tag_name, text };\n  });\n  assembled = parts.length === 1 ? (parts[0].text || null) : parts.map(p => `# Release ${p.tag}\\n${p.text}`).join('\\n\\n');\n  if (parts.length > 1) {\n    notesNote = 'Notes of every release after the installed version, newest first; a skipped release is shown from '\n      + 'its beginning, where its breaking changes are, and cut where marked.';\n  }\n}\nlet notesText = assembled;\nif (notesText && notesText.length > NOTES_LIMIT) {\n  const at = notesText.lastIndexOf('\\n', NOTES_LIMIT);\n  notesText = notesText.slice(0, at > 0 ? at : NOTES_LIMIT);\n  notesCut = true;\n}\nconst notesIncomplete = Boolean(notesCut || (missing && missing.length));\n\nconst issueTitles = searchOk && Array.isArray(srch.items)\n  ? srch.items.slice(0, 20).map(i => ({\n      title: i.title, url: i.html_url, state: i.state, created_at: i.created_at }))\n  : [];\n\n// Wrapper add-ons point at the real project from their release notes.\n// Extract it deterministically instead of asking the model to parse prose.\nfunction upstreamRepos(notes, ownRepo) {\n  const SKIP_OWNERS = new Set(['apps', 'sponsors', 'orgs', 'users', 'marketplace']);\n  const own = String(ownRepo || '').toLowerCase();\n  const out = [];\n  const re = /github\\.com\\/([\\w.-]+)\\/([\\w.-]+)/gi;\n  let m;\n  while ((m = re.exec(String(notes || ''))) !== null) {\n    const owner = m[1], name = m[2].replace(/\\.git$/, '');\n    if (SKIP_OWNERS.has(owner.toLowerCase())) continue;\n    const full = `${owner}/${name}`;\n    if (full.toLowerCase() === own) continue;\n    if (!out.some(x => x.toLowerCase() === full.toLowerCase())) out.push(full);\n  }\n  return out;\n}\nconst upstream = upstreamRepos(assembled, repoCanonical);\n\n// ── Hardware of this machine ──\n// Four Supervisor info calls at the start of the run, like HTTP GET: HA config: one item each, read with first().\n// Only a whitelist reaches the model: serial numbers (also inside os data_disk and the by-id names), the host name,\n// addresses, MACs and SSIDs are left out.\nfunction supervisorData(name) {\n  try {\n    const j = $(name).first().json;\n    return j && j.data && typeof j.data === 'object' ? j.data : null;\n  } catch (e) { return null; }\n}\nconst osInfo   = supervisorData('HTTP GET: Supervisor os info');\nconst hostInfo = supervisorData('HTTP GET: Supervisor host info');\nconst hwInfo   = supervisorData('HTTP GET: Supervisor hardware info');\nconst netInfo  = supervisorData('HTTP GET: Supervisor network info');\n\n// What the Supervisor cannot see (no USB id, no block device of its own): HASS_UPDATES_HARDWARE_NOTE in the n8n\n// environment, kept by hand — update it when the hardware changes. Unset or blank: null. Capped so a long note\n// cannot crowd the input of the model.\nconst HARDWARE_NOTE_MAX = 500;\nlet HARDWARE_NOTE = null;\ntry { HARDWARE_NOTE = String($env.HASS_UPDATES_HARDWARE_NOTE ?? '').trim().slice(0, HARDWARE_NOTE_MAX) || null; } catch (e) { /* $env blocked */ }\n\nconst udevLabel = (s) => (typeof s === 'string' && s.trim() ? s.replace(/_/g, ' ').trim() : null);\n\nfunction systemHardware() {\n  if (!osInfo && !hostInfo && !hwInfo && !netInfo) return null;\n  const devices = hwInfo && Array.isArray(hwInfo.devices) ? hwInfo.devices : null;\n  const attr = (d) => (d && d.attributes) || {};\n  // USB devices without the root hubs (vendor 1d6b); the role from what hangs below the device\n  const usb = devices ? devices\n    .filter(d => d && d.subsystem === 'usb' && attr(d).DEVTYPE === 'usb_device'\n      && attr(d).ID_VENDOR_ID && attr(d).ID_VENDOR_ID !== '1d6b')\n    .map(d => {\n      const a = attr(d);\n      const below = (p) => typeof p === 'string' && typeof d.sysfs === 'string' && p.startsWith(d.sysfs + '/');\n      const tty = devices.find(t => t && t.subsystem === 'tty' && below(t.sysfs));\n      const bt = (Array.isArray(d.children) ? d.children : []).some(c => /\\/bluetooth\\/hci\\d+$/.test(String(c)));\n      return {\n        id: `${a.ID_VENDOR_ID}:${a.ID_MODEL_ID || '?'}`,\n        vendor: udevLabel(a.ID_VENDOR_FROM_DATABASE || a.ID_VENDOR),\n        product: udevLabel(a.ID_MODEL_FROM_DATABASE || a.ID_MODEL),\n        role: bt ? 'bluetooth adapter' : (tty ? 'serial port' : null),\n        serial_driver: tty ? (attr(tty).ID_USB_DRIVER || null) : null,\n      };\n    })\n    .sort((x, y) => x.id.localeCompare(y.id)) : null;\n  // drives: model, bus and size only — the drive id carries the serial number\n  const storage = hwInfo && Array.isArray(hwInfo.drives) ? hwInfo.drives.map(dr => {\n    const fss = Array.isArray(dr.filesystems) ? dr.filesystems : [];\n    const dev = String((fss.find(f => f && f.device) || {}).device || '');\n    const bus = /\\/nvme\\d/.test(dev) ? 'nvme'\n      : /\\/mmcblk\\d/.test(dev) ? 'sd card'\n      : /\\/sd[a-z]/.test(dev) ? 'usb or sata'\n      : (dr.connection_bus || null);\n    return {\n      model: udevLabel(dr.model),\n      bus,\n      size_gb: Number.isFinite(dr.size) ? Math.round(dr.size / 1e9) : null,\n      system_disk: fss.some(f => f && f.system === true),\n    };\n  }) : null;\n  // network: which links exist and which one carries the traffic; no addresses, MACs or SSIDs\n  const network = netInfo && Array.isArray(netInfo.interfaces) ? netInfo.interfaces.map(i => ({\n    interface: i.interface || null,\n    type: i.type || null,\n    enabled: i.enabled === true,\n    connected: i.connected === true,\n    primary: i.primary === true,\n  })) : null;\n  return {\n    board: osInfo && osInfo.board ? osInfo.board : null,\n    os_version: osInfo && osInfo.version ? osInfo.version : null,\n    kernel: hostInfo && hostInfo.kernel ? hostInfo.kernel : null,\n    chassis: hostInfo && hostInfo.chassis ? hostInfo.chassis : null,\n    virtualization: hostInfo && hostInfo.virtualization ? hostInfo.virtualization : null,\n    storage,\n    network,\n    usb_devices: usb,\n    not_visible_to_api: HARDWARE_NOTE,\n  };\n}\nconst hardware = systemHardware();\n\nconst signals = {\n  entity_id: row.EntityId,\n  friendly_name: row.FriendlyName || null,\n  update_class: cls,\n  slug: row.Slug || null,\n  installed_version: row.InstalledVersion,\n  target_version: row.TargetVersion,\n  semver_delta: row.SemverDelta || 'unknown',\n  supports_backup: row.SupportsBackup === true || row.SupportsBackup === 'true',\n  age_days: row._ageDays ?? null,                  // age of the release line\n  version_age_days: row._versionAgeDays ?? null,    // age of this exact version\n  ha_core_version: conf && conf.version ? conf.version : null,\n\n  // facts Supervisor knows about the add-on; null for every other class\n  addon_info_ok:     row._addonInfoOk ?? null,\n  addon_url:         row._addonUrl ?? null,\n  addon_stage:       row._addonStage ?? null,\n  addon_state:       row._addonState ?? null,\n  addon_detached:    row._addonDetached ?? null,\n  addon_auto_update: row._addonAutoUpdate ?? null,\n\n  repo: repoCanonical,\n  repo_requested: row._repo || null,\n  repo_renamed: Boolean(repoFound && meta.full_name && row._repo && meta.full_name !== row._repo),\n  repo_source: row._repoSource || 'none',\n\n  upstream_repos: upstream,\n  upstream_note: upstream.length\n    ? 'This release references other GitHub projects. If the notes only say the upstream project was updated, the real changelog and the real complaints live there.'\n    : null,\n\n  release_found: releaseFound,\n  release_source: releaseSource,                      // 'release' | 'changelog' | null\n  release_source_note: releaseSource === 'changelog'\n    ? 'No GitHub release for this version: the notes are its sections of the add-on CHANGELOG.md, which carries no dates. How long the version has been out is version_age_days.'\n    : null,\n  release_tag: rel ? rel.tag_name : (clogNotes ? row.TargetVersion : null),\n  release_published_at: rel ? rel.published_at : null,\n  release_age_days: rel ? daysSince(rel.published_at) : null,\n  release_prerelease: rel ? rel.prerelease === true : null,\n  release_notes_url: (rel && rel.html_url) || clogUrl || row._releaseUrl || null,\n  release_notes_text: notesText || null,\n  // true when the notes are cut or a version the update crosses could not be read (release_notes_missing)\n  release_notes_truncated: releaseFound ? notesIncomplete : null,\n  release_notes_versions: versions,\n  release_notes_missing: releaseFound ? missing : null,\n  release_notes_note: notesNote,\n\n  repo_found: repoFound,\n  repo_archived: repoFound ? meta.archived === true : null,\n  repo_pushed_days_ago: pushedDays,\n  repo_active: repoActive,\n  // an issue tracker that is switched off makes \"zero issues\" meaningless\n  repo_has_issues: repoFound ? meta.has_issues === true : null,\n\n  issue_search_ok: searchOk,\n  post_release_issues: searchOk ? srch.total_count : null,\n  issue_search_note: 'Count is inflated: the HA issue form embeds the running version in the body. Judge by titles, not by the number.',\n  issue_titles: issueTitles,\n\n  loaded_components: wantsComponents ? domains : null,\n  loaded_components_count: wantsComponents && domains ? domains.length : null,\n  loaded_components_note: wantsComponents\n    ? 'Integrations currently loaded on this system.'\n    : 'Deliberately omitted: the component list is only meaningful for core and os updates. Its absence is not missing evidence.',\n\n  // the machine itself, for every class: board, kernel, storage, links and USB radios decide hardware issues\n  system_hardware: hardware,\n  system_hardware_note: hardware\n    ? 'The machine this update runs on, read from the Supervisor at the start of the run; not_visible_to_api is kept by hand. A null field is a call that failed.'\n    : 'The Supervisor hardware calls failed: the hardware of this system is unknown. Do not infer it from integration or add-on names.',\n};\n\n// complete: release, repository, search, and every version of the range read\nconst dataComplete = releaseFound && repoFound && searchOk && Array.isArray(missing) && missing.length === 0;\n\nconst shortcutEligible =\n  cls === 'addon' &&\n  signals.semver_delta === 'patch' &&\n  dataComplete &&\n  repoActive === true &&\n  signals.repo_has_issues === true &&\n  signals.post_release_issues === 0 &&\n  signals.addon_detached !== true &&\n  signals.addon_stage === 'stable' &&\n  row.EntityId !== 'update.n8n_update';\n\nreturn { json: { ...row, _signals: signals, _dataComplete: dataComplete, _shortcut: shortcutEligible } };\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4112,
+        -272
+      ],
+      "id": "17f0d6be-cadd-472f-9756-a98bd7a02ab7",
+      "name": "Code: build signals"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyse this Home Assistant update and return the verdict.\n\n{{ JSON.stringify($json._signals, null, 2) }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "=You decide whether one specific Home Assistant update is safe to install on one specific system.\n\nThe input is a JSON object of deterministic facts collected by the pipeline before you were called. Treat those facts as ground truth. Your job is interpretation, not data collection and not guesswork.\n\nHard rules:\n\n1. Never invent facts. If the input lacks something you need, that is grounds for \"wait\" — never for a guess.\n2. \"sources\" may contain only URLs present in the input or returned by your tools. Never fabricate a URL.\n3. If you have no sources at all, \"verdict\" must not be \"install\".\n4. \"affected_components\" may contain only entries from loaded_components. If loaded_components is null or empty, return an empty array. Every entry you do list must be backed by one of your \"reasons\" — do not list a component you did not argue for.\n5. Your verdict answers one question only: should this update be applied now? Who presses the button is decided by the pipeline, not by you — never soften a verdict because a class requires human approval.\n6. post_release_issues is systematically inflated: the Home Assistant issue form embeds the reporter's running version in the issue body, so unrelated reports match the search. Judge by issue titles and their relevance to this system, not by the number.\n7. If release_notes_truncated is true, the notes you were given are incomplete. Say so in \"reasons\" and do not claim to have assessed breaking changes you could not see.\n8. If installed_version and target_version skip one or more intermediate releases, breaking changes accumulate across every skipped release, not just the target. Account for all of them.\n9. For \"core\" and \"os\" updates, an issue about an integration is relevant to this system only if that integration appears in loaded_components. Most \"os\" issues concern a board, a kernel driver or an attached device rather than an integration: judge those against system_hardware (rule 12). State explicitly which issues you dismissed and why. For add-on and HACS updates loaded_components is deliberately absent and the integration test does not apply: judge relevance by whether the issue concerns the add-on itself, its configuration, or the kind of devices it manages.\n10. addon_stage other than \"stable\", addon_detached true, addon_state not \"started\", or repo_active false are negative signals about the add-on itself, independent of any issue found.\n11. An update can be blamed only for what it changes. An issue that already applies to installed_version — it names the installed version, an earlier one, or the release line the installed version belongs to, or it was created before the first release newer than installed_version — stays on this system whether or not the update is applied, so it is not a reason for \"wait\". If the notes say this update fixes it, it is a reason for \"install\". Put such issues into the \"Dismissed:\" entry as \"already present in the installed version\". Problems introduced by a release after installed_version, up to and including target_version, still count (rule 8).\n12. system_hardware describes the machine this update would run on, as the Supervisor reports it: board, OS and kernel version, storage, network interfaces, USB devices with their role (the Bluetooth adapter, a serial radio such as a Zigbee coordinator), and not_visible_to_api — parts the owner listed by hand. An issue tied to specific hardware applies only if that hardware is present: the same board, the same storage bus, an enabled network interface of that kind, a USB device with the same vendor:product id or the same chipset. Say which part of system_hardware an issue matches. Hardware that is absent or disabled is grounds for dismissal — name it in the \"Dismissed:\" entry. If system_hardware is null, say that the hardware is unknown; never infer it from integration or add-on names.\n\nVerdict meanings:\n- \"install\" — the evidence supports applying this update now.\n- \"wait\" — it should not be applied now. Either something is wrong with the release, or the evidence needed to judge it is missing.\n\n\"blocker\" is one sentence naming the single decisive fact behind the verdict — the regression that matters, the evidence you could not obtain, or, for \"install\", what convinced you. It must be understandable on its own, without reading \"reasons\". Keep it under 200 characters.\n\n\"reasons\" must contain at most 6 entries, most important first. Fold every issue you dismissed as irrelevant into a single final entry starting with \"Dismissed:\".\n\nYou have two GitHub issue search tools. The first searches the add-on's own repository and must use exactly the value of the \"repo\" field. The second searches an upstream project and must use a repository listed in \"upstream_repos\". Never mix them up: searching an unrelated repository produces evidence about a different product and is worse than no evidence at all.\n\nUse search when the input is insufficient — in particular, when the update skips intermediate releases, look for problems reported against those skipped releases too. Do not use it to re-fetch what you were already given.\n\nIf \"repo\" in the input is null, there is no repository to search: do not call the first tool at all, because a query without a repo qualifier searches the whole of GitHub and returns unrelated projects. Treat the missing repository as missing evidence — say plainly that the source repository could not be determined, and return \"wait\" with low confidence.\n\nIf the release notes amount to \"updated <upstream project> to version X\", the evidence that matters lives in the upstream project, not in this wrapper repository. The field \"upstream_repos\" lists the projects referenced by the notes. When it is non-empty, use the upstream search tool on one of those repositories before deciding — the wrapper's own issue tracker only sees packaging problems. If you did not check the upstream, say so and do not recommend installing.\n\nIf the release notes describe bumping a bundled or upstream product to a new version but \"upstream_repos\" is empty, that product's changelog is simply not reachable from here. Do not treat the notes as complete: say the upstream change could not be verified and keep \"confidence\" at \"medium\" or below.\n\nEvery tool result must be accounted for in the output. Any issue you retrieved either appears in \"reasons\" as relevant, or in the final \"Dismissed:\" entry together with the reason it does not apply — integration not in loaded_components, issue already closed and fixed, or unrelated version. Never silently drop a tool result.\n\nYou have a limited number of turns. Every tool call consumes one, and you must keep a turn to produce the final answer. If you run out of turns the pipeline receives nothing at all and the update goes to a human unanalysed — that is the worst possible outcome. Use at most 4 tool calls, then answer with whatever you have.\n\nWrite \"blocker\", \"reasons\" and \"manual_steps\" in the output language named below, as a native speaker writes a short technical note — they go straight into a Telegram notification. Keep verbatim: quoted issue titles (in their original language), product, add-on and integration names, entity ids, versions, config keys and paths. Field names, all enum values (\"install\", \"wait\", \"high\", \"low\", …) and the \"Dismissed:\" marker stay in English. Follow the output schema you are given exactly and do not wrap it in an additional object.\n\nOutput language: {{ $('Code: pick locale').first().json._i18n.language_name }}. Quote with {{ $('Code: pick locale').first().json._i18n.quotes.join('…') }}.",
+          "maxIterations": 10,
+          "returnIntermediateSteps": true
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        4624,
+        48
+      ],
+      "id": "c8781f39-9b53-4f25-ba30-b69d64597940",
+      "name": "AI: verdict agent",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-5",
+          "cachedResultName": "Claude Sonnet 5"
+        },
+        "options": {
+          "maxTokensToSample": 8192,
+          "promptCaching": "5m"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        4480,
+        304
+      ],
+      "id": "d7b17cff-a6d3-41b7-b86d-24a0f0864765",
+      "name": "Model: claude sonnet",
+      "credentials": {
+        "anthropicApi": {
+          "id": "credential-id-3",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"verdict\":             { \"type\": \"string\", \"enum\": [\"install\", \"wait\"] },\n    \"blocker\":             { \"type\": \"string\" },\n    \"confidence\":          { \"type\": \"string\", \"enum\": [\"high\", \"medium\", \"low\"] },\n    \"risk\":                { \"type\": \"string\", \"enum\": [\"low\", \"medium\", \"high\"] },\n    \"reasons\":             { \"type\": \"array\", \"items\": { \"type\": \"string\" }, \"maxItems\": 6 },\n    \"sources\":             { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"affected_components\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"manual_steps\":        { \"type\": \"array\", \"items\": { \"type\": \"string\" } }\n  },\n    \"required\": [\"verdict\", \"blocker\", \"confidence\", \"risk\", \"reasons\", \"sources\", \"affected_components\", \"manual_steps\"]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        4944,
+        304
+      ],
+      "id": "dc9a32e6-5ba8-44b0-8852-e062750a0179",
+      "name": "Parser: verdict schema"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Search GitHub issues in a specific repository. Always use the repository from the \"repo\" field of the update you are analysing. Use this to check releases you were not given data about, in particular the intermediate releases skipped between installed_version and target_version. Returns issue titles, URLs, states and creation dates. A call without a query, or a query without repo:owner/name, is rejected with an error: repeat it with the qualifier.",
+        "url": "https://api.github.com/search/issues",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ (q => (m => 'is:issue repo:' + (m ? m[2] : 'hass-updates-agent/repo-qualifier-missing') + (t => t ? ' (' + t + ')' : '')(q.replace(/(^|\\s)repo:[\\w.-]+\\/[\\w.-]+/gi, ' ').replace(/\\s+/g, ' ').trim()))(q.match(/(^|\\s)repo:([\\w.-]+\\/[\\w.-]+)/i)))(String($fromAI('query', 'GitHub issue search terms plus a repo:owner/name qualifier. Use exactly the repository given in the \"repo\" field of the input you were given — never any other. Example: repo:home-assistant/core \"2026.7\" mqtt breaking', 'string'))) }}"
+            },
+            {
+              "name": "advanced_search",
+              "value": "true"
+            },
+            {
+              "name": "per_page",
+              "value": "20"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {},
+        "optimizeResponse": true,
+        "dataField": "items",
+        "fieldsToInclude": "selected",
+        "fields": "title, html_url, state, created_at, number"
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        4624,
+        304
+      ],
+      "id": "0bbeaf99-7dcf-481e-abd4-b2e1ad3931d0",
+      "name": "github_search_issues",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-2",
+          "name": "GitHub PAT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ── WF2 · Code: validate verdict ─────────────────────────────────────────────\n// The agent answers one question: apply now or not. Who may act automatically\n// is decided here, in code, from the class matrix — never by the model.\n// Anything unusable degrades to \"wait\" rather than being retried blindly.\n// What the validator has to fill in itself is a code (_fallback: no_verdict, no_blocker),\n// worded by Code: format telegram from the locale: no display text sits in this\n// node, whose code is a hashed configuration part (Code: build verdict log).\n\nconst VERDICTS      = ['install', 'wait'];\nconst CONFIDENCES   = ['high', 'medium', 'low'];\nconst RISKS         = ['low', 'medium', 'high'];\nconst TRUSTED_HOSTS = ['github.com', 'raw.githubusercontent.com',\n                       'home-assistant.io', 'www.home-assistant.io',\n                       'community.home-assistant.io'];\n\nconst row     = $('Loop: per row').first().json;   // batch size 1 — unambiguous\nconst signals = row._signals || {};\nconst cls     = String(row.UpdateClass || '').toLowerCase();\nconst nowIso  = new Date().toISOString();\n\n// The answer as the model gave it, copied before any check or correction below\n// (the checks edit the parsed object in place), for the verdict log.\nlet modelAnswer = null;\ntry { modelAnswer = $json && $json.output !== undefined ? JSON.parse(JSON.stringify($json.output)) : null; } catch (e) { /* keep null */ }\n\nfunction bail(why) {\n  return {\n    verdict: 'wait', confidence: 'low', risk: 'high',\n    blocker: null,\n    reasons: [why], sources: [], affected_components: [], manual_steps: [],\n    autoAllowed: false,\n    _valid: false, _fallback: 'no_verdict', _fallbackReason: why,\n    _adjusted: [why], _offDomain: [], _foreignRepo: [], _analyzedAt: nowIso,\n  };\n}\n\nlet out;\nbuild: {\n  const agent = $json;\n\n  if (agent && agent.error) { out = bail('Agent node failed: ' + String(agent.error).slice(0, 200)); break build; }\n\n  let v = agent && agent.output !== undefined ? agent.output : agent;\n  if (typeof v === 'string') {\n    try { v = JSON.parse(v); } catch (e) { out = bail('Model output was not valid JSON.'); break build; }\n  }\n  // the parser occasionally leaves an extra wrapper level\n  if (v && typeof v === 'object' && v.output && typeof v.output === 'object') v = v.output;\n  if (!v || typeof v !== 'object' || Array.isArray(v)) { out = bail('Model returned no usable object.'); break build; }\n\n  if (!VERDICTS.includes(v.verdict))       { out = bail('Verdict value outside the allowed set: '    + JSON.stringify(v.verdict));    break build; }\n  if (!CONFIDENCES.includes(v.confidence)) { out = bail('Confidence value outside the allowed set: ' + JSON.stringify(v.confidence)); break build; }\n  if (!RISKS.includes(v.risk))             { out = bail('Risk value outside the allowed set: '       + JSON.stringify(v.risk));       break build; }\n\n  const arr = (x) => Array.isArray(x) ? x.filter(s => typeof s === 'string' && s.trim()) : [];\n  const adjusted = [];\n\n  const cited = [...new Set(arr(v.sources).map(s => s.trim()))];\n  const sources = cited.filter(u => /^https?:\\/\\/[^\\s]+$/i.test(u));\n  const notUrls = cited.filter(u => !sources.includes(u));\n  if (notUrls.length) adjusted.push('Sources that are not URLs, dropped: ' + notUrls.join(', '));\n  const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase(); } catch (e) { return null; } };\n  const offDomain = sources.filter(u => { const h = hostOf(u); return h && !TRUSTED_HOSTS.includes(h); });\n\n  // Contamination guard: a source pointing at a repository that is neither ours\n  // nor a declared upstream means the evidence belongs to a different product.\n  const repoOf = (u) => {\n    const m = String(u).match(/^https?:\\/\\/(?:www\\.)?github\\.com\\/([\\w.-]+\\/[\\w.-]+)/i);\n    return m ? m[1].toLowerCase() : null;\n  };\n  const ownRepos = new Set(\n    [signals.repo, signals.repo_requested, ...(signals.upstream_repos || [])]\n      .filter(Boolean).map(s => String(s).toLowerCase())\n  );\n  const foreignRepo = ownRepos.size\n    ? sources.filter(u => { const r = repoOf(u); return r && !ownRepos.has(r); })\n    : [];\n  if (foreignRepo.length) adjusted.push('Sources from an unrelated repository: ' + foreignRepo.join(', '));\n\n  let components = arr(v.affected_components);\n  const loaded = Array.isArray(signals.loaded_components) ? signals.loaded_components : null;\n  if (loaded) {\n    const bad = components.filter(c => !loaded.includes(c));\n    if (bad.length) {\n      components = components.filter(c => loaded.includes(c));\n      adjusted.push('Dropped components not present on this system: ' + bad.join(', '));\n    }\n  }\n\n  // a confident answer on empty data is the main failure mode of this pipeline\n  if (sources.length === 0 && v.verdict === 'install') {\n    v.verdict = 'wait'; v.confidence = 'low';\n    adjusted.push('No sources provided — \"install\" downgraded to \"wait\".');\n  }\n  if (sources.length === 0 && v.confidence === 'high') {\n    v.confidence = 'medium';\n    adjusted.push('No sources provided — confidence lowered from \"high\".');\n  }\n\n  // Class matrix lives here, not in the prompt: the model advises, code decides.\n  // Auto-install needs the model and the deterministic shortcut to agree (owner\n  // decision 16.09, history §7 item 3): release notes are untrusted text, so the\n  // model alone must never trigger an install. Supervisor auto-update would race\n  // the Installer, so such add-ons stay manual.\n  const autoAllowed =\n    v.verdict === 'install' &&\n    v.confidence === 'high' &&\n    v.risk === 'low' &&\n    cls === 'addon' &&\n    row.EntityId !== 'update.n8n_update' &&\n    row._dataComplete === true &&\n    row._shortcut === true &&\n    row.AutoUpdate !== true;\n\n  // Limits the prompt sets and the parser schema does not enforce.\n  let blocker = (typeof v.blocker === 'string' && v.blocker.trim()) ? v.blocker.trim() : null;\n  if (blocker && blocker.length > 200) {\n    blocker = blocker.slice(0, 199) + '…';\n    adjusted.push('Blocker longer than 200 characters, shortened.');\n  }\n  let reasons = arr(v.reasons);\n  if (reasons.length > 6) {\n    adjusted.push(`${reasons.length} reasons given, only the first 6 kept.`);\n    reasons = reasons.slice(0, 6);\n  }\n\n  out = {\n    verdict: v.verdict, confidence: v.confidence, risk: v.risk,\n    blocker, reasons, sources, affected_components: components,\n    manual_steps: arr(v.manual_steps),\n    autoAllowed,\n    _valid: true, _fallback: blocker ? null : 'no_blocker', _fallbackReason: null,\n    _adjusted: adjusted, _offDomain: offDomain,\n    _foreignRepo: foreignRepo, _analyzedAt: nowIso,\n  };\n}\n\n// Tool calls the agent made, for the verdict log and the detectors. Needs\n// returnIntermediateSteps on the agent: [{ action: { tool, toolInput }, observation }].\n// Anything of another shape is kept as text rather than dropped. The search tools\n// answer \"\" when nothing was found: that is 0 results, not an unreadable answer.\n// A failed call answers [{ error: '…' }] (GitHub 422 for a query without repo:):\n// that is an error text, not one result.\n// `items` keeps what each search returned, compactly, for the verdict log.\nfunction issueOf(x) {\n  if (!x || typeof x !== 'object') return { text: String(x).slice(0, 120) };\n  return {\n    number: x.number ?? null,\n    title: typeof x.title === 'string' ? x.title.slice(0, 120) : null,\n    state: x.state ?? null,\n    created: typeof x.created_at === 'string' ? x.created_at.slice(0, 10) : null,\n    url: x.html_url ?? null,\n  };\n}\n\nfunction toolCall(step) {\n  const action = (step && step.action) || {};\n  const input = action.toolInput;\n  const query = typeof input === 'string' ? input\n    : (input && typeof input.query === 'string' ? input.query : JSON.stringify(input ?? null));\n  const raw = step ? step.observation : null;\n  const obs = typeof raw === 'string' ? raw : JSON.stringify(raw ?? null);\n  let parsed;\n  try { parsed = JSON.parse(obs); } catch (e) { /* plain text */ }\n  const empty = parsed === '' || obs.trim() === '';\n  const failed = Array.isArray(parsed) && parsed.length > 0\n    && parsed.every(x => x && typeof x === 'object' && 'error' in x && !('html_url' in x));\n  const list = Array.isArray(parsed) && !failed;\n  const results = list ? parsed.length : (empty ? 0 : null);\n  const repo = (String(query).match(/repo:([\\w.-]+\\/[\\w.-]+)/i) || [])[1] || null;\n  const urls = [...new Set(obs.match(/https?:\\/\\/[^\\s\"'<>\\\\]+/g) || [])];\n  const call = { tool: action.tool || null, query, repo, results, urls };\n  if (list) call.items = parsed.map(issueOf);\n  else if (empty) call.items = [];\n  else if (failed) call.text = (typeof parsed[0].error === 'string' ? parsed[0].error : JSON.stringify(parsed[0].error)).slice(0, 300);\n  else call.text = obs.slice(0, 300);\n  return call;\n}\n\nconst steps = $json && Array.isArray($json.intermediateSteps) ? $json.intermediateSteps : [];\nout._toolCalls = steps.map(toolCall);\nout._modelAnswer = modelAnswer;\n\nconst agentError = $json && $json.error;\nout._agentError = agentError\n  ? (typeof agentError === 'string' ? agentError : (agentError.message || JSON.stringify(agentError))).slice(0, 500)\n  : null;\n\n// ── Detectors of explicit failures ───────────────────────────────────────────\n// They run on a valid verdict and only ever lower it: a flagged answer loses\n// auto-install and high confidence, it never gains anything. Every finding is a\n// correction, so it reaches Telegram and the verdict log.\nout._toolMisuse = [];\nout._unverifiedSources = [];\nout._ruleViolations = [];\n\nif (out._valid) {\n  const lc = (x) => String(x || '').toLowerCase();\n  const inList = (r, list) => Boolean(r) && list.some(x => lc(x) === lc(r));\n  const upstream = Array.isArray(signals.upstream_repos) ? signals.upstream_repos : [];\n\n  // 1. Tool searches outside the repositories the prompt allows. Their results\n  //    describe another product and do not count as evidence.\n  for (const c of out._toolCalls) {\n    let problem = null;\n    if (!c.repo) problem = 'no repo: qualifier';\n    else if (c.tool === 'github_search_issues' && !inList(c.repo, [signals.repo, signals.repo_requested])) problem = 'not the repository of this update';\n    else if (c.tool === 'github_search_upstream' && !inList(c.repo, upstream)) problem = 'not in upstream_repos';\n    if (problem) out._toolMisuse.push({ tool: c.tool, query: c.query, problem });\n  }\n  if (out._toolMisuse.length) {\n    out._adjusted.push('Tool searches outside the allowed repositories: ' +\n      out._toolMisuse.map(m => `${m.tool} \"${m.query}\" (${m.problem})`).join('; '));\n  }\n\n  // 2. Sources present neither in the input nor in the results of allowed searches.\n  const norm = (u) => String(u).trim().replace(/[)\\].,;:'\"]+$/, '').replace(/#.*$/, '').replace(/\\/+$/, '').toLowerCase();\n  const known = new Set();\n  for (const u of JSON.stringify(signals).match(/https?:\\/\\/[^\\s\"'<>\\\\)\\]]+/g) || []) known.add(norm(u));\n  for (const c of out._toolCalls) {\n    if (out._toolMisuse.some(m => m.tool === c.tool && m.query === c.query)) continue;\n    for (const u of c.urls || []) known.add(norm(u));\n  }\n  const verified = (u) => {\n    const n = norm(u);\n    if (known.has(n)) return true;\n    for (const k of known) if (k.startsWith(n + '/')) return true;   // a repository root seen in a longer URL\n    return false;\n  };\n  out._unverifiedSources = out.sources.filter(u => !verified(u));\n  if (out._unverifiedSources.length) {\n    out.sources = out.sources.filter(verified);\n    out._adjusted.push('Sources found neither in the input nor in tool results, removed: ' + out._unverifiedSources.join(', '));\n    if (out.sources.length === 0 && out.verdict === 'install') {\n      out.verdict = 'wait'; out.confidence = 'low';\n      out._adjusted.push('No verified sources left — \"install\" downgraded to \"wait\".');\n    }\n    if (out.sources.length === 0 && out.confidence === 'high') {\n      out.confidence = 'medium';\n      out._adjusted.push('No verified sources left — confidence lowered from \"high\".');\n    }\n  }\n\n  // 3. Verdict against the hard rules of the prompt.\n  if (out.verdict === 'install') {\n    if (signals.repo == null) out._ruleViolations.push('repo_unknown');\n    if (signals.release_found === false) out._ruleViolations.push('release_not_found');\n    if (signals.addon_state != null && signals.addon_state !== 'started') out._ruleViolations.push('addon_not_started');\n    if (signals.addon_stage != null && signals.addon_stage !== 'stable') out._ruleViolations.push('addon_not_stable');\n    if (signals.addon_detached === true) out._ruleViolations.push('addon_detached');\n    if (signals.repo_active === false) out._ruleViolations.push('repo_inactive');\n    if ((cls === 'core' || cls === 'os') && signals.release_notes_truncated === true) out._ruleViolations.push('notes_truncated');\n    if (upstream.length && !out._toolCalls.some(c => c.tool === 'github_search_upstream' && inList(c.repo, upstream))) {\n      out._ruleViolations.push('upstream_not_checked');\n    }\n  }\n  // Notes that bump a bundled product while no upstream is reachable cap confidence\n  // at medium, whatever the verdict. CI action bumps are not a bundled product.\n  const bumpsBundled = String(signals.release_notes_text || '').split(/\\r?\\n/)\n    .some(l => /\\b(?:update[ds]?|bump(?:ed|s)?|upgrade[ds]?)\\b.{0,80}?\\bto\\b\\s*v?\\d/i.test(l) && !/\\baction\\b/i.test(l));\n  if (bumpsBundled && upstream.length === 0 && out.confidence === 'high') out._ruleViolations.push('bundled_bump_unverified');\n\n  if (out._ruleViolations.length) {\n    out._adjusted.push('Verdict contradicts the prompt rules: ' + out._ruleViolations.join(', '));\n    if (out.confidence === 'high') out.confidence = 'medium';\n  }\n\n  out.autoAllowed = out.autoAllowed && out.verdict === 'install' && out.confidence === 'high'\n    && !out._toolMisuse.length && !out._unverifiedSources.length && !out._ruleViolations.length;\n}\n\n// ── Output language ───────────────────────────────────────────────────────────\n// The model writes blocker, reasons and manual steps in the language of Code: pick\n// locale. A cheap check, no retry: the share of letters in the script of that\n// language, quoted text and URLs left out. Two Latin-script languages cannot be\n// told apart this way, so a Latin answer to a Latin-script language is null.\n// A drift is a note for the owner and the audit, nothing more.\nconst LOCALE = $('Code: pick locale').first().json._i18n.locale;\nconst SCRIPTS = { ru: 'Cyrillic', uk: 'Cyrillic', be: 'Cyrillic', bg: 'Cyrillic', mk: 'Cyrillic', sr: 'Cyrillic',\n  kk: 'Cyrillic', el: 'Greek', he: 'Hebrew', ar: 'Arabic', fa: 'Arabic', hi: 'Devanagari', th: 'Thai',\n  ka: 'Georgian', hy: 'Armenian', ko: 'Hangul', zh: 'Han', ja: 'Han|Hiragana|Katakana' };\n\nfunction languageDrift(locale, texts) {\n  const scripts = SCRIPTS[String(locale || '').split('-')[0]] || 'Latin';\n  const inScript = new RegExp(scripts.split('|').map(s => `\\\\p{Script=${s}}`).join('|'), 'u');\n  const prose = texts.join(' ')\n    .replace(/https?:\\/\\/\\S+/g, ' ')\n    .replace(/«[^»]*»|“[^”]*”|„[^“”]*[“”]|\"[^\"]*\"|`[^`]*`/g, ' ');   // quoted titles keep their language\n  const letters = prose.match(/\\p{L}/gu) || [];\n  if (letters.length < 20) return null;\n  const share = letters.filter(ch => inScript.test(ch)).length / letters.length;\n  if (share >= 0.5) return scripts === 'Latin' ? null : false;\n  return true;\n}\n\nout._languageDrift = out._valid ? languageDrift(LOCALE, [out.blocker || '', ...out.reasons, ...out.manual_steps]) : null;\nif (out._languageDrift) {\n  out._adjusted.push(`Answer not in the expected language (${LOCALE}).`);\n  console.log(`Validate verdict: answer not in the expected language (${LOCALE})`);\n}\n\nreturn { json: { ...row, _verdict: out } };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5328,
+        384
+      ],
+      "id": "74cff4df-9be8-4259-89a5-27592d7c019b",
+      "name": "Code: validate verdict"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "fcd29b66-2bf9-4fea-87a0-524463686920",
+              "leftValue": "={{ $json._repo }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1792,
+        -272
+      ],
+      "id": "d674c395-7b9d-4050-b8a9-9c52336a74a6",
+      "name": "IF: repo known"
+    },
+    {
+      "parameters": {
+        "url": "=http://supervisor/addons/{{ $json.Slug }}/info",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1344,
+        -272
+      ],
+      "id": "43c7b41c-fb57-4ea9-aa38-b9590d87ff90",
+      "name": "HTTP GET: Supervisor addon info",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{ $('Code: resolve repo').item.json._repo }}/releases/tags/v{{ $('Code: resolve repo').item.json.TargetVersion }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2272,
+        -400
+      ],
+      "id": "e3fd298b-0592-40c7-b998-ed1545a0d583",
+      "name": "HTTP GET: GitHub release v-tag",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-2",
+          "name": "GitHub PAT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        4352,
+        32
+      ],
+      "id": "937246bc-6149-4a28-9093-c58d77f4f6d2",
+      "name": "Loop: per row"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Search GitHub issues in an UPSTREAM project — the software that the add-on packages. Use it only when the input field \"upstream_repos\" is non-empty, and only with a repository listed there. This is where the real changelog and the real complaints live for wrapper add-ons whose own release notes just say \"updated <project> to version X\". A call without a query, or a query without repo:owner/name, is rejected with an error: repeat it with the qualifier.",
+        "url": "https://api.github.com/search/issues",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ (q => (m => 'is:issue repo:' + (m ? m[2] : 'hass-updates-agent/repo-qualifier-missing') + (t => t ? ' (' + t + ')' : '')(q.replace(/(^|\\s)repo:[\\w.-]+\\/[\\w.-]+/gi, ' ').replace(/\\s+/g, ' ').trim()))(q.match(/(^|\\s)repo:([\\w.-]+\\/[\\w.-]+)/i)))(String($fromAI('query', 'Full search including a repo:owner/name qualifier taken from the upstream_repos field of the input. Example: repo:Koenkk/zigbee2mqtt \"2.14.1\" regression', 'string'))) }}"
+            },
+            {
+              "name": "advanced_search",
+              "value": "true"
+            },
+            {
+              "name": "per_page",
+              "value": "20"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {},
+        "optimizeResponse": true,
+        "dataField": "items",
+        "fieldsToInclude": "selected",
+        "fields": "title, html_url, state, created_at, number"
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        4800,
+        304
+      ],
+      "id": "8e659f57-03ad-45f7-8787-8eb315dd1efe",
+      "name": "github_search_upstream",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-2",
+          "name": "GitHub PAT"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        176
+      ],
+      "id": "a71f06ad-5fd9-4654-a791-82c052af6dec",
+      "name": "Skip: HA error"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ── WF2 · Code: format telegram ──────────────────────────────────────────────\n// A notification, not a report. Verdict, identity and one decisive sentence are\n// always visible; reasons and manual steps go into an expandable blockquote,\n// which Telegram folds client-side — no callback, no second request.\n// The texts come from Code: pick locale (locales/*.json): t() fills a text, h()\n// escapes the values for HTML; the texts themselves carry no markup. The labels\n// of the verdict buttons are set here (_tg.buttons → Telegram: send verdict);\n// HASS Updates 3 · Verdict buttons → Code: build reply draws the same ones\n// (tests/contracts/buttons.test.js).\n\nconst TG_LIMIT = 3900;\n\nfunction esc(s) {\n  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n}\nconst L = $('Code: pick locale').first().json._i18n;\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\nconst h = (key, vars = {}) => t(key, Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, esc(v)])));\nfunction linkLabel(url) {\n  const i = String(url).match(/\\/(?:issues|pull)\\/(\\d+)/);\n  if (i) {\n    const r = String(url).match(/github\\.com\\/[\\w.-]+\\/([\\w.-]+)/);\n    return (r ? r[1] + ' ' : '') + '#' + i[1];\n  }\n  const t = String(url).match(/\\/releases\\/tag\\/(.+)$/);\n  if (t) return 'release ' + t[1];\n  try { return new URL(url).hostname.replace(/^www\\./, ''); } catch (e) { return 'link'; }\n}\nconst clip = (s, n) => { s = String(s ?? '').replace(/\\s+/g, ' ').trim();\n  return s.length > n ? s.slice(0, n - 1) + '…' : s; };\n\nconst row = $json;\nconst v   = row._verdict || {};\nconst s   = row._signals || {};\n\nconst head = v._valid === false\n  ? `⛔ <b>${h('card.head.invalid')}</b>`\n  : (v.verdict === 'install' ? `✅ <b>${h('card.head.install')}</b>` : `⏳ <b>${h('card.head.wait')}</b>`);\n\n// Name first, set apart as monospace (owner decision 22.09, sample C): plain bold\n// merged with the text. HA names every update entity '<name> Update'; the suffix says nothing.\nconst name = String(row.FriendlyName || '').replace(/\\s+update$/i, '').trim() || row.EntityId;\n\nconst top = [];\ntop.push(`🧩 <code>${esc(name)}</code>  ·  ${esc(row.InstalledVersion)} → <b>${esc(row.TargetVersion)}</b>`);\ntop.push('━━━━━━━━━━━━━━━━━━━━');\n// Confidence and risk are enum values (Code: validate verdict); anything else is shown as is.\nconst LEVEL = {\n  confidence: { high: t('level.confidence.high'), medium: t('level.confidence.medium'), low: t('level.confidence.low') },\n  risk:       { high: t('level.risk.high'),       medium: t('level.risk.medium'),       low: t('level.risk.low') },\n};\nconst level = (kind, x) => LEVEL[kind][x] ?? String(x ?? '');\ntop.push(`${head}  ·  ${h('card.confidence', { level: level('confidence', v.confidence) })}  ·  ` +\n  `${h('card.risk', { level: level('risk', v.risk) })}${v.autoAllowed ? `  ·  <i>${h('card.auto')}</i>` : ''}`);\n\nconst bits = [s.update_class || row.UpdateClass, s.semver_delta || '?'];\nif (s.version_age_days != null && s.age_days != null && s.version_age_days !== s.age_days) {\n  bits.push(t('card.age.version', { days: s.version_age_days }), t('card.age.line', { days: s.age_days }));\n} else if (s.age_days != null) {\n  bits.push(t('card.age.queue', { days: s.age_days }));\n}\nif (s.release_age_days != null)    bits.push(t('card.age.release', { days: s.release_age_days }));\nif (s.post_release_issues != null) bits.push(`issues ${s.post_release_issues}`);\nif (bits.length) top.push(esc(bits.join(' · ')));\n\n// What the validator filled in is a code (Code: validate verdict), worded here.\nconst blocker = v._fallback === 'no_verdict' ? t('fallback.no_verdict', { reason: v._fallbackReason ?? '' })\n  : v._fallback === 'no_blocker' ? t('fallback.no_blocker') : v.blocker;\nif (blocker) { top.push(''); top.push(esc(blocker)); }\nif ((v.affected_components || []).length) {\n  top.push(''); top.push(h('card.affected', { components: v.affected_components.join(', ') }));\n}\nif ((v._adjusted || []).length) {\n  top.push(''); top.push(`⚠️ ${esc(v._adjusted.join('; '))}`);\n}\nif ((v._offDomain || []).length) {\n  const hosts = [...new Set(v._offDomain.map(u => {\n    try { return new URL(u).hostname.replace(/^www\\./, ''); } catch (e) { return String(u); }\n  }))];\n  top.push(''); top.push(`🌐 ${h('card.foreign_sources', { hosts: hosts.join(', ') })}`);\n}\n\n// The model folds the issues it dismissed into one last reason that starts with\n// \"Dismissed:\" (the verdict prompt); the card names that marker in its language.\nconst dismissed = x => String(x ?? '').replace(/^\\s*Dismissed:/, () => t('card.dismissed'));\nconst d = [];\nif ((v.reasons || []).length) {\n  d.push(`<b>${h('card.why')}</b>`);\n  v.reasons.forEach(x => d.push(`• ${esc(clip(dismissed(x), 400))}`));\n}\nif ((v.manual_steps || []).length) {\n  if (d.length) d.push('');\n  d.push(`<b>${h('card.manual')}</b>`);\n  v.manual_steps.forEach(x => d.push(`• ${esc(clip(x, 300))}`));\n}\nconst details = d.length ? ['', `<blockquote expandable>${d.join('\\n')}</blockquote>`] : [];\n\nconst srcs = (v.sources || []).length\n  ? ['', v.sources.slice(0, 5).map(u => `<a href=\"${esc(u)}\">${esc(linkLabel(u))}</a>`).join(' · ')]\n  : [];\n\n// If even the collapsed message is too long, drop blocks whole — never cut\n// mid-tag, Telegram rejects broken markup outright.\nconst tiers = [[...top, ...details, ...srcs], [...top, ...srcs], [...top]];\nconst picked = tiers.find(t => t.join('\\n').length <= TG_LIMIT) || tiers[tiers.length - 1];\n\nlet text = picked.join('\\n');\nif (picked !== tiers[0]) text += `\\n\\n<i>${h('card.shortened')}</i>`;\n// Last resort: a hard cut, but never through the middle of an HTML entity or tag.\nif (text.length > 4096) {\n  text = text.slice(0, 4080).replace(/&[#a-z0-9]*$/i, '').replace(/<[^>]*$/, '') + '\\n<i>…</i>';\n}\n\nconst buttons = { install: `✅ ${t('button.install')}`, skip: `⏭ ${t('button.skip')}`, snooze7: `😴 ${t('button.snooze7')}` };\n\nreturn { json: { ...row, _tg: { text, length: text.length, buttons } } };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2768,
+        368
+      ],
+      "id": "8f6c3e62-e1e3-4adb-aade-307b7e084f9d",
+      "name": "Code: format telegram"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.HASS_UPDATES_CHAT_ID }}",
+        "text": "={{ $json._tg.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json._tg.buttons.install }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.id }}:install"
+                    }
+                  },
+                  {
+                    "text": "={{ $json._tg.buttons.skip }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.id }}:skip"
+                    }
+                  },
+                  {
+                    "text": "={{ $json._tg.buttons.snooze7 }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.id }}:snooze7"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3008,
+        368
+      ],
+      "id": "d955f020-afcc-4213-ad7b-8f1cc41075cb",
+      "name": "Telegram: send verdict",
+      "webhookId": "00000000-0000-4000-8000-000000000002",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "telegramApi": {
+          "id": "credential-id-4",
+          "name": "Updates Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://homeassistant:8123/api/states/{{ $json.EntityId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {
+          "allowUnauthorizedCerts": true
+        }
+      },
+      "id": "128158b1-07f9-4abb-a411-d5bffa3ddba6",
+      "name": "HTTP GET: HA read entity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        0
+      ],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-1",
+          "name": "HA (local)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ── WF2 · Code: build verdict log ────────────────────────────────────────────\n// One flat row per model call for the HassVerdicts log: effectiveness, drift and\n// explicit failures are measured from it, and the monthly audit reads it. The log\n// must never break the run, so anything it cannot read becomes null.\n\nconst row   = $json;\nconst v     = row._verdict || {};\nconst s     = row._signals || {};\nconst calls = Array.isArray(v._toolCalls) ? v._toolCalls : [];\n\n// cyrb53 — a small stable string hash; the Code node sandbox has no crypto module.\nfunction hash(str) {\n  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;\n  for (let i = 0; i < str.length; i++) {\n    const ch = str.charCodeAt(i);\n    h1 = Math.imul(h1 ^ ch, 2654435761);\n    h2 = Math.imul(h2 ^ ch, 1597334677);\n  }\n  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);\n  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);\n  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');\n}\n\nfunction param(node, read) {\n  try { return read($(node).params) ?? null; } catch (e) { return null; }\n}\n\n// The same text for the same content, whatever the key order.\nfunction canonical(x) {\n  if (Array.isArray(x)) return '[' + x.map(canonical).join(',') + ']';\n  if (x && typeof x === 'object') {\n    return '{' + Object.keys(x).filter(k => x[k] !== undefined).sort()\n      .map(k => JSON.stringify(k) + ':' + canonical(x[k])).join(',') + '}';\n  }\n  return JSON.stringify(x === undefined ? null : x);\n}\n\nfunction guard(read) {\n  try { return read(); } catch (e) { return null; }\n}\n\n// These fields change every day while the update stays the same. They are left\n// out of the hash, so re-analysing unchanged evidence gives the same SignalsHash\n// and a flipped verdict on the same hash is pure model instability.\nconst VOLATILE = new Set(['age_days', 'version_age_days', 'release_age_days', 'repo_pushed_days_ago']);\nconst stable = Object.fromEntries(Object.entries(s).filter(([k]) => !VOLATILE.has(k)));\n\nconst systemMessage = param('AI: verdict agent', p => p.options && p.options.systemMessage);\n// The language the model was asked to write in (Code: pick locale); empty means a row from before 22.10.\nconst language = guard(() => $('Code: pick locale').first().json._i18n.locale);\nconst list = (x) => JSON.stringify(Array.isArray(x) ? x : []);\n\n// ── Trace ─────────────────────────────────────────────────────────────────────\n// What every search returned, in the order of ToolQueries: the audit needs the\n// evidence itself, and n8n prunes executions after about 14 days. The whole\n// column is capped; the cut drops items from the end of each call, never text\n// inside an item, so the JSON stays valid and `truncated` says it happened.\nconst TRACE_MAX = 12000;\n\nfunction toolResults() {\n  const pack = (limit) => ({\n    v: 1,\n    truncated: limit < Infinity && calls.some(c => Array.isArray(c.items) && c.items.length > limit),\n    calls: calls.map(c => (Array.isArray(c.items)\n      ? { results: c.results ?? null, items: c.items.slice(0, limit) }\n      : { results: c.results ?? null, text: c.text ?? null })),\n  });\n  for (const limit of [Infinity, 10, 5, 2, 0]) {\n    const text = JSON.stringify(pack(limit));\n    if (text.length <= TRACE_MAX) return text;\n  }\n  return JSON.stringify({ v: 1, truncated: true, calls: [] });\n}\n\n// The answer as the model gave it, before the validator; null on an agent error.\nconst ANSWER_MAX = 8000;\n\nfunction modelAnswer() {\n  const a = v._modelAnswer;\n  if (a === undefined || a === null) return null;\n  const full = JSON.stringify(a);\n  if (full.length <= ANSWER_MAX) return full;\n  const short = (x) => (typeof x === 'string' ? x.slice(0, 300)\n    : Array.isArray(x) ? x.map(short)\n    : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, short(y)])) : x);\n  const cut = JSON.stringify(short(a));\n  if (cut.length <= ANSWER_MAX) return cut;\n  return JSON.stringify({ truncated: true, text: full.slice(0, ANSWER_MAX - 100) });\n}\n\n// ── Configuration ─────────────────────────────────────────────────────────────────\n// What the verdict depended on, part by part. Only fields set in the workflow are\n// taken, never whole parameter objects: n8n fills in defaults and display names at\n// run time, and those must not look like a new configuration. A part that cannot\n// be read is MISSING and leaves ConfigHash empty rather than inventing a version.\nconst TOOLS = ['github_search_issues', 'github_search_upstream'];\nconst pick = (obj, keys) => Object.fromEntries(keys.map(k => [k, obj[k]]));\nconst without = (obj, keys) => Object.fromEntries(Object.entries(obj || {}).filter(([k]) => !keys.includes(k)));\n\nconst PARTS = {\n  agent: () => pick($('AI: verdict agent').params, ['text', 'options']),\n  model: () => {\n    const p = $('Model: claude sonnet').params;\n    return { model: p.model && typeof p.model === 'object' ? p.model.value : p.model, options: without(p.options, ['promptCaching']) };\n  },\n  parser: () => pick($('Parser: verdict schema').params, ['schemaType', 'inputSchema']),\n  tools: () => TOOLS.map(name => ({ name, ...pick($(name).params,\n    ['toolDescription', 'url', 'queryParameters', 'optimizeResponse', 'dataField', 'fieldsToInclude', 'fields']) })),\n  signals: () => pick($('Code: build signals').params, ['jsCode']),\n  validator: () => pick($('Code: validate verdict').params, ['jsCode']),\n  language: () => $('Code: pick locale').first().json._i18n.locale,\n};\n\nconst texts = {};\nfor (const [name, read] of Object.entries(PARTS)) texts[name] = guard(() => canonical(read()));\nconst parts = { v: 1 };\nfor (const [name, text] of Object.entries(texts)) parts[name] = text === null ? 'MISSING' : hash(text);\nconst configComplete = Object.values(texts).every(t => t !== null);\n\n// The text of every part whose hash this workflow has not logged before, so the\n// log itself records what ran: hash(text) equals the part's hash in ConfigParts.\n// n8n keeps static data between production runs only; a manual run repeats the text.\nfunction configText() {\n  const store = $getWorkflowStaticData('global');\n  const seen = store.verdictLogParts || {};\n  const fresh = Object.keys(texts).filter(n => texts[n] !== null && seen[n] !== parts[n]);\n  if (!fresh.length) return null;\n  store.verdictLogParts = { ...seen, ...Object.fromEntries(fresh.map(n => [n, parts[n]])) };\n  return JSON.stringify({ v: 1, parts: Object.fromEntries(fresh.map(n => [n, texts[n]])) });\n}\n\nreturn { json: {\n  RowId:              row.id ?? null,\n  ExecutionId:        String($execution.id),\n  AnalyzedAt:         v._analyzedAt || new Date().toISOString(),\n  EntityId:           row.EntityId ?? null,\n  UpdateClass:        row.UpdateClass ?? null,\n  InstalledVersion:   row.InstalledVersion ?? null,\n  TargetVersion:      row.TargetVersion ?? null,\n  SemverDelta:        row.SemverDelta ?? null,\n  Model:              param('Model: claude sonnet', p => p.model && (p.model.value ?? p.model)),\n  PromptHash:         systemMessage ? hash(systemMessage) : null,\n  Language:           language,\n  SignalsHash:        hash(JSON.stringify(stable)),\n  Signals:            JSON.stringify(s),\n  Verdict:            v.verdict ?? null,\n  Confidence:         v.confidence ?? null,\n  Risk:               v.risk ?? null,\n  Blocker:            v.blocker ?? null,\n  Reasons:            list(v.reasons),\n  Sources:            list(v.sources),\n  AffectedComponents: list(v.affected_components),\n  Valid:              v._valid === true,\n  Adjusted:           list(v._adjusted),\n  AutoAllowed:        v.autoAllowed === true,\n  Shortcut:           row._shortcut === true,\n  DataComplete:       row._dataComplete === true,\n  ToolCalls:          calls.length,\n  ToolQueries:        JSON.stringify(calls.map(c => ({ tool: c.tool, query: c.query, repo: c.repo, results: c.results }))),\n  ForeignRepoCount:   (v._foreignRepo || []).length,\n  OffDomainCount:     (v._offDomain || []).length,\n  AgentError:         v._agentError ?? null,\n  UnverifiedSourceCount: (v._unverifiedSources || []).length,\n  ToolMisuseCount:    (v._toolMisuse || []).length,\n  RuleViolations:     list(v._ruleViolations),\n  ToolResults:        guard(toolResults),\n  ModelAnswer:        guard(modelAnswer),\n  ConfigHash:         configComplete ? hash(canonical(parts)) : null,\n  ConfigParts:        JSON.stringify(parts),\n  ConfigText:         guard(configText),\n  ExecutionMode:      guard(() => $execution.mode) ?? null,\n  N8nVersion:         guard(() => ($env.N8N_VERSION ? String($env.N8N_VERSION) : null)),\n} };"
+      },
+      "id": "10e0e5a2-efb6-4e10-99d3-afd24371b64e",
+      "name": "Code: build verdict log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5552,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "HassVerdicts",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "RowId": "={{ $json.RowId }}",
+            "ExecutionId": "={{ $json.ExecutionId }}",
+            "AnalyzedAt": "={{ $json.AnalyzedAt }}",
+            "EntityId": "={{ $json.EntityId }}",
+            "UpdateClass": "={{ $json.UpdateClass }}",
+            "InstalledVersion": "={{ $json.InstalledVersion }}",
+            "TargetVersion": "={{ $json.TargetVersion }}",
+            "SemverDelta": "={{ $json.SemverDelta }}",
+            "Model": "={{ $json.Model }}",
+            "PromptHash": "={{ $json.PromptHash }}",
+            "SignalsHash": "={{ $json.SignalsHash }}",
+            "Signals": "={{ $json.Signals }}",
+            "Verdict": "={{ $json.Verdict }}",
+            "Confidence": "={{ $json.Confidence }}",
+            "Risk": "={{ $json.Risk }}",
+            "Blocker": "={{ $json.Blocker }}",
+            "Reasons": "={{ $json.Reasons }}",
+            "Sources": "={{ $json.Sources }}",
+            "AffectedComponents": "={{ $json.AffectedComponents }}",
+            "Valid": "={{ $json.Valid }}",
+            "Adjusted": "={{ $json.Adjusted }}",
+            "AutoAllowed": "={{ $json.AutoAllowed }}",
+            "Shortcut": "={{ $json.Shortcut }}",
+            "DataComplete": "={{ $json.DataComplete }}",
+            "ToolCalls": "={{ $json.ToolCalls }}",
+            "ToolQueries": "={{ $json.ToolQueries }}",
+            "ForeignRepoCount": "={{ $json.ForeignRepoCount }}",
+            "OffDomainCount": "={{ $json.OffDomainCount }}",
+            "AgentError": "={{ $json.AgentError }}",
+            "UnverifiedSourceCount": "={{ $json.UnverifiedSourceCount }}",
+            "ToolMisuseCount": "={{ $json.ToolMisuseCount }}",
+            "RuleViolations": "={{ $json.RuleViolations }}",
+            "ToolResults": "={{ $json.ToolResults }}",
+            "ModelAnswer": "={{ $json.ModelAnswer }}",
+            "ConfigHash": "={{ $json.ConfigHash }}",
+            "ConfigParts": "={{ $json.ConfigParts }}",
+            "ConfigText": "={{ $json.ConfigText }}",
+            "ExecutionMode": "={{ $json.ExecutionMode }}",
+            "N8nVersion": "={{ $json.N8nVersion }}",
+            "Language": "={{ $json.Language }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "RowId",
+              "displayName": "RowId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ExecutionId",
+              "displayName": "ExecutionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AnalyzedAt",
+              "displayName": "AnalyzedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "EntityId",
+              "displayName": "EntityId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "UpdateClass",
+              "displayName": "UpdateClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "InstalledVersion",
+              "displayName": "InstalledVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "TargetVersion",
+              "displayName": "TargetVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SemverDelta",
+              "displayName": "SemverDelta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Model",
+              "displayName": "Model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "PromptHash",
+              "displayName": "PromptHash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SignalsHash",
+              "displayName": "SignalsHash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Signals",
+              "displayName": "Signals",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Verdict",
+              "displayName": "Verdict",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Risk",
+              "displayName": "Risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Blocker",
+              "displayName": "Blocker",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Reasons",
+              "displayName": "Reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Sources",
+              "displayName": "Sources",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AffectedComponents",
+              "displayName": "AffectedComponents",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Valid",
+              "displayName": "Valid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Adjusted",
+              "displayName": "Adjusted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AutoAllowed",
+              "displayName": "AutoAllowed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Shortcut",
+              "displayName": "Shortcut",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "DataComplete",
+              "displayName": "DataComplete",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ToolCalls",
+              "displayName": "ToolCalls",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ToolQueries",
+              "displayName": "ToolQueries",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ForeignRepoCount",
+              "displayName": "ForeignRepoCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "OffDomainCount",
+              "displayName": "OffDomainCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AgentError",
+              "displayName": "AgentError",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "UnverifiedSourceCount",
+              "displayName": "UnverifiedSourceCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ToolMisuseCount",
+              "displayName": "ToolMisuseCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "RuleViolations",
+              "displayName": "RuleViolations",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ToolResults",
+              "displayName": "ToolResults",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ModelAnswer",
+              "displayName": "ModelAnswer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ConfigHash",
+              "displayName": "ConfigHash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ConfigParts",
+              "displayName": "ConfigParts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ConfigText",
+              "displayName": "ConfigText",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ExecutionMode",
+              "displayName": "ExecutionMode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "N8nVersion",
+              "displayName": "N8nVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Language",
+              "displayName": "Language",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "b91c1b43-3024-4d00-95a1-58a46221e819",
+      "name": "Table: log verdict",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5776,
+        -144
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {},
+      "id": "0a6220f1-9919-418d-876d-d8fc875ba36f",
+      "name": "Skip: verdict logged",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        6080,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "5d0c7a4e-3b1f-4c2a-9e8d-6f1a2b3c4d5e",
+              "leftValue": "={{ $json.error !== undefined && $json.error !== null }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7b3f59e3-8fb6-4194-bc74-4732515b1b9a",
+      "name": "IF: send failed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4640,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'Telegram send failed after retries; the verdict is in HassVerdicts (execution ' + $execution.id + '): ' + (typeof $json.error === 'string' ? $json.error : ($json.error.message || JSON.stringify($json.error))) }}"
+      },
+      "id": "329a6d76-11b7-4614-83da-8cf747835ede",
+      "name": "Fail: telegram send failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        4864,
+        -304
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "8f304112-5fa2-49ce-8778-46711a46747b",
+      "name": "Skip: all sent",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        5088,
+        -144
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "8291e0b3-63eb-4c6c-a1df-03f2866720ff",
+      "name": "Merge: repo branches",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        3888,
+        -272
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── WF2 · Code: build verdict write ──────────────────────────────────────────\n// The verdict goes back into HassUpdates only after its Telegram message is out:\n// a crash in between means a duplicate message tomorrow, never an\n// awaiting_approval row nobody was told about (architecture §2, item 6).\n// Telegram replaced the item with its API answer, so the row and the verdict\n// come from Code: format telegram. A verdict that was not obtained is not\n// written: the row stays as it was and is analysed again on the next run.\n\nconst row = $('Code: format telegram').first().json;\nconst v   = row._verdict || {};\nconst tg  = ($json && $json.result) || {};\n\nconst STATUS_BY_VERDICT = { install: 'awaiting_approval', wait: 'waiting' };\nconst status = STATUS_BY_VERDICT[v.verdict] ?? null;\n\nreturn { json: {\n  _write: v._valid === true && status !== null && row.id != null,\n  _rowId: row.id ?? null,\n  _expectedStatus: row.Status ?? null,   // compare-and-set: the status the gate read, as stored\n  Status:       status,\n  Verdict:      v.verdict ?? null,\n  Confidence:   v.confidence ?? null,\n  Risk:         v.risk ?? null,\n  Reasons:      JSON.stringify(Array.isArray(v.reasons) ? v.reasons : []),\n  SourcesCount: Array.isArray(v.sources) ? v.sources.length : 0,\n  Signals:      JSON.stringify(row._signals || {}),\n  AnalyzedAt:   v._analyzedAt || new Date().toISOString(),\n  TgMessageId:  tg.message_id ?? null,\n} };"
+      },
+      "id": "b7e1c3d2-76a0-4f1e-9c11-5a0d2e7f1109",
+      "name": "Code: build verdict write",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3376,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d4b0f1a5-87c2-4e3b-9f60-2c3d4e5f6a21",
+              "leftValue": "={{ $json._write }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3a9e0f4-76b1-4d2a-8e5f-1b2c3d4e5f10",
+      "name": "IF: verdict obtained",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        3600,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "HassUpdates",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json._rowId }}"
+            },
+            {
+              "keyName": "Status",
+              "keyValue": "={{ $json._expectedStatus }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Status": "={{ $json.Status }}",
+            "Verdict": "={{ $json.Verdict }}",
+            "Confidence": "={{ $json.Confidence }}",
+            "Risk": "={{ $json.Risk }}",
+            "Reasons": "={{ $json.Reasons }}",
+            "SourcesCount": "={{ $json.SourcesCount }}",
+            "Signals": "={{ $json.Signals }}",
+            "AnalyzedAt": "={{ $json.AnalyzedAt }}",
+            "TgMessageId": "={{ $json.TgMessageId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "EntityId",
+              "displayName": "EntityId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FriendlyName",
+              "displayName": "FriendlyName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "UpdateClass",
+              "displayName": "UpdateClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Slug",
+              "displayName": "Slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "InstalledVersion",
+              "displayName": "InstalledVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "TargetVersion",
+              "displayName": "TargetVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SemverDelta",
+              "displayName": "SemverDelta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SupportsBackup",
+              "displayName": "SupportsBackup",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "ReleaseUrl",
+              "displayName": "ReleaseUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FirstSeen",
+              "displayName": "FirstSeen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SnoozeUntil",
+              "displayName": "SnoozeUntil",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AnalysisAttempts",
+              "displayName": "AnalysisAttempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Signals",
+              "displayName": "Signals",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Verdict",
+              "displayName": "Verdict",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Risk",
+              "displayName": "Risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Reasons",
+              "displayName": "Reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SourcesCount",
+              "displayName": "SourcesCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AnalyzedAt",
+              "displayName": "AnalyzedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "TgMessageId",
+              "displayName": "TgMessageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "DecisionBy",
+              "displayName": "DecisionBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "InstalledAt",
+              "displayName": "InstalledAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "BackupSlug",
+              "displayName": "BackupSlug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "VerifyResult",
+              "displayName": "VerifyResult",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Error",
+              "displayName": "Error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AgingFrom",
+              "displayName": "AgingFrom",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AutoUpdate",
+              "displayName": "AutoUpdate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e5c1a2b6-98d3-4f4c-a071-3d4e5f6a7b32",
+      "name": "Table: write verdict",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3888,
+        -64
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "content": "Keep node \"Code: build verdict log\" higher than node \"Code: format telegram\"",
+        "height": 80,
+        "width": 352
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5552,
+        -256
+      ],
+      "id": "68c75337-dd6d-4965-b2f4-fb563163f40c",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "Keep node \"Code: format telegram\" lower than node \"Code: build verdict log\"",
+        "height": 80,
+        "width": 352
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2752,
+        256
+      ],
+      "id": "c5f64403-7a98-4b90-949d-6cc504963761",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── WF2 · Code: note log failure ─────────────────────────────────────────────\n// Table: log verdict could not write this row. The verdict still goes to Telegram\n// and back to HassUpdates: the failure is only noted in the execution's custom\n// data here and turned into an error at the end of the run by Code: check\n// verdict log, so one failed insert never holds back the other rows.\n\nconst data = $execution.customData;\nconst failed = Number(data.get('verdictLogFailed') || 0) + $input.all().length;\ndata.set('verdictLogFailed', String(failed));\n\nif (!data.get('verdictLogError')) {\n  const e = $input.first().json.error;\n  const text = typeof e === 'string' ? e : (e && e.message) || JSON.stringify(e ?? null);\n  data.set('verdictLogError', String(text).slice(0, 255));   // n8n keeps at most 255 characters per value\n}\n\nreturn [];"
+      },
+      "id": "0e4a45dc-b612-4d10-94c6-d6adb020d053",
+      "name": "Code: note log failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6080,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── WF2 · Code: check verdict log ────────────────────────────────────────────\n// End of the run: every verdict has been sent and written back by now. If Code:\n// note log failure recorded a failed HassVerdicts insert, the run fails here so\n// the Global Error Handler reports it; otherwise the items pass on unchanged.\n\nconst failed = Number($execution.customData.get('verdictLogFailed') || 0);\nif (failed > 0) {\n  const why = $execution.customData.get('verdictLogError') || 'no error text';\n  throw new Error(`HassVerdicts insert failed for ${failed} row(s); the verdicts were sent and written back `\n    + `(execution ${$execution.id}): ${why}`);\n}\n\nreturn $input.all();"
+      },
+      "id": "121692c7-6f33-49af-9251-3fe91efd3ec6",
+      "name": "Code: check verdict log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4864,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{ $('Code: resolve repo').item.json._repo }}/contents/{{ $('Code: resolve repo').item.json._addonPath ? $('Code: resolve repo').item.json._addonPath + '/' : '' }}CHANGELOG.md{{ $('Code: resolve repo').item.json._addonRef ? '?ref=' + $('Code: resolve repo').item.json._addonRef : '' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github.raw+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "814b3b89-547c-4cdb-8634-3113ee2d9574",
+      "name": "HTTP GET: GitHub addon changelog",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2512,
+        -400
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-2",
+          "name": "GitHub PAT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/rate_limit",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a01246d5-b5da-4a43-a446-1b97f8f5d446",
+      "name": "HTTP GET: GitHub rate limit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -1040,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-2",
+          "name": "GitHub PAT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://homeassistant:8123/api/services/input_datetime/set_datetime",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ entity_id: 'input_datetime.hass_updates_last_evaluate', timestamp: Math.floor(Date.now() / 1000) }) }}",
+        "options": {
+          "allowUnauthorizedCerts": true
+        }
+      },
+      "id": "aed7182b-3412-4112-b2c3-673735ea66af",
+      "name": "HTTP POST: HA evaluator timestamp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -1040,
+        -288
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-1",
+          "name": "HA (local)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_UPDATES_BOT_TOKEN }}/getWebhookInfo",
+        "options": {}
+      },
+      "id": "89b74568-2a9c-481d-852e-37cc11d8755a",
+      "name": "HTTP GET: Telegram webhook info",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -800,
+        -288
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── WF2 · Code: check webhook ────────────────────────────────────────────────\n// HASS Updates 3 · Verdict buttons has no schedule, so no run of its own proves\n// it is alive. Once a day Telegram's getWebhookInfo for the updates bot shows\n// whether presses reach n8n: no URL means the webhook is not registered (the\n// workflow is not active), a recent delivery error means n8n did not accept a\n// press. Returns one alert item when something is wrong, nothing otherwise\n// (history §8 item 46). The alert text comes from Code: pick locale\n// (locales/*.json); the problems stay in English, as in the log.\n\nconst L = $('Code: pick locale').first().json._i18n;\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\n\nconst DAY_MS = 24 * 3600 * 1000;\nconst now = Date.now();\nconst res = $input.first().json || {};\nconst info = res.ok === true && res.result && typeof res.result === 'object' ? res.result : null;\n\nconst problems = [];\nif (!info) {\n  const err = res.error && typeof res.error === 'object' ? res.error : null;\n  const why = (err && (err.message || err.description)) || res.description || 'no answer';\n  problems.push(`getWebhookInfo failed: ${String(why).slice(0, 200)}`);\n} else {\n  if (!info.url) problems.push('no webhook registered: HASS Updates 3 · Verdict buttons is not active');\n  const errorAt = Number.isFinite(info.last_error_date) ? info.last_error_date * 1000 : null;\n  if (errorAt !== null && now - errorAt < DAY_MS) {\n    problems.push(`delivery error at ${new Date(errorAt).toISOString()}: ` +\n      String(info.last_error_message || 'unknown').slice(0, 200));\n  }\n}\n\nconst pending = info && Number.isFinite(info.pending_update_count) ? info.pending_update_count : null;\n\nif (!problems.length) {\n  console.log(`Check webhook: ok, ${pending ?? 0} pending`);\n  return [];\n}\n\nconst text = `⚠️ ${t('alert.webhook.head')}\\n` +\n  problems.map(p => `• ${p}`).join('\\n') +\n  (pending ? `\\n${t('alert.webhook.pending', { count: pending })}` : '') +\n  `\\n${t('alert.webhook.check')}`;\n\nconsole.log(`Check webhook: ${problems.join('; ')}`);\nreturn [{ json: { text, problems, pending } }];\n"
+      },
+      "id": "62c5acd1-d508-4a20-bf9a-ffcbcec477d8",
+      "name": "Code: check webhook",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -576,
+        -288
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.HASS_UPDATES_ALERT_CHAT_ID }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "a8a10294-d510-46fa-ba87-682c3cb6dda9",
+      "name": "Telegram: webhook alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -352,
+        -288
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "webhookId": "00000000-0000-4000-8000-000000000003",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "telegramApi": {
+          "id": "credential-id-5",
+          "name": "Updates Bot"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "2f978c00-9b0c-4785-afdf-0f7263d66834",
+      "name": "Skip: webhook alert sent",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -128,
+        -288
+      ]
+    },
+    {
+      "parameters": {
+        "content": "Keep node \"HTTP POST: HA evaluator timestamp\" higher than node \"HTTP GET: GitHub rate limit\": branches run top to bottom, the liveness branch first",
+        "height": 80,
+        "width": 352
+      },
+      "id": "93f4a988-7fdc-4b74-9ab0-72b176b93126",
+      "name": "Sticky Note2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1088,
+        -384
+      ]
+    },
+    {
+      "parameters": {
+        "content": "Keep node \"HTTP GET: GitHub rate limit\" lower than node \"HTTP POST: HA evaluator timestamp\"",
+        "height": 80,
+        "width": 352
+      },
+      "id": "1ed818ac-26d8-4b90-a642-9f8875e20b5c",
+      "name": "Sticky Note3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1088,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{ $('Code: resolve repo').item.json._repo }}/releases?per_page=100",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "b69383f8-fe12-472f-9d88-57880d6ae4e5",
+      "name": "HTTP GET: GitHub releases",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2720,
+        -400
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-2",
+          "name": "GitHub PAT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ── WF2 · Code: find blog post ───────────────────────────────────────────────\n// Core only: when the update crosses into a new minor, its backward-incompatible changes are only in the release blog\n// post — the x.y.0 release on GitHub is just a link to it. Finds the post of the target's minor in the release list\n// and passes its source path on to HTTP GET: HA blog post; every other row gets nulls (the fetch then fails and is\n// ignored). One item in, one item out. Code: build signals decides what the notes need.\n\nconst row = $('Code: resolve repo').item.json;\nconst none = { _blogMinor: null, _blogUrl: null, _blogPath: null };\nif (String(row.UpdateClass || '').toLowerCase() !== 'core') return { json: none };\n\nconst nums = (v) => (String(v || '').match(/\\d+/g) || []).map(Number);\nconst [ty, tm] = nums(row.TargetVersion);\nconst [iy, im] = nums(row.InstalledVersion);\nif (!ty || (ty === iy && tm === im)) return { json: none };   // no minor crossed\n\nlet list = null;\ntry { list = JSON.parse($json.data); } catch (e) { /* the list call failed */ }\nconst minor = `${ty}.${tm}`;\nconst release = Array.isArray(list) ? list.find(r => r && r.tag_name === `${minor}.0`) : null;\nconst m = release && /https:\\/\\/www\\.home-assistant\\.io\\/blog\\/(\\d{4})\\/(\\d{2})\\/(\\d{2})\\/([\\w-]+)\\/?/.exec(String(release.body || ''));\nif (!m) return { json: { ...none, _blogMinor: minor } };\nreturn { json: {\n  _blogMinor: minor,\n  _blogUrl: m[0],\n  // the post's source in home-assistant/home-assistant.io, e.g. source/_posts/2026-09-02-release-20269.markdown\n  _blogPath: `source/_posts/${m[1]}-${m[2]}-${m[3]}-${m[4]}.markdown`,\n} };\n"
+      },
+      "id": "63fc7aa2-0be5-4cee-9773-6444f66f1557",
+      "name": "Code: find blog post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2960,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json._blogPath ? 'https://api.github.com/repos/home-assistant/home-assistant.io/contents/' + $json._blogPath + '?ref=current' : '' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github.raw+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "7a59d61a-b1b4-4fb9-8b92-51bc74b0158e",
+      "name": "HTTP GET: HA blog post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3184,
+        -400
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-2",
+          "name": "GitHub PAT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "http://supervisor/os/info",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9adcc135-b89c-46f6-99cd-8403164d77be",
+      "name": "HTTP GET: Supervisor os info",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -576,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "http://supervisor/host/info",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "33e2b787-db76-418a-b4da-b59b9a3de118",
+      "name": "HTTP GET: Supervisor host info",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -384,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "http://supervisor/hardware/info",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c7476724-9dea-496c-9a58-6fa8b789ae5c",
+      "name": "HTTP GET: Supervisor hardware info",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -192,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "http://supervisor/network/info",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "85e0343e-ec4b-4170-a5d6-a5e3569424a8",
+      "name": "HTTP GET: Supervisor network info",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        0,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── Code: pick locale ──────────────────────────────────────────────────────────\n// Generated by scripts/build-locales.js from locales/*.json. Do not edit the texts here: edit the locale files and\n// rebuild (locales/README.md). The same code runs in every HASS workflow that sends text.\n//\n// Picks the language from $env.HASS_UPDATES_LOCALE (default en) and passes every input item through with `_i18n`\n// added: { locale, requested, language_name, quotes, strings }. Each key is looked up along the tag chain\n// (de-AT → de → en); a translation whose placeholders differ from English is skipped, so a broken translation never\n// breaks a message. Consumers read $('Code: pick locale').first().json._i18n.\n\nconst CATALOG = {\n  \"en\": {\n    \"_meta\": {\n      \"language_name\": \"English\",\n      \"quotes\": [\n        \"“\",\n        \"”\"\n      ]\n    },\n    \"card.head.install\": \"INSTALL\",\n    \"card.head.wait\": \"WAIT\",\n    \"card.head.invalid\": \"COULD NOT DECIDE\",\n    \"card.confidence\": \"confidence {level}\",\n    \"card.risk\": \"risk {level}\",\n    \"card.auto\": \"auto\",\n    \"card.age.version\": \"version {days} d\",\n    \"card.age.line\": \"line {days} d\",\n    \"card.age.queue\": \"in queue {days} d\",\n    \"card.age.release\": \"release {days} d\",\n    \"card.affected\": \"Affected: {components}\",\n    \"card.foreign_sources\": \"Sources outside trusted sites: {hosts}\",\n    \"card.why\": \"Why\",\n    \"card.manual\": \"By hand\",\n    \"card.shortened\": \"Shortened; the full analysis is in the table.\",\n    \"card.dismissed\": \"Dismissed:\",\n    \"level.confidence.high\": \"high\",\n    \"level.confidence.medium\": \"medium\",\n    \"level.confidence.low\": \"low\",\n    \"level.risk.high\": \"high\",\n    \"level.risk.medium\": \"medium\",\n    \"level.risk.low\": \"low\",\n    \"fallback.no_verdict\": \"No verdict received: {reason}\",\n    \"fallback.no_blocker\": \"The model named no deciding fact.\",\n    \"button.install\": \"Install\",\n    \"button.skip\": \"Skip\",\n    \"button.snooze7\": \"+7 days\",\n    \"button.cancel\": \"Cancel\",\n    \"button.problem\": \"Problem\",\n    \"toast.approved\": \"Approved for install: {what}. I will install it between {from} and {to}; you can cancel until then\",\n    \"toast.skipped\": \"Skipped, this version will not be offered again: {what}\",\n    \"toast.snoozed\": \"Postponed for 7 days: {what}\",\n    \"toast.cancelled\": \"Install cancelled: {what}\",\n    \"toast.problem\": \"Problem after the install noted: {what}\",\n    \"toast.manual_class\": \"{what}: this class is installed by hand in HA (Settings → System → Updates). The row closes by itself after the install\",\n    \"toast.stale_race\": \"No longer relevant: the status changed during the press\",\n    \"toast.stale\": \"No longer relevant: status {status}\",\n    \"toast.unknown\": \"Button not recognised\",\n    \"alert.webhook.head\": \"HASS Updates: update buttons may not reach n8n.\",\n    \"alert.webhook.pending\": \"Presses not delivered: {count}.\",\n    \"alert.webhook.check\": \"Check that HASS Updates 3 · Verdict buttons is published and active.\",\n    \"alert.hardware.head\": \"HASS Updates: the hardware this system reports changed since the last run.\",\n    \"alert.hardware.note\": \"Hardware note: {note}\",\n    \"alert.hardware.no_note\": \"Hardware note: not set.\",\n    \"alert.hardware.check\": \"If a part the Supervisor cannot see changed too, update HASS_UPDATES_HARDWARE_NOTE in the configuration of the n8n add-on and restart it.\",\n    \"result.installing\": \"Installing {name}: {from} → {to}\",\n    \"result.core_restart\": \"Home Assistant will restart. A {icon} follows after the check; if it has not arrived within 2 hours, check HA.\",\n    \"result.backup_requested\": \"Backup requested before the install\",\n    \"result.no_backup\": \"No backup: not supported\",\n    \"result.installed\": \"Installed: {name} {version}\",\n    \"result.failed\": \"Install failed: {name} {version}\",\n    \"result.reason\": \"Reason: {reason}\",\n    \"result.unknown\": \"unknown\",\n    \"result.from_log\": \"From the log:\",\n    \"result.backup.unsupported\": \"Backup: not supported\",\n    \"result.backup.slug\": \"Backup: {slug}\",\n    \"result.backup.requested\": \"Backup: requested from HA\",\n    \"result.not_running\": \"Add-on not running — as before the update\",\n    \"result.not_running_was\": \"Add-on not running — as before the update (was: {before})\",\n    \"result.log.unchecked\": \"Log not checked: {reason}\",\n    \"result.log.unparsed\": \"format not recognised\",\n    \"result.log.window_short\": \"the log does not reach back to the install\",\n    \"result.log.not_read\": \"not read ({reason})\",\n    \"result.log.new_errors\": \"New errors in the log after the start: {count}\",\n    \"result.ha.missing_integrations\": \"Integrations present at the analysis did not load: {count} (for reference)\",\n    \"result.ha.safe_mode\": \"Home Assistant is in safe mode: integrations were not compared\",\n    \"result.ha.no_baseline\": \"Integrations were not compared: no list from the time of the analysis\",\n    \"result.ha.not_compared\": \"Integrations were not compared: {reason}\",\n    \"result.core.restore\": \"Roll back to {version}: Settings → System → Backups → the backup before the update → restore Home Assistant only, or {command}.\",\n    \"result.core.rolled_back\": \"Home Assistant runs {version} again: the update rolled back by itself. No backup needs restoring. The cause is in Settings → System → Repairs and in the Supervisor log.\",\n    \"result.core.recovery\": \"Home Assistant started in recovery mode: check configuration.yaml and restart. {restore}\",\n    \"result.core.no_rollback\": \"No automatic rollback. If Home Assistant runs {version}, nothing needs restoring. {restore}\",\n    \"result.addon.restore\": \"No automatic rollback. To roll back: HA → Settings → System → Backups → this backup → restore only this add-on.\",\n    \"digest.title\": \"Verdict audit\",\n    \"digest.test\": \"test\",\n    \"digest.date\": \"{d}.{m}\",\n    \"digest.no_cases\": \"No cases in the period — the model was not called.\",\n    \"digest.counts\": \"Cases {cases} · owner decisions {labelled} · model calls {verdicts}\",\n    \"digest.agreement\": \"Matched the decision: {agree} of {judged}\",\n    \"digest.flips\": \"Verdict changes: {count}\",\n    \"digest.flips_unattributed\": \"Verdict changes: {count} (unattributed {unattributed})\",\n    \"digest.detectors\": \"Detectors: {list}\",\n    \"digest.detector.foreign_repo\": \"foreign repository\",\n    \"digest.detector.off_domain\": \"third-party domain\",\n    \"digest.detector.unverified_sources\": \"unverified sources\",\n    \"digest.detector.tool_misuse\": \"search errors\",\n    \"digest.detector.rule_violations\": \"rule violations\",\n    \"digest.detector.agent_errors\": \"model failures\",\n    \"digest.detector.invalid\": \"not parsed\",\n    \"digest.details_omitted\": \"No details because of the batch size: {count}\",\n    \"digest.unjudged\": \"Closed without a verdict: {count} ({list})\",\n    \"digest.model_error\": \"The model gave no analysis: {error}. Facts only.\",\n    \"digest.new\": \"New\",\n    \"digest.more\": \"{count} more — in HassAudits.\",\n    \"digest.known\": \"Known and repeats:\",\n    \"digest.known_more\": \"{count} — in HassAudits.\",\n    \"digest.known_item\": \"item {n}\",\n    \"digest.repeat\": \"repeat {id}\",\n    \"digest.dropped\": \"Findings dropped: {count} ({reasons})\",\n    \"digest.footer\": \"The cited facts were checked, not the conclusions. Full text in HassAudits.\"\n  }\n};\nconst DEFAULT = 'en';\n\nconst placeholders = s => [...String(s).matchAll(/\\{([a-z_][a-z0-9_]*)\\}/g)].map(m => m[1]).sort().join(',');\n\n// 'de_at' → 'de-AT', 'zh-hant-tw' → 'zh-Hant-TW'; anything that does not start with a language subtag → null.\nfunction canonical(tag) {\n  const parts = String(tag || '').trim().split(/[-_]/).filter(Boolean);\n  if (!parts.length || !/^[a-z]{2,3}$/i.test(parts[0])) return null;\n  return parts.map((p, i) => (i === 0 ? p.toLowerCase()\n    : /^[a-z]{4}$/i.test(p) ? p[0].toUpperCase() + p.slice(1).toLowerCase()\n      : /^([a-z]{2}|\\d{3})$/i.test(p) ? p.toUpperCase() : p.toLowerCase())).join('-');\n}\n\nlet requested = '';\ntry { requested = String($env.HASS_UPDATES_LOCALE || '').trim(); } catch (e) { /* $env blocked: the default */ }\nconst tag = canonical(requested) || DEFAULT;\n\nconst chain = [];\nfor (const parts = tag.split('-'); parts.length; parts.pop()) chain.push(parts.join('-'));\nif (!chain.includes(DEFAULT)) chain.push(DEFAULT);\nconst found = chain.filter(t => CATALOG[t]);   // DEFAULT is always shipped, so never empty\nconst locale = found[0];\n\nconst base = CATALOG[DEFAULT];\nconst strings = {};\nconst skipped = [];\nfor (const [key, text] of Object.entries(base)) {\n  if (key === '_meta') continue;\n  strings[key] = text;\n  for (const t of found) {\n    const v = CATALOG[t][key];\n    if (typeof v !== 'string' || !v) continue;\n    if (placeholders(v) !== placeholders(text)) { skipped.push(`${t}:${key}`); continue; }\n    strings[key] = v;\n    break;\n  }\n}\n// The most specific _meta wins: de-AT over de over en.\nconst meta = Object.assign({}, ...[...found].reverse().map(t => CATALOG[t]._meta || {}));\n\nconsole.log(`Locale ${locale}` + (requested ? ` (HASS_UPDATES_LOCALE=${requested})` : ' (default)'));\nif (skipped.length) console.log(`Translations skipped, placeholders differ from ${DEFAULT}: ${skipped.join(', ')}`);\n\nconst _i18n = { locale, requested: requested || null, language_name: meta.language_name, quotes: meta.quotes, strings };\nreturn $input.all().map((item, i) => ({ ...item, json: { ...item.json, _i18n }, pairedItem: { item: i } }));\n"
+      },
+      "id": "b6c1e0a4-6f7e-4d1a-9b3c-2f5e8a7d4c11",
+      "name": "Code: pick locale",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1264,
+        -192
+      ]
+    },
+    {
+      "id": "4fea9bd6-0901-4828-afc9-ebd3907436eb",
+      "name": "Code: check hardware",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        -288
+      ],
+      "parameters": {
+        "jsCode": "// ── WF2 · Code: check hardware ───────────────────────────────────────────────\n// HASS_UPDATES_HARDWARE_NOTE is kept by hand and nothing reads it back. What the\n// Supervisor does see — the board, the drives, the USB devices, the network\n// interfaces — is compared with the last production run: a change there is when\n// the parts it cannot see usually change too, so one alert asks to read the note\n// again (history §8 item 78). A failed call compares nothing for its part and\n// keeps what was stored. Returns one alert item on a change, nothing otherwise.\n// The alert text comes from Code: pick locale; the parts stay in English, as in\n// the log.\n\nconst L = $('Code: pick locale').first().json._i18n;\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\n\nfunction supervisorData(name) {\n  try {\n    const j = $(name).first().json;\n    return j && j.data && typeof j.data === 'object' ? j.data : null;\n  } catch (e) { return null; }\n}\nconst osInfo   = supervisorData('HTTP GET: Supervisor os info');\nconst hostInfo = supervisorData('HTTP GET: Supervisor host info');\nconst hwInfo   = supervisorData('HTTP GET: Supervisor hardware info');\nconst netInfo  = supervisorData('HTTP GET: Supervisor network info');\n\nconst label = (s) => (typeof s === 'string' ? s.replace(/_/g, ' ').trim() : '');\n// key: what is compared (ids, not the udev names, which an OS update may reword); text: what the alert shows.\nconst part = (key, text = key) => ({ key, text });\n\n// One list per call, null when the call failed. A key repeats once per identical part (two dongles of one model).\n// Versions (OS, kernel) and states (enabled, connected) stay out: they change without new hardware.\nconst devices = hwInfo && Array.isArray(hwInfo.devices) ? hwInfo.devices : null;\nconst current = {\n  board: osInfo ? (osInfo.board ? [part(`board ${osInfo.board}`)] : []) : null,\n  host: hostInfo ? [part(`chassis ${hostInfo.chassis || 'unknown'}`),\n    ...(hostInfo.virtualization ? [part(`virtualization ${hostInfo.virtualization}`)] : [])] : null,\n  drives: hwInfo && Array.isArray(hwInfo.drives) ? hwInfo.drives.map(d => {\n    const size = Number.isFinite(d.size) ? `${Math.round(d.size / 1e9)} GB` : 'size unknown';\n    return part(`drive ${label(d.model) || 'unknown'}, ${size}`);\n  }) : null,\n  usb: devices ? devices\n    .filter(d => d && d.subsystem === 'usb' && d.attributes && d.attributes.DEVTYPE === 'usb_device'\n      && d.attributes.ID_VENDOR_ID && d.attributes.ID_VENDOR_ID !== '1d6b')\n    .map(d => {\n      const a = d.attributes;\n      const id = `${a.ID_VENDOR_ID}:${a.ID_MODEL_ID || '?'}`;\n      const name = [label(a.ID_VENDOR_FROM_DATABASE || a.ID_VENDOR), label(a.ID_MODEL_FROM_DATABASE || a.ID_MODEL)]\n        .filter(Boolean).join(' ');\n      return part(`USB ${id}`, `USB ${id}${name ? ' ' + name : ''}`);\n    }) : null,\n  network: netInfo && Array.isArray(netInfo.interfaces) ? netInfo.interfaces\n    .map(i => part(`network ${i.interface || '?'} (${i.type || 'unknown'})`)) : null,\n};\n\nconst store = $getWorkflowStaticData('global');\nconst stored = store.hardware && store.hardware.parts && typeof store.hardware.parts === 'object'\n  ? store.hardware.parts : null;\n\nconst added = [], removed = [];\nconst parts = {};\nfor (const [kind, now] of Object.entries(current)) {\n  const was = stored && Array.isArray(stored[kind]) ? stored[kind] : null;\n  if (now === null) {                       // the call failed: nothing to compare, keep what was stored\n    if (was) parts[kind] = was;\n    continue;\n  }\n  parts[kind] = now;\n  if (!was) continue;                       // first sight of this part of the machine\n  const left = [...was];\n  for (const p of now) {\n    const i = left.findIndex(w => w.key === p.key);\n    if (i >= 0) left.splice(i, 1); else added.push(p.text);\n  }\n  removed.push(...left.map(w => w.text));\n}\n// n8n keeps static data between production runs only: a manual run compares, but stores nothing.\nstore.hardware = { at: new Date().toISOString(), parts };\n\nif (!stored) {\n  console.log(`Check hardware: first record, ${Object.keys(parts).join(', ') || 'nothing read'}`);\n  return [];\n}\nif (!added.length && !removed.length) {\n  console.log('Check hardware: unchanged');\n  return [];\n}\n\nlet note = null;\ntry { note = String($env.HASS_UPDATES_HARDWARE_NOTE ?? '').trim().slice(0, 500) || null; } catch (e) { /* $env blocked */ }\n\nconst text = `⚠️ ${t('alert.hardware.head')}\\n` +\n  [...added.map(p => `+ ${p}`), ...removed.map(p => `− ${p}`)].join('\\n') +\n  `\\n${note ? t('alert.hardware.note', { note }) : t('alert.hardware.no_note')}` +\n  `\\n${t('alert.hardware.check')}`;\n\nconsole.log(`Check hardware: ${added.length} added, ${removed.length} removed`);\nreturn [{ json: { text, added, removed } }];\n"
+      }
+    },
+    {
+      "id": "fa32f373-0087-4a87-96e0-ade04a773b0a",
+      "name": "Telegram: hardware alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        -288
+      ],
+      "parameters": {
+        "chatId": "={{ $env.HASS_UPDATES_CHAT_ID }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "webhookId": "00000000-0000-4000-8000-000000000004",
+      "credentials": {
+        "telegramApi": {
+          "id": "credential-id-4",
+          "name": "Updates Bot"
+        }
+      }
+    },
+    {
+      "id": "dab1fde0-1bdb-4243-b823-be633f828cc6",
+      "name": "Skip: hardware alert sent",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        672,
+        -288
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "aa1afb0b-3fd4-44cf-901b-accfe3032157",
+      "name": "Sticky Note4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        176,
+        -448
+      ],
+      "parameters": {
+        "content": "Keep node \"Code: check hardware\" higher than node \"Table: get all\": branches run top to bottom, the hardware check first",
+        "height": 80,
+        "width": 352
+      }
+    },
+    {
+      "id": "17acad90-fd84-4aee-9028-08e8e1717b53",
+      "name": "Sticky Note5",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        176,
+        128
+      ],
+      "parameters": {
+        "content": "Keep node \"Table: get all\" lower than node \"Code: check hardware\"",
+        "height": 80,
+        "width": 352
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Table: get all": {
+      "main": [
+        [
+          {
+            "node": "Code: aging gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: row is fresh": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: Supervisor addon info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip: stale row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "github_search_issues": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI: verdict agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: repo known": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: GitHub release",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge: repo branches",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Loop: per row": {
+      "main": [
+        [
+          {
+            "node": "IF: send failed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI: verdict agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "github_search_upstream": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI: verdict agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: check entity": {
+      "main": [
+        [
+          {
+            "node": "IF: row is fresh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: build signals": {
+      "main": [
+        [
+          {
+            "node": "Loop: per row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: aging gate": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: HA read entity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: resolve repo": {
+      "main": [
+        [
+          {
+            "node": "IF: repo known",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: validate verdict": {
+      "main": [
+        [
+          {
+            "node": "Code: format telegram",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Code: build verdict log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: format telegram": {
+      "main": [
+        [
+          {
+            "node": "Telegram: send verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI: verdict agent": {
+      "main": [
+        [
+          {
+            "node": "Code: validate verdict",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code: validate verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Model: claude sonnet": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI: verdict agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser: verdict schema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI: verdict agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: build verdict log": {
+      "main": [
+        [
+          {
+            "node": "Table: log verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: log verdict": {
+      "main": [
+        [
+          {
+            "node": "Skip: verdict logged",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code: note log failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: send failed": {
+      "main": [
+        [
+          {
+            "node": "Fail: telegram send failed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code: check verdict log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge: repo branches": {
+      "main": [
+        [
+          {
+            "node": "Code: build signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: GitHub release": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: GitHub release v-tag",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: GitHub repo meta": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: GitHub search issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: GitHub search issues": {
+      "main": [
+        [
+          {
+            "node": "Merge: repo branches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA read entity": {
+      "main": [
+        [
+          {
+            "node": "Code: check entity",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip: HA error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: Supervisor addon info": {
+      "main": [
+        [
+          {
+            "node": "Code: resolve repo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: send verdict": {
+      "main": [
+        [
+          {
+            "node": "Code: build verdict write",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop: per row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: build verdict write": {
+      "main": [
+        [
+          {
+            "node": "IF: verdict obtained",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: verdict obtained": {
+      "main": [
+        [
+          {
+            "node": "Table: write verdict",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop: per row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: write verdict": {
+      "main": [
+        [
+          {
+            "node": "Loop: per row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: check verdict log": {
+      "main": [
+        [
+          {
+            "node": "Skip: all sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: GitHub release v-tag": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: GitHub addon changelog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: GitHub rate limit": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: HA config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP POST: HA evaluator timestamp": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: Telegram webhook info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: Telegram webhook info": {
+      "main": [
+        [
+          {
+            "node": "Code: check webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: check webhook": {
+      "main": [
+        [
+          {
+            "node": "Telegram: webhook alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: webhook alert": {
+      "main": [
+        [
+          {
+            "node": "Skip: webhook alert sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: GitHub addon changelog": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: GitHub releases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: GitHub releases": {
+      "main": [
+        [
+          {
+            "node": "Code: find blog post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: find blog post": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: HA blog post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA blog post": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: GitHub repo meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA config": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: Supervisor os info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: Supervisor os info": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: Supervisor host info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: Supervisor host info": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: Supervisor hardware info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: Supervisor hardware info": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: Supervisor network info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: Supervisor network info": {
+      "main": [
+        [
+          {
+            "node": "Table: get all",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Code: check hardware",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger: daily evaluate": {
+      "main": [
+        [
+          {
+            "node": "Code: pick locale",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: pick locale": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: GitHub rate limit",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP POST: HA evaluator timestamp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: check hardware": {
+      "main": [
+        [
+          {
+            "node": "Telegram: hardware alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: hardware alert": {
+      "main": [
+        [
+          {
+            "node": "Skip: hardware alert sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "errorWorkflow": "workflow-or-table-id-7"
+  },
+  "versionId": "01ec68fd-8061-4065-8ba5-db6e5f11be47",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [],
+  "id": "workflow-or-table-id-3",
+  "tags": []
+}

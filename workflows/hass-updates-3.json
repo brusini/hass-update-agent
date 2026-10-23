@@ -1,0 +1,754 @@
+{
+  "name": "HASS Updates 3 · Verdict buttons",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "9e418be5-2de1-4185-acf8-1095a7ff12ab",
+      "name": "Trigger: button press",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -176,
+        0
+      ],
+      "webhookId": "00000000-0000-4000-8000-000000000014",
+      "credentials": {
+        "telegramApi": {
+          "id": "credential-id-4",
+          "name": "Updates Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── WF3 · Code: parse press ──────────────────────────────────────────────────\n// A button under a HASS Updates 2 · AI verdict message — callback_data\n// \"<row id>:install|skip|snooze7\", and \"<row id>:cancel\" once Install was\n// pressed (the button is drawn by Code: build reply) — or under a HASS Updates\n// 4 · Install and verify \"installed\" message — \"<row id>:problem\". Only the\n// owner's chat and the five known actions are accepted; anything else is\n// answered and ignored. The owner's chat is HASS_UPDATES_CHAT_ID in the n8n\n// environment, the chat every message of the updates bot goes to\n// (tests/contracts/buttons.test.js); without it no press can be trusted.\n\nlet CHAT_ID = '';\ntry { CHAT_ID = String($env.HASS_UPDATES_CHAT_ID ?? '').trim(); } catch (e) { /* $env blocked */ }\nif (!CHAT_ID) throw new Error('HASS_UPDATES_CHAT_ID is not set in the n8n environment');\nconst ACTIONS = ['install', 'skip', 'snooze7', 'problem', 'cancel'];\n\nconst q   = ($json && $json.callback_query) || {};\nconst msg = q.message || {};\nconst chatId = msg.chat && msg.chat.id != null ? String(msg.chat.id) : null;\nconst m = String(q.data ?? '').match(/^(\\d+):([a-z0-9]+)$/);\n\nlet problem = null;\nif (!q.id) problem = 'not a button press';\nelse if (chatId !== CHAT_ID) problem = 'foreign chat';\nelse if (!m || !ACTIONS.includes(m[2])) problem = 'unknown button data: ' + String(q.data ?? '').slice(0, 64);\n\nreturn { json: {\n  _valid:    problem === null,\n  _problem:  problem,\n  queryId:   q.id ?? null,\n  chatId,\n  messageId: msg.message_id ?? null,\n  rowId:     problem === null ? Number(m[1]) : null,\n  action:    problem === null ? m[2] : null,\n} };"
+      },
+      "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a03",
+      "name": "Code: parse press",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a14",
+              "leftValue": "={{ $json._valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a04",
+      "name": "IF: press valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $json.queryId }}",
+        "additionalFields": {
+          "text": "={{ $('Code: pick locale').first().json._i18n.strings['toast.unknown'] }}"
+        }
+      },
+      "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a05",
+      "name": "Telegram: answer unknown",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        128
+      ],
+      "webhookId": "00000000-0000-4000-8000-000000000005",
+      "credentials": {
+        "telegramApi": {
+          "id": "credential-id-4",
+          "name": "Updates Bot"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a06",
+      "name": "Skip: press ignored",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        896,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "HassUpdates",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json.rowId }}"
+            }
+          ]
+        }
+      },
+      "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a07",
+      "name": "Table: get row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        -96
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── WF3 · Code: plan decision ────────────────────────────────────────────────\n// A press acts only on a row that still waits for it. WF1 may have closed the\n// row (superseded, resolved_externally, gone) or an earlier press decided it;\n// then nothing is written and the reply says the button is no longer current.\n// The verdict buttons act on awaiting_approval and on waiting: the owner may\n// override a \"wait\" verdict (decision 25.09). Problem under an \"installed\"\n// message marks a done row VerifyResult = problem; its Status stays done.\n// Install approves only a class HASS Updates 4 · Install and verify installs;\n// on another class nothing is written and the reply says to install it in HA\n// (history §8 item 40). Cancel takes an approval back while the Installer\n// has not started: the row returns to the status its verdict gave it (item 56).\n// Table: write decision writes Status, DecisionBy, SnoozeUntil and VerifyResult:\n// whatever the press does not change is written back as it was read. The\n// answer to the press is worded by Code: build reply.\n\nconst VERDICT_STATUSES = ['awaiting_approval', 'waiting'];\n// The same list as INSTALL_CLASSES of HASS Updates 4 · Install and verify → Code:\n// plan run (tests/contracts/classes.test.js).\nconst INSTALL_CLASSES = ['addon', 'core'];\nconst DAY = 86400000;\n\nconst press = $('Code: parse press').first().json;\nconst row   = $json && $json.id != null ? $json : null;   // Always Output Data: {} when not found\nconst now   = Date.now();\nconst kept  = (k) => (row && row[k] != null ? row[k] : null);\nconst status = row ? String(row.Status || '').toLowerCase() : '';\n// Where an approved row came from: a \"wait\" verdict leaves it waiting.\nconst verdictStatus = row && String(row.Verdict || '').toLowerCase() === 'wait' ? 'waiting' : 'awaiting_approval';\n\nconst DECISIONS = {\n  install: { from: VERDICT_STATUSES, Status: 'approved',    DecisionBy: 'user', SnoozeUntil: null },\n  skip:    { from: VERDICT_STATUSES, Status: 'skipped',     DecisionBy: 'user', SnoozeUntil: null },\n  snooze7: { from: VERDICT_STATUSES, Status: 'discovered',  DecisionBy: null,   SnoozeUntil: new Date(now + 7 * DAY).toISOString() },\n  cancel:  { from: ['approved'],     Status: verdictStatus, DecisionBy: null,   SnoozeUntil: kept('SnoozeUntil') },\n  problem: { from: ['done'],         Status: 'done',        DecisionBy: kept('DecisionBy'), SnoozeUntil: kept('SnoozeUntil'),\n             VerifyResult: 'problem' },\n};\nconst d = DECISIONS[press.action] || null;\nconst current = Boolean(d && row && d.from.includes(status));\n// Install on a class the Installer does not handle: current, but not written.\nconst manual = current && press.action === 'install'\n  && !INSTALL_CLASSES.includes(String(row.UpdateClass || '').toLowerCase());\nconst actionable = current && !manual;\n\nreturn { json: {\n  _actionable:     actionable,\n  _manual:         manual,\n  _action:         press.action,\n  _rowId:          press.rowId,\n  _expectedStatus: row ? row.Status : null,       // compare-and-set: the status just read, as stored\n  _currentStatus:  row ? String(row.Status || '') : 'not found',\n  Status:          d ? d.Status : null,\n  DecisionBy:      d ? d.DecisionBy : null,\n  SnoozeUntil:     d ? d.SnoozeUntil : null,\n  VerifyResult:    d ? ('VerifyResult' in d ? d.VerifyResult : kept('VerifyResult')) : null,\n  name:            row ? (row.FriendlyName || row.EntityId) : null,\n  targetVersion:   row ? row.TargetVersion : null,\n} };"
+      },
+      "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a08",
+      "name": "Code: plan decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a15",
+              "leftValue": "={{ $json._actionable }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a09",
+      "name": "IF: row actionable",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1120,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "HassUpdates",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json._rowId }}"
+            },
+            {
+              "keyName": "Status",
+              "keyValue": "={{ $json._expectedStatus }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Status": "={{ $json.Status }}",
+            "DecisionBy": "={{ $json.DecisionBy }}",
+            "SnoozeUntil": "={{ $json.SnoozeUntil }}",
+            "VerifyResult": "={{ $json.VerifyResult }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "EntityId",
+              "displayName": "EntityId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FriendlyName",
+              "displayName": "FriendlyName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "UpdateClass",
+              "displayName": "UpdateClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Slug",
+              "displayName": "Slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "InstalledVersion",
+              "displayName": "InstalledVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "TargetVersion",
+              "displayName": "TargetVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SemverDelta",
+              "displayName": "SemverDelta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SupportsBackup",
+              "displayName": "SupportsBackup",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "ReleaseUrl",
+              "displayName": "ReleaseUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FirstSeen",
+              "displayName": "FirstSeen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SnoozeUntil",
+              "displayName": "SnoozeUntil",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AnalysisAttempts",
+              "displayName": "AnalysisAttempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Signals",
+              "displayName": "Signals",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Verdict",
+              "displayName": "Verdict",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Risk",
+              "displayName": "Risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Reasons",
+              "displayName": "Reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SourcesCount",
+              "displayName": "SourcesCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AnalyzedAt",
+              "displayName": "AnalyzedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "TgMessageId",
+              "displayName": "TgMessageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "DecisionBy",
+              "displayName": "DecisionBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "InstalledAt",
+              "displayName": "InstalledAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "BackupSlug",
+              "displayName": "BackupSlug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "VerifyResult",
+              "displayName": "VerifyResult",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Error",
+              "displayName": "Error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AgingFrom",
+              "displayName": "AgingFrom",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AutoUpdate",
+              "displayName": "AutoUpdate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a10",
+      "name": "Table: write decision",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        -192
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── WF3 · Code: build reply ─────────────────────────────────────────────────\n// Reached from both branches of IF: row actionable. A write counts only when\n// Table: write decision returned the row: an empty item means the status\n// changed between the read and the write.\n// The keyboard the message is left with (\"HTTP POST: Telegram remove buttons\"\n// sets it, whatever it is):\n//   Install written            → Cancel\n//   Cancel written             → the three verdict buttons again\n//   Install on a manual class  → Skip and +7 days stay\n//   anything else              → no buttons\n// The verdict buttons repeat those of HASS Updates 2 · AI verdict → Code: format\n// telegram (tests/contracts/buttons.test.js). The texts come from Code: pick\n// locale (locales/*.json); the answer to a press is plain text.\n\nconst L = $('Code: pick locale').first().json._i18n;\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\n\nconst press = $('Code: parse press').first().json;\nconst plan  = $('Code: plan decision').first().json;\nconst written = plan._actionable === true && Boolean($json && $json.id != null);\n\nconst clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);\nconst what = [plan.name, plan.targetVersion].filter(Boolean).join(' ');\n\nconst button = (text, action) => ({ text, callback_data: `${plan._rowId}:${action}` });\nconst VERDICT = [button(`✅ ${t('button.install')}`, 'install'), button(`⏭ ${t('button.skip')}`, 'skip'),\n  button(`😴 ${t('button.snooze7')}`, 'snooze7')];\n\n// What a written press did. The window is the one of HASS Updates 4 · Install\n// and verify → Code: plan run.\nconst DONE = {\n  install: t('toast.approved', { what, from: '10:00', to: '19:59' }),\n  skip:    t('toast.skipped', { what }),\n  snooze7: t('toast.snoozed', { what }),\n  cancel:  t('toast.cancelled', { what }),\n  problem: t('toast.problem', { what }),\n};\n\nlet text;\nlet keyboard = [];\nif (written) {\n  text = DONE[plan._action];\n  if (plan._action === 'install') keyboard = [[button(`↩️ ${t('button.cancel')}`, 'cancel')]];\n  if (plan._action === 'cancel') keyboard = [VERDICT];\n} else if (plan._manual === true) {\n  text = t('toast.manual_class', { what });\n  keyboard = [VERDICT.slice(1)];\n} else {\n  text = plan._actionable ? t('toast.stale_race') : t('toast.stale', { status: plan._currentStatus });\n}\n\nreturn { json: {\n  _written: written,\n  queryId:  press.queryId,\n  text:     clip(text, 200),\n  telegramBody: {\n    chat_id:      press.chatId,\n    message_id:   press.messageId,\n    reply_markup: { inline_keyboard: keyboard },\n  },\n} };"
+      },
+      "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a11",
+      "name": "Code: build reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $json.queryId }}",
+        "additionalFields": {
+          "text": "={{ $json.text }}"
+        }
+      },
+      "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a12",
+      "name": "Telegram: answer press",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1792,
+        -80
+      ],
+      "webhookId": "00000000-0000-4000-8000-000000000006",
+      "credentials": {
+        "telegramApi": {
+          "id": "credential-id-4",
+          "name": "Updates Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_UPDATES_BOT_TOKEN }}/editMessageReplyMarkup",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Code: build reply').first().json.telegramBody) }}",
+        "options": {}
+      },
+      "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a13",
+      "name": "HTTP POST: Telegram remove buttons",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2016,
+        -80
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a16",
+      "name": "Skip: press handled",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2240,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── Code: pick locale ──────────────────────────────────────────────────────────\n// Generated by scripts/build-locales.js from locales/*.json. Do not edit the texts here: edit the locale files and\n// rebuild (locales/README.md). The same code runs in every HASS workflow that sends text.\n//\n// Picks the language from $env.HASS_UPDATES_LOCALE (default en) and passes every input item through with `_i18n`\n// added: { locale, requested, language_name, quotes, strings }. Each key is looked up along the tag chain\n// (de-AT → de → en); a translation whose placeholders differ from English is skipped, so a broken translation never\n// breaks a message. Consumers read $('Code: pick locale').first().json._i18n.\n\nconst CATALOG = {\n  \"en\": {\n    \"_meta\": {\n      \"language_name\": \"English\",\n      \"quotes\": [\n        \"“\",\n        \"”\"\n      ]\n    },\n    \"card.head.install\": \"INSTALL\",\n    \"card.head.wait\": \"WAIT\",\n    \"card.head.invalid\": \"COULD NOT DECIDE\",\n    \"card.confidence\": \"confidence {level}\",\n    \"card.risk\": \"risk {level}\",\n    \"card.auto\": \"auto\",\n    \"card.age.version\": \"version {days} d\",\n    \"card.age.line\": \"line {days} d\",\n    \"card.age.queue\": \"in queue {days} d\",\n    \"card.age.release\": \"release {days} d\",\n    \"card.affected\": \"Affected: {components}\",\n    \"card.foreign_sources\": \"Sources outside trusted sites: {hosts}\",\n    \"card.why\": \"Why\",\n    \"card.manual\": \"By hand\",\n    \"card.shortened\": \"Shortened; the full analysis is in the table.\",\n    \"card.dismissed\": \"Dismissed:\",\n    \"level.confidence.high\": \"high\",\n    \"level.confidence.medium\": \"medium\",\n    \"level.confidence.low\": \"low\",\n    \"level.risk.high\": \"high\",\n    \"level.risk.medium\": \"medium\",\n    \"level.risk.low\": \"low\",\n    \"fallback.no_verdict\": \"No verdict received: {reason}\",\n    \"fallback.no_blocker\": \"The model named no deciding fact.\",\n    \"button.install\": \"Install\",\n    \"button.skip\": \"Skip\",\n    \"button.snooze7\": \"+7 days\",\n    \"button.cancel\": \"Cancel\",\n    \"button.problem\": \"Problem\",\n    \"toast.approved\": \"Approved for install: {what}. I will install it between {from} and {to}; you can cancel until then\",\n    \"toast.skipped\": \"Skipped, this version will not be offered again: {what}\",\n    \"toast.snoozed\": \"Postponed for 7 days: {what}\",\n    \"toast.cancelled\": \"Install cancelled: {what}\",\n    \"toast.problem\": \"Problem after the install noted: {what}\",\n    \"toast.manual_class\": \"{what}: this class is installed by hand in HA (Settings → System → Updates). The row closes by itself after the install\",\n    \"toast.stale_race\": \"No longer relevant: the status changed during the press\",\n    \"toast.stale\": \"No longer relevant: status {status}\",\n    \"toast.unknown\": \"Button not recognised\",\n    \"alert.webhook.head\": \"HASS Updates: update buttons may not reach n8n.\",\n    \"alert.webhook.pending\": \"Presses not delivered: {count}.\",\n    \"alert.webhook.check\": \"Check that HASS Updates 3 · Verdict buttons is published and active.\",\n    \"alert.hardware.head\": \"HASS Updates: the hardware this system reports changed since the last run.\",\n    \"alert.hardware.note\": \"Hardware note: {note}\",\n    \"alert.hardware.no_note\": \"Hardware note: not set.\",\n    \"alert.hardware.check\": \"If a part the Supervisor cannot see changed too, update HASS_UPDATES_HARDWARE_NOTE in the configuration of the n8n add-on and restart it.\",\n    \"result.installing\": \"Installing {name}: {from} → {to}\",\n    \"result.core_restart\": \"Home Assistant will restart. A {icon} follows after the check; if it has not arrived within 2 hours, check HA.\",\n    \"result.backup_requested\": \"Backup requested before the install\",\n    \"result.no_backup\": \"No backup: not supported\",\n    \"result.installed\": \"Installed: {name} {version}\",\n    \"result.failed\": \"Install failed: {name} {version}\",\n    \"result.reason\": \"Reason: {reason}\",\n    \"result.unknown\": \"unknown\",\n    \"result.from_log\": \"From the log:\",\n    \"result.backup.unsupported\": \"Backup: not supported\",\n    \"result.backup.slug\": \"Backup: {slug}\",\n    \"result.backup.requested\": \"Backup: requested from HA\",\n    \"result.not_running\": \"Add-on not running — as before the update\",\n    \"result.not_running_was\": \"Add-on not running — as before the update (was: {before})\",\n    \"result.log.unchecked\": \"Log not checked: {reason}\",\n    \"result.log.unparsed\": \"format not recognised\",\n    \"result.log.window_short\": \"the log does not reach back to the install\",\n    \"result.log.not_read\": \"not read ({reason})\",\n    \"result.log.new_errors\": \"New errors in the log after the start: {count}\",\n    \"result.ha.missing_integrations\": \"Integrations present at the analysis did not load: {count} (for reference)\",\n    \"result.ha.safe_mode\": \"Home Assistant is in safe mode: integrations were not compared\",\n    \"result.ha.no_baseline\": \"Integrations were not compared: no list from the time of the analysis\",\n    \"result.ha.not_compared\": \"Integrations were not compared: {reason}\",\n    \"result.core.restore\": \"Roll back to {version}: Settings → System → Backups → the backup before the update → restore Home Assistant only, or {command}.\",\n    \"result.core.rolled_back\": \"Home Assistant runs {version} again: the update rolled back by itself. No backup needs restoring. The cause is in Settings → System → Repairs and in the Supervisor log.\",\n    \"result.core.recovery\": \"Home Assistant started in recovery mode: check configuration.yaml and restart. {restore}\",\n    \"result.core.no_rollback\": \"No automatic rollback. If Home Assistant runs {version}, nothing needs restoring. {restore}\",\n    \"result.addon.restore\": \"No automatic rollback. To roll back: HA → Settings → System → Backups → this backup → restore only this add-on.\",\n    \"digest.title\": \"Verdict audit\",\n    \"digest.test\": \"test\",\n    \"digest.date\": \"{d}.{m}\",\n    \"digest.no_cases\": \"No cases in the period — the model was not called.\",\n    \"digest.counts\": \"Cases {cases} · owner decisions {labelled} · model calls {verdicts}\",\n    \"digest.agreement\": \"Matched the decision: {agree} of {judged}\",\n    \"digest.flips\": \"Verdict changes: {count}\",\n    \"digest.flips_unattributed\": \"Verdict changes: {count} (unattributed {unattributed})\",\n    \"digest.detectors\": \"Detectors: {list}\",\n    \"digest.detector.foreign_repo\": \"foreign repository\",\n    \"digest.detector.off_domain\": \"third-party domain\",\n    \"digest.detector.unverified_sources\": \"unverified sources\",\n    \"digest.detector.tool_misuse\": \"search errors\",\n    \"digest.detector.rule_violations\": \"rule violations\",\n    \"digest.detector.agent_errors\": \"model failures\",\n    \"digest.detector.invalid\": \"not parsed\",\n    \"digest.details_omitted\": \"No details because of the batch size: {count}\",\n    \"digest.unjudged\": \"Closed without a verdict: {count} ({list})\",\n    \"digest.model_error\": \"The model gave no analysis: {error}. Facts only.\",\n    \"digest.new\": \"New\",\n    \"digest.more\": \"{count} more — in HassAudits.\",\n    \"digest.known\": \"Known and repeats:\",\n    \"digest.known_more\": \"{count} — in HassAudits.\",\n    \"digest.known_item\": \"item {n}\",\n    \"digest.repeat\": \"repeat {id}\",\n    \"digest.dropped\": \"Findings dropped: {count} ({reasons})\",\n    \"digest.footer\": \"The cited facts were checked, not the conclusions. Full text in HassAudits.\"\n  }\n};\nconst DEFAULT = 'en';\n\nconst placeholders = s => [...String(s).matchAll(/\\{([a-z_][a-z0-9_]*)\\}/g)].map(m => m[1]).sort().join(',');\n\n// 'de_at' → 'de-AT', 'zh-hant-tw' → 'zh-Hant-TW'; anything that does not start with a language subtag → null.\nfunction canonical(tag) {\n  const parts = String(tag || '').trim().split(/[-_]/).filter(Boolean);\n  if (!parts.length || !/^[a-z]{2,3}$/i.test(parts[0])) return null;\n  return parts.map((p, i) => (i === 0 ? p.toLowerCase()\n    : /^[a-z]{4}$/i.test(p) ? p[0].toUpperCase() + p.slice(1).toLowerCase()\n      : /^([a-z]{2}|\\d{3})$/i.test(p) ? p.toUpperCase() : p.toLowerCase())).join('-');\n}\n\nlet requested = '';\ntry { requested = String($env.HASS_UPDATES_LOCALE || '').trim(); } catch (e) { /* $env blocked: the default */ }\nconst tag = canonical(requested) || DEFAULT;\n\nconst chain = [];\nfor (const parts = tag.split('-'); parts.length; parts.pop()) chain.push(parts.join('-'));\nif (!chain.includes(DEFAULT)) chain.push(DEFAULT);\nconst found = chain.filter(t => CATALOG[t]);   // DEFAULT is always shipped, so never empty\nconst locale = found[0];\n\nconst base = CATALOG[DEFAULT];\nconst strings = {};\nconst skipped = [];\nfor (const [key, text] of Object.entries(base)) {\n  if (key === '_meta') continue;\n  strings[key] = text;\n  for (const t of found) {\n    const v = CATALOG[t][key];\n    if (typeof v !== 'string' || !v) continue;\n    if (placeholders(v) !== placeholders(text)) { skipped.push(`${t}:${key}`); continue; }\n    strings[key] = v;\n    break;\n  }\n}\n// The most specific _meta wins: de-AT over de over en.\nconst meta = Object.assign({}, ...[...found].reverse().map(t => CATALOG[t]._meta || {}));\n\nconsole.log(`Locale ${locale}` + (requested ? ` (HASS_UPDATES_LOCALE=${requested})` : ' (default)'));\nif (skipped.length) console.log(`Translations skipped, placeholders differ from ${DEFAULT}: ${skipped.join(', ')}`);\n\nconst _i18n = { locale, requested: requested || null, language_name: meta.language_name, quotes: meta.quotes, strings };\nreturn $input.all().map((item, i) => ({ ...item, json: { ...item.json, _i18n }, pairedItem: { item: i } }));\n"
+      },
+      "id": "c7d2f1b5-7a8f-4e2b-8c4d-3a6f9b8e5d22",
+      "name": "Code: pick locale",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        32,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code: parse press": {
+      "main": [
+        [
+          {
+            "node": "IF: press valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: press valid": {
+      "main": [
+        [
+          {
+            "node": "Table: get row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram: answer unknown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: answer unknown": {
+      "main": [
+        [
+          {
+            "node": "Skip: press ignored",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: get row": {
+      "main": [
+        [
+          {
+            "node": "Code: plan decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: plan decision": {
+      "main": [
+        [
+          {
+            "node": "IF: row actionable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: row actionable": {
+      "main": [
+        [
+          {
+            "node": "Table: write decision",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code: build reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: write decision": {
+      "main": [
+        [
+          {
+            "node": "Code: build reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: build reply": {
+      "main": [
+        [
+          {
+            "node": "Telegram: answer press",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: answer press": {
+      "main": [
+        [
+          {
+            "node": "HTTP POST: Telegram remove buttons",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP POST: Telegram remove buttons": {
+      "main": [
+        [
+          {
+            "node": "Skip: press handled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger: button press": {
+      "main": [
+        [
+          {
+            "node": "Code: pick locale",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: pick locale": {
+      "main": [
+        [
+          {
+            "node": "Code: parse press",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "workflow-or-table-id-7",
+    "binaryMode": "separate"
+  },
+  "versionId": "b587e710-df0c-422a-a588-3728203da664",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [],
+  "id": "workflow-or-table-id-4",
+  "tags": []
+}

@@ -1,0 +1,67 @@
+# HASS Update Agent: the Home Assistant side.
+#
+# Copy this file to /config/packages/ and restart Home Assistant. configuration.yaml must load packages:
+#
+#   homeassistant:
+#     packages: !include_dir_named packages
+#
+# It holds the three helpers the workflows stamp at the start of every run, and the automation that raises a
+# notification when one of them has gone quiet: n8n down, a workflow unpublished, a run that crashed or never
+# started. It cannot see a dead host: Home Assistant and n8n run on the same machine.
+# docs/hass-update-agent/architecture.md §10.
+
+input_datetime:
+  # HASS Updates 1 · Poll HA, daily
+  hass_updates_last_poll:
+    name: HASS updates last poll
+    has_date: true
+    has_time: true
+    icon: mdi:clipboard-text-clock-outline
+  # HASS Updates 2 · AI verdict, daily
+  hass_updates_last_evaluate:
+    name: HASS updates last evaluate
+    has_date: true
+    has_time: true
+    icon: mdi:robot-outline
+  # HASS Updates 4 · Install and verify, every 20 minutes
+  hass_updates_last_install_check:
+    name: HASS updates last install check
+    has_date: true
+    has_time: true
+    icon: mdi:package-down
+
+automation:
+  - id: hass_update_agent_silent
+    alias: HASS updates workflows are silent
+    description: >-
+      HASS Updates 1 and 2 run once a day, HASS Updates 4 every 20 minutes. A stamp older than 26 hours (1 and 2) or
+      1 hour (4, three missed runs) means the workflow did not run.
+    triggers:
+      - trigger: time_pattern
+        hours: /1
+    variables:
+      # Built as a string, so the check does not depend on how Home Assistant renders native types.
+      silent: >-
+        {% set checks = [
+          ['HASS Updates 1 · Poll HA', 'input_datetime.hass_updates_last_poll', 93600],
+          ['HASS Updates 2 · AI verdict', 'input_datetime.hass_updates_last_evaluate', 93600],
+          ['HASS Updates 4 · Install and verify', 'input_datetime.hass_updates_last_install_check', 3600]
+        ] %}
+        {% set ns = namespace(out=[]) %}
+        {% for name, entity, limit in checks %}
+          {% if now().timestamp() - (state_attr(entity, 'timestamp') | float(0)) > limit %}
+            {% set ns.out = ns.out + [name ~ ' (last stamp: ' ~ states(entity) ~ ')'] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.out | join('; ') }}
+    conditions:
+      - condition: template
+        value_template: "{{ silent | length > 0 }}"
+    actions:
+      # One notification, replaced every hour while the silence lasts, instead of a new one each hour.
+      - action: persistent_notification.create
+        data:
+          notification_id: hass_update_agent_silent
+          title: HASS Update Agent
+          message: "Not stamped in time: {{ silent }}"
+    mode: single

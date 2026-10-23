@@ -1,0 +1,593 @@
+# HASS Update Agent — Architecture Decision Records
+
+Why the HASS Update Agent looks the way it does, what was rejected, what is open, and when each change reached
+production. Behaviour is in [`architecture.md`](architecture.md) and the `wf*.md` documents; this file holds the
+reasons. HASS Updates 5 · Monthly audit sends it whole to its model every month: keep it short. WF1–WF5 are HASS
+Updates 1–5.
+
+**Items** of §6–§8 have one shape; empty fields are left out, and a closed technical item is one or two lines
+(``N. **Title.** `closed` · date — how it was closed``).
+
+```
+N. **Title.** `status` · dd.mm.yyyy
+   Context: the problem or question.
+   Decision: what was decided or done; for a rejected alternative, why not.
+   Consequences: limits, side effects, what to revisit.
+   Evidence: published versions, PRs, runs, probes.
+```
+
+**Status:** `open`, `decided`, `closed`, `rejected`, `postponed`, dated by the last status change.
+
+**Numbering is load-bearing:** code, tests and documents cite "§6.N", "§7 item N" and "§8 item N", and the audit
+parses the item numbers of §7 and §8. Never renumber. §7 and §8 share one numbering; a new item takes the next free
+number, in §7 if it needs the owner, in §8 otherwise. No other line there starts with a number and a dot.
+
+**Timeline:** §9 lists every change that reached production with its published version id; the reference documents
+name no versions (`tests/contracts/docs.test.js`).
+
+---
+
+## 1. Source documents
+
+- Four project files of 14.08–11.09.2026: the analysis of the initial flow (→ §2, §6), architecture and
+  rollout plan v1.0 (→ [`architecture.md`](architecture.md), §4), the status logs of WF1 (→ §3) and WF2 (→ §5); the
+  originals are not in this repository.
+- The dated narrative of 16.09–22.10.2026 (the former §9–§29: reviews, probes, mock and live runs) was folded into
+  §6–§9 on 22.10.2026; its full text is not in this repository.
+
+---
+
+## 2. Initial flow and decisions of 14.08
+
+Proposed flow: HA reports an update → n8n records it → it ages for a week → Claude with web search assesses it →
+wait, install automatically or ask a human. Decided: HAOS (Supervisor available); n8n as an HA add-on, deliberately —
+hence a cron-and-table architecture without long-running executions; scope add-ons, Core/OS and HACS; Telegram with
+inline buttons.
+
+Existing tools did not cover it: **ha-upgrade-advisor** (HACS) only advises (our delta: aging, auto-install, n8n
+orchestration, a human in the loop); the blueprint "Scheduled auto-update" has no analysis and its minimum update age
+does not work; Supervisor's per-add-on auto-update has neither analysis nor delay.
+
+---
+
+## 3. Incident of 01.09.2026 — row multiplication
+
+Context: ~2920 rows instead of dozens. `HTTP GET: HA states` sat after `Table: get all` and ran once per table row;
+every copy of an entity was equally "new" and was inserted, so a new record got as many copies as the table had rows.
+Decision: Execute Once on `HTTP GET: HA states`; dedup of the actions at the output of `Code: diff rows`, keyed by
+action type (a dedup by pair suppressed the closing of duplicates); a row closes only on an explicit `off` (during an
+HA restart entities report `unavailable`); a fallback output of `Switch: route action` → `Fail: unknown action`. The
+table was emptied — it held no human decision, so no declined version could come back; the aging windows restarted.
+Consequences: WF1 still depends on node order and Execute Once ([`wf1-poller.md`](wf1-poller.md) §6; §8 item 23).
+Evidence: the runs of 02–07.09 — no duplicates, version chains intact.
+
+---
+
+## 4. Deviations from architecture v1
+
+| v1 (14.08) | Built | Why |
+| --- | --- | --- |
+| WF1 every 6 hours | daily; WF1 21:00, WF2 21:30 since 18.09 / 22.09 | aging is measured in days |
+| WF2 also handles the buttons | separate WF3 (17.09) | saving WF2 never restarts the button intake |
+| Install lock in the evaluator | a busy row blocks installing in WF4, right before `update.install` | the lock protects an installer invariant (§6.2) |
+| Status `analyzing` | none; a failed run leaves `discovered`, redone next day | idempotency; failures reach the Error Workflow |
+| Button `install` → `installing` | `install` → `approved` (18.08), picked up by WF4 | the installer re-checks HA before installing |
+| Button `details` | none; details in `<blockquote expandable>` | no second request |
+| `snooze7`: `first_seen = now + 7d` | column `SnoozeUntil`, honoured by the gate | `FirstSeen` stays the start of aging |
+| Verdict `install / wait / manual` | `install / wait` (08.09), class matrix in code | the verdict mixed "what to do" with "who presses"; core always got `manual` |
+| No `blocker` field | one sentence with the decisive fact | answer to "the analysis says nothing" |
+| `major` → `manual` without the model | every row goes through the agent; `_shortcut` is a condition of `autoAllowed` | the model and the rule must agree (§7 item 3) |
+| Core threshold: patch ≥ `.1` via semver | the last numeric component | HAOS uses two-component versions |
+| Add-on changelog via Supervisor | GitHub; monorepo add-ons from `CHANGELOG.md` (§8 item 34) | Supervisor: 403 for role `default` |
+| Phase 0: add-on auto-update off | left on (07.09) | deliberate |
+| One threshold per class | plus per-entity overrides (07.09) | release cadence of nginxproxymanager and zigbee2mqtt |
+| WF2 writes `superseded` when HA diverges | WF2 skips the row, WF1 closes it | one transition — one writer (§6.3) |
+
+---
+
+## 5. Verdict quality (phase 2)
+
+- **Works:** the agent finds in skipped releases what the input lacks (core 2026.6.3 → 2026.9.1: a reverse-proxy
+  HTTP change #178284, device merging #178332, Supervisor containers on aarch64 #179692; through the upstream tool,
+  that Zigbee2MQTT 2.14.1 fixes a regression of the skipped 2.14.0); `loaded_components` is matched per component.
+- **Does not:** `affected_components` and the risk estimate drift on unchanged data; the per-component argument is
+  given half the time (§8 item 10).
+- The run of 11.09 was the first that looked like a product. Glances, in `error` before its update, is the model case
+  of prompt rule 10: fix it first.
+
+---
+
+## 6. Rejected alternatives
+
+Not to be proposed again without new evidence.
+
+1. **Event-driven intake (HA automation → webhook into n8n).** `rejected` · 14.08.2026
+   Decision: HA state triggers have no domain wildcard, a webhook needs an inbound port, and instant delivery is
+   pointless with multi-day aging.
+   Revisit if: security hotfixes need an immediate reaction — a webhook can feed the same table as a second input.
+2. **Install lock in the evaluator.** `rejected` · 11.09.2026
+   Decision: the lock protects an installer invariant, so it sits in WF4 right before `update.install` (§4).
+3. **`Table: mark superseded` / `Table: mark resolved` in WF2.** `rejected` · 11.09.2026
+   Decision: one rule would live in two workflows; WF2 skips a row whose entity moved on, WF1 closes it.
+4. **"Message a Model" with Web Search instead of the AI Agent.** `rejected` · 11.09.2026
+   Decision: it returns only `encrypted_content`, no structured output.
+5. **"Send message and wait for response".** `rejected` · 11.09.2026
+   Decision: it keeps the execution open; a core update kills it together with n8n.
+6. **Filtering firmware by `installed_version = -1`.** `rejected` · 11.09.2026
+   Decision: a device with a normal version would slip through.
+7. **Pinning the search repository in the tool node by an expression.** `rejected` · 11.09.2026
+   Decision: a tool sub-node does not see workflow data — `$('Code: build signals').item` gave a wrong result,
+   `.first()` an empty query. The node only pins a query without `repo:` (§8 item 16).
+8. **Excluding `supervisor` from scope.** `rejected` · 11.09.2026
+   Decision: kept; its row closes as `resolved_externally` before aging ends.
+9. **Review findings of 26.09 not pursued.** `rejected` · 26.09.2026
+   Context: the owner triaged 34 findings by how often the situation occurs here (one owner, ~20 add-ons, daily runs), whether it happened, and the cost of a fix; the kept ones are §8 items 46–61.
+   Decision: unlikely here or more complexity than value — a dropped connection while HA restarts during an install
+   (handled for core since 30.09); a deleted verdict message breaking WF4's reply; the 5-row cap applied before the HA
+   re-read (WF1 at 21:00 closes stale rows first); alerts from late or double presses; a forged press through the
+   webhook (the WF3 Telegram Trigger, v1.2, checks Telegram's secret token, so a public export does not open it); a Data Table write interleaved in the same millisecond; a full restore rewinding
+   `HassUpdates`; a stricter test harness, explicit timeouts, re-running the mocks after every n8n update; an
+   append-only `HassEvents` table; `update.skip` from the Telegram skip (an extra side effect).
+10. **Verdict audit as a local script, a raw API call or without the model.** `rejected` · 27.09.2026
+    Decision: a local review script in Claude Code — the owner prefers automation; asking about problems in the review
+    instead of the «💥» button; the Messages API by HTTP instead of the n8n AI nodes; the verdict configuration from
+    git instead of the log — git can be ahead of the published version; a token and a heartbeat of its own for WF5 —
+    the digest is the sign of life; no model for the first 2–3 months — the checkpoint of §8 item 66 instead.
+11. **Add-on log check through Dozzle, a new column or a later `done`.** `rejected` · 29.09.2026
+    Decision: Dozzle needs `docker_api` and protection mode off and has no documented API, while the HA core proxy
+    gives the log with WF4's own credential; a new column touches the shared schema of the update nodes;
+    `VerifyResult` is overwritten by «💥»; a later `done` holds the busy row, the install lock; a ⚠️ for repeated
+    errors too — only new ones get it.
+12. **Core installs: other rollback signals, an earlier window.** `rejected` · 30.09.2026
+    Decision: `resolution/info` as the rollback signal — an old undismissed issue would fail every later install, the
+    restart time is enough; an earlier window end for core — the owner kept the add-on window; safe mode as `failed`
+    — it is the owner's own restart; a class-independent "connection error → verifying" — it would change add-on
+    behaviour without need.
+13. **Release notes: every crossed minor in one run, GraphQL, an agent tool.** `rejected` · 29.09.2026
+    Decision: one blog post per verdict, the target's minor (owner, option B), not a run-level branch for every
+    crossed minor — more crossed minors mark the notes incomplete; no GraphQL, no agent tool, no validator change (the
+    incomplete flag reuses `notes_truncated`); the release list is read as text — as JSON every release would split
+    into ~30 items and an empty list would drop the row.
+14. **Texts at run time: fetched files, a table, `/share`, a sub-workflow, HA's language.** `rejected` · 21.10.2026
+    Decision: locale files fetched from GitHub — a new runtime dependency, WF4 alone would ask 72 times a day; a Data
+    Table copy — not in the export, drifts on every upgrade; files on `/share` — `N8N_RESTRICT_FILE_ACCESS_TO`, two
+    more nodes per workflow, Samba or SSH to edit; a shared sub-workflow — four workflow-ID bindings per instance, 72
+    more executions a day; HA's `language` as the default — WF3 and WF5 have no HA credential, and the language of the
+    HA UI need not be that of the chat (§7 item 80).
+
+---
+
+## 7. Open decisions
+
+Owner decisions, open and taken. §7 and §8 share one numbering.
+
+1. **Core starvation.** `decided` · 17.09.2026
+   Context: core patches come every 3–7 days; with 7 days of aging and a timer restart on every version the core row
+   never survived to analysis.
+   Decision: two clocks — the line age from `AgingFrom` (a new patch within `major.minor` updates the target but keeps
+   the timer) plus a minimum age of the exact version, 2 days ([`architecture.md`](architecture.md) §6); core
+   threshold 0 → 7 days.
+   Consequences: a fast-moving entity can still be held back by the version clock (§8 item 39).
+   Evidence: WF1 writes `AgingFrom` since 16.09 (`9d991c51`), the gate reads it since 17.09 (`afe75401`); live run 3037
+   passed exactly the two predicted rows.
+2. **Status after a `wait` verdict.** `decided` · 17.09.2026
+   Context: the spec of `Table: write verdict` wrote `awaiting_approval` for every verdict, while the gate re-analyses
+   only `waiting`.
+   Decision: `waiting` — re-analysed after 7 days without a human; a verdict that was not obtained is not written and
+   the row is retried on the next run.
+   Consequences: the buttons under `wait` did nothing until WF3 accepted `waiting` (§8 item 37); a verdict not obtained
+   still sends dead buttons (§8 item 55).
+   Evidence: `afe75401`; live run 3037, the first write-back.
+3. **Which rule enables auto-install.** `decided` · 16.09.2026
+   Context: `autoAllowed` (after the model) or `_shortcut` (deterministic, before the model)?
+   Decision: both must agree, plus risk `low`, complete data, no Supervisor auto-update and no detector findings
+   ([`architecture.md`](architecture.md) §7).
+   Consequences: `_shortcut` has never been true (§8 item 35); until phase 4 `autoAllowed` only measures.
+4. **An `approved` row when the version changes.** `decided` · 16.09.2026
+   Decision: WF1 closes it: `approved` is in WF1's open set. Safe because every status write is compare-and-set; the
+   Installer only re-reads the entity and skips the row, it does not write.
+38. **When phase 4 (add-on autopilot) may start.** `open` · 25.09.2026
+    Context: auto-install by the rule of item 3 needs evidence that the rule picks safe updates.
+    Decision: proposal of 25.09 — once the verdict history holds some 15–20 rows where `AutoAllowed` would have been
+    true, the owner installed and no problem was reported.
+    Consequences: there are none so far (§8 item 35); a failed version that comes back must be remembered first (§8
+    item 52).
+80. **Telegram texts out of the code.** `decided` · 21.10.2026
+    Context: the project is to become a public repository, English by default and any language by one setting; the
+    owner's second instance deploys from it. The texts of WF2–WF5 were strings in the Code nodes, in one language.
+    Decision (owner, after a five-expert panel): a catalogue per language, built into one identical pass-through
+    `Code: pick locale` right after the trigger of every workflow that sends text, so the texts travel inside the
+    export ([`locales/README.md`](../../locales/README.md)); `HASS_UPDATES_LOCALE`, `en` when unset, HA's language not
+    read (§6.14). The summary field of the verdict is dropped: required from the model, never shown, never checked. A local,
+    git-ignored catalogue of the old texts proves byte for byte that moving a text changes no output.
+    Consequences: the home instance changes over workflow by workflow as each change is published (the first
+    digest from the catalogue: 1.11). Own wording that survives an upgrade comes later (an override table, selected By Name). WF2 and
+    WF3 changed over together on 22.10 (the button contract); until the prompt step the card came from the catalogue
+    around the model's own text. The verdict prompt in the output language, the fallback codes, the language check and the
+    `Language` columns were built on 22.10; a bailed verdict lost its English "Review this update by hand" step.
+    Design of the remaining steps (panel 21.10, owner-approved):
+    - WF2 (built 22.10): `Code: pick locale` right after `Trigger: daily evaluate`, before the fork (the webhook branch runs first);
+      card texts `card.*`, `level.confidence.*` / `level.risk.*` (some languages agree the adjective with the noun);
+      `card.dismissed` labels the model's "Dismissed:" marker; the verdict buttons take their labels from the Code
+      node before them (`$json`), `callback_data` unchanged — WF2 and WF3 change together (the button contract).
+    - WF3 (built 22.10): `Code: plan decision` drops its labels; `Code: build reply` renders whole-sentence `toast.*` texts with the
+      install window `{from}`–`{to}` from code; `Telegram: answer unknown` reads `toast.unknown`.
+    - Verdict prompt (built 22.10): English, with one last line "Output language: …" (English stated too); quoted issue titles,
+      product, add-on and integration names, entity ids, versions, config keys and paths stay verbatim.
+      The summary field leaves the prompt, the schema and the validator.
+    - `Code: validate verdict` (built 22.10) writes a fallback code (`_fallback: no_verdict | no_blocker`) instead of a text and
+      `Code: format telegram` renders it, so no catalogue text sits in a hashed configuration part: fixing a
+      translation must not look like a model change to the audit.
+    - Storage (built 22.10): a `Language` column in `HassVerdicts` and `HassAudits` and a `language` part in `ConfigParts`; `PromptHash`
+      stays the template hash; an empty `Language` means a row from before the change.
+    - Drift (built 22.10): a cheap script check (the share of letters in the expected script) sets `_languageDrift` and logs it; no
+      paid retry; null between two Latin-script languages.
+    - Kept out: plurals (none needed; CLDR suffixes if ever), `Intl` date formatting (full ICU in the n8n image is
+      unverified; date patterns stay in the catalogue).
+    Evidence: the catalogue (98 keys); WF5 `49f934ad` (mock runs 7255–7257); WF4 `e6a7a5fd` (mock
+    runs 7259, 7260); WF2 `6318b473` and WF3 `1035b234` (mock runs 7275–7278); WF2 `096dc86c` and
+    WF5 `e3f7e5d0` (mock runs 7291, 7293, 7294).
+81. **Hardware of the system in the verdict.** `decided` · 21.10.2026
+    Context: the HAOS 18.2 → 18.3 verdict (run 7050, 20.10) guessed "a Raspberry Pi" from integration names: the
+    signals carried no machine facts, and prompt rule 9 judged os issues by `loaded_components`, while they concern
+    boards, kernel drivers and attached devices.
+    Decision (owner): Supervisor's `os`, `host`, `hardware` and `network` info once per run plus a hand-kept note of
+    what it cannot see (UPS HAT, NVMe adapter), as `system_hardware` for every class (the Zigbee coordinator matters to
+    Zigbee2MQTT); a whitelist — no serial, host name, address, MAC or SSID. Rule 9 sends board, driver and device
+    issues of os updates to it; rule 12: a hardware issue applies only if that hardware is present, the match is
+    named, absent or disabled hardware is dismissed.
+    Consequences: every `SignalsHash` and the `ConfigHash` changed once; every WF2 execution carries ~74 KB more
+    (CLAUDE.md rule 3). Follow-ups: §8 items 77–79.
+    Evidence: probe run 7137, mock run 7140, `0773d076`.
+
+---
+
+## 8. Open questions
+
+Technical items: to check or fix, no owner decision needed (some name a step of the owner).
+
+5. **Gate dead end: `waiting` with an empty `AnalyzedAt`.** `closed` · 17.09.2026 — the only writer of `waiting`,
+   `Table: write verdict`, always writes `AnalyzedAt`.
+6. **`callback_data` started with `==`.** `closed` · 17.09.2026 — fixed in `afe75401`; live run 3037 sent
+   `2925:install`.
+7. **WF2 had no Error Workflow.** `closed` · 17.09.2026 — Global Error Handler assigned (`afe75401`).
+8. **HACS: `Slug` is empty.** `open` · 11.09.2026
+   Context: `Code: build rows` fills `Slug` for add-ons only, so the "`Slug` of the form `owner/repo`" branch of
+   `Code: resolve repo` never fires for HACS; the repository comes only from `release_url`. Unverified on a real HACS
+   row; see items 24, 74.
+9. **Upstream not on GitHub** (Plex). `open` · 11.09.2026
+   Context: `upstream_repos` is empty, so the wrapper rule does not fire.
+   Consequences: partly covered by the prompt rule on `confidence ≤ medium`, which the detector
+   `bundled_bump_unverified` enforces since the model ignored it (plex `install` / `high`, run 2971).
+10. **Unstable `affected_components` and risk.** `open` · 16.09.2026
+    Context: on unchanged signals the components and the risk estimate drift (§5).
+    Decision: candidate — Thinking Mode.
+    Consequences: measurable since 16.09 (equal `SignalsHash`, different verdict); the audit counts a flip only on the
+    same `ConfigHash`, and a change of risk or confidence alone belongs to this item.
+    Evidence: plex 4.1.1 on one `SignalsHash`: `high` in run 2971, `medium` in 2982 and 3037 — across a validator
+    change, so not attributable.
+11. **Discourse API of the HA forum as an agent tool.** `open` · 11.09.2026
+    Context: `community.home-assistant.io/search.json?q=` is free; not tested.
+12. **`release_notes_text` length off by escaping.** `open` · 11.09.2026
+    Context: the cut at 4000 characters showed 4097 in the UI — probably escaping in the count; not re-checked since
+    the limit became 12 000 (item 62).
+13. **`<blockquote expandable>` on older clients.** `open` · 11.09.2026
+    Context: it came with Bot API 7.x; older clients show a plain quote. Not tested.
+14. **Rows of entities that left HA were never closed.** `closed` · 16.09.2026 — WF1 closes them as `gone`, with a
+    per-class liveness guard and a minimum of 10 tracked entities (`9d991c51`).
+15. **Validator gaps.** `closed` · 16.09.2026 — `blocker` ≤ 200 characters and `reasons` ≤ 6 enforced, non-URL
+    `sources` recorded, off-domain hosts shown with 🌐.
+16. **Tool repository not enforced in the node.** `open` · 16.09.2026
+    Decision: a query without `repo:` is pinned to an empty repository by the node expression (16.09), the whole query
+    is scoped `is:issue repo:X (rest)` (item 36), a call without query or qualifier is rejected (item 28).
+    Consequences: a wrong but well-formed `repo:` is still allowed and caught only afterwards by the tool-misuse
+    detector.
+17. **Time zone not pinned.** `closed` · 17.09.2026 — WF1 (16.09) and WF2 (17.09) pin the time zone.
+18. **Stale "Core included" comment in `Code: build rows`.** `closed` · 16.09.2026 — fixed.
+19. **`SemverDelta = same` for a real revision bump.** `open` · 16.09.2026
+    Context: `2.14.1-1 → 2.14.1-2` — WF2 sees "same" on an offered update.
+    Decision: candidate — a new value `revision`; `_shortcut` requires `patch`, so it only disables the shortcut.
+20. **`os` delta one level too high.** `open` · 16.09.2026
+    Context: HAOS `18.2 → 18.3` is a bugfix, but semver yields `minor`; `AgingFrom` treats the HAOS major as the line,
+    `SemverDelta` does not.
+21. **`resolved_externally` mixed two cases.** `closed` · 26.09.2026 — a Skip in the HA UI (`off`, `skipped_version`
+    set) closes the row as the new terminal status `skipped_externally`, not `skipped`, which blocks the pair: an
+    undone skip would never come back (`5c380080`, mock run 3853).
+22. **Slug from `entity_picture` was fragile.** `closed` · 26.09.2026 — the classify template also returns
+    `[entity, slug]` from the device registry, `entity_picture` is the fallback (`cd0bd2c1`; mock run 3849).
+23. **Two HA calls where one would do.** `open` · 16.09.2026
+    Context: one template over `states.update` could return classes and attributes, removing the node-order and
+    Execute Once dependency behind the incident of 01.09 (§3). Optional refactor.
+24. **HACS `Slug` as `owner/repo`.** `postponed` · 16.09.2026
+    Context: taken from `release_url`, it would feed the untested branch of `Code: resolve repo` (item 8).
+    Decision: deferred until WF2 is worked on.
+25. **Raw Jinja in `HTTP POST: HA classify entities`.** `open` · 16.09.2026
+    Context: the `jsonBody` carries `{{ … }}` for HA; it works only while the field is not an n8n expression.
+    Consequences: the lint allows raw `{{` only there (`tests/contracts/lint.test.js`).
+26. **Downgrades are not recognised.** `open` · 16.09.2026
+    Context: `semver` / `calverDelta` yield `patch` or `same` for a lower version (`months < 0`).
+27. **Auto-updated add-ons are noise.** `open` · 16.09.2026
+    Context: 9 of 20 `hassio` entities update themselves; WF1 records `AutoUpdate`, and since 16.09 such add-ons are
+    excluded from auto-install.
+    Consequences: open whether the gate should skip them — they still cost a model call.
+28. **Search guard fallback.** `closed` · 30.09.2026 — a call with `{}` (run 3877) now logs GitHub's 422 as an error
+    with `results: null`, and the tool descriptions say it is rejected; not an empty list, which would read as
+    "searched, nothing found" (`bbf0e7e3`, mock run 4402).
+29. **`HassVerdicts` grows without export.** `closed` · 25.09.2026 — no export (owner): the Data Tables are the store
+    and the HA backup keeps them; about 3 MB a year.
+30. **`PromptHash` covered only the system prompt.** `closed` · 25.09.2026 — one configuration hash over prompt, user
+    message, tool descriptions, parser schema and validator code: `ConfigParts` / `ConfigHash` / `ConfigText`
+    (`b32f9b1e`; baseline `146cca382bbee4` in live run 3748).
+31. **`BackupSlug` is never found.** `closed` · 26.09.2026 — not needed (owner): Supervisor answers `GET /backups` with
+    403 for role `default`; HA makes the pre-install backup itself and automatic backups run on a schedule.
+32. **Stale Verifier comment in WF1.** `closed` · 26.09.2026 — the comment at `STUCK_BUSY_HOURS` in `Code: diff rows`
+    fixed (`5c380080`).
+33. **A stopped add-on after an install.** `closed` · 27.09.2026 — such rows do reach WF4 (the owner can override
+    `wait`); not running before and after → `done` / `ok_not_running`, running before but not after → `failed` after
+    20 minutes (`1c2068d6`).
+34. **Official add-ons have no GitHub releases.** `closed` · 25.09.2026 — the `core_*` add-ons live in the
+    `home-assistant/addons` monorepo, so each had `DataComplete = false` (Mosquitto 7.1.1 got `wait` for that alone);
+    without a release the notes come from the add-on folder's `CHANGELOG.md` (`a306801e`, mock run 3758).
+35. **`_shortcut` has never been true.** `open` · 25.09.2026
+    Context: 12 of 12 log rows up to 25.09 (plex: one post-release issue; `core_*` add-ons: no release); `AutoAllowed`
+    was true once, in run 2971, before the strict matrix.
+    Consequences: phase 4 in its current form would never install anything (§7 item 38).
+36. **`OR` in a search query escaped `repo:`.** `closed` · 25.09.2026 — run 3143 got 20 unrelated issues per query;
+    queries go out as `is:issue repo:X (rest)`, which finds 8 issues where the old form found 25 057 (`c852a931`;
+    live run 3748 stayed in `home-assistant/addons`).
+37. **Buttons under a `wait` verdict did nothing.** `closed` · 25.09.2026 — WF3 accepts `waiting` rows: the owner can
+    override a `wait` (`ba8e0a06`, mock run 3756).
+39. **A stuck auto-update of n8n never reaches review.** `open` · 25.09.2026
+    Context: [`architecture.md`](architecture.md) §6 says a hanging auto-update ages out into Telegram, but n8n
+    releases almost daily and every new target restarts the 2-day version clock.
+    Consequences: theoretical so far — Supervisor installs n8n in steps of 5–6 days. Low priority; candidate: a
+    line-age exception for rows with `AutoUpdate = true`.
+
+Items 40–45 were gathered on 26.09 from notes made in passing.
+
+40. **An `approved` row of a class WF4 did not install hung.** `closed` · 30.09.2026 — WF4 installs core; the Install button on
+    `os`, `supervisor` or `hacs` is not written, WF3 answers "install by hand" and keeps skip and snooze (WF4
+    `4d0437ef`, WF3 `dfde17a5`). Owner decision 30.09: core now, OS next (item 72), HACS later (item 74).
+41. **Live presses on the button paths of 25.09 never tested.** `open` · 26.09.2026
+    Context: the verdict buttons on `waiting` rows and the Problem button under an "installed" message ran only in mock runs
+    3756 / 3757.
+    Consequences: a live press changes a real row — agree the row and the revert with the owner first.
+42. **Compare-and-set against the real table is not verified by mocks.** `open` · 26.09.2026
+    Context: pinned Data Table nodes do not evaluate their filter, so every mock run skips the `id` + expected `Status`
+    condition. Live writes went through without a mismatch; a write that should miss has not happened yet.
+43. **A write that matches no row was never seen live.** `open` · 26.09.2026
+    Context: WF1 closes the row between the read and the compare-and-set write of WF2, WF3 or WF4.
+    Evidence: checked by a mock only for WF4 (run 3324: nothing is sent).
+44. **Canary.** `postponed` · 30.09.2026
+    Context: re-run recorded cases through the real agent before a prompt, model, tool or validator change is
+    published (decided 16.09, deferred 17.09; not part of the audit).
+    Decision: postponed by the owner; prompt changes stay checked by one paid call (run 4403). A build in WF2 was
+    rejected by the adversarial senior: no regression so far would have been caught by it, its worst case is silent (a
+    production row routed to the canary branch), three cases have a known truth (none a `wait`), and recorded signals
+    go stale in about two weeks.
+    Consequences: the smallest version needs no n8n change — cases as files in git with the expected verdict and the
+    `signals` part hash, `test_workflow` with `Code: build signals` pinned and the agent live, two mismatches of two
+    make a finding; never 21:00–22:30 (the GitHub search limit is shared with the nightly run).
+45. **Exports of WF1 of 26.09 were assembled, not downloaded.** `open` · 26.09.2026
+    Context: MCP returned the workflow inline, so the exports of `cd0bd2c1` and `5c380080` are the previous export plus
+    the `get_workflow_versions_diff` values. Run `normalize-export.js --check` at the next full export.
+
+Items 46–61 come from the design and test review of 26.09 (reviewer in brackets): 46–51 real (seen already or bound to
+happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9.
+
+46. **Only WF1 reported that it is alive.** `closed` · 26.09.2026 — WF2 and WF4 write their own `input_datetime`
+    helpers, checked by one HA automation (WF1 / WF2 silent over 26 hours, WF4 over 1 hour); WF2 checks the WF3
+    webhook daily. Derived counters in WF1 were not taken: they duplicate the WF2 gate and fire a day later (WF2
+    `208e1144`, WF4 `303b6ad7`).
+47. **An expired GitHub token turned every verdict into `wait`, silently.** `closed` · 26.09.2026 —
+    `HTTP GET: GitHub rate limit` at the start of WF2 stops the run on a rejected token (`208e1144`).
+48. **The docs drifted from the published workflows.** `closed` · 27.09.2026 — the reference docs name no versions,
+    draft labels or test counts, `tests/contracts/docs.test.js` keeps it so, and this file holds the timeline.
+49. **No contract tests between workflows and no CI.** `closed` · 27.09.2026 — `tests/contracts/` and a GitHub Action
+    on every pull request and `main`.
+50. **The Global Error Handler did not retry.** `closed` · 27.09.2026 — `Send a text message` retries 3 times, 5 s
+    apart, n8n's maximum wait (`07bbe7ae`).
+51. **The changes published 25–26.09 ran only pinned.** `closed` · 30.09.2026 — checked live: WF1 run 4317 closed four
+    rows through `Table: mark resolved`, WF3 run 4330 wrote `approved`, rows 2950 and 2958 carry a `SnoozeUntil`; WF4
+    `Telegram: send done` cannot be read back (successful WF4 runs are not saved), the row ended `done` / `ok`.
+52. **A reported problem or a failed install is forgotten when the version comes back.** `open` · 26.09.2026
+    Context: `done` + `VerifyResult = problem` and `failed` do not block the pair (WF1 `Code: diff rows`, `BLOCKING`).
+    After a rollback HA offers the same version, WF1 re-inserts it, and WF2 `Code: build signals` has no signal of the
+    earlier outcome, so it may offer the Install button again.
+    Decision: candidates — a `previous_outcomes` signal that forces `wait`, or `problem` blocking like `skipped`.
+    Consequences: no rollback so far; needed before phase 4. (architect, adversarial senior)
+53. **WF4 failed an install that was still running.** `closed` · 30.09.2026 — the timeout waits while HA reports
+    `in_progress` or cannot be asked; 90 minutes for core, 4 hours at most (`4d0437ef`).
+54. **WF4 head-of-line blocking.** `open` · 26.09.2026
+    Context: `Code: plan run` always takes the oldest approved row; when `Code: check install` rejects it (not current,
+    `unavailable`, `in_progress`) nothing is written or sent, and the other approved rows wait until WF1 closes it at
+    21:00. Needs two approved rows at once.
+    Decision: candidate — install the first current row. (architect, adversarial senior)
+55. **A verdict that was not obtained keeps dead buttons and retries every night.** `open` · 26.09.2026
+    Context: `Code: validate verdict` → `bail()` still sends the three buttons, WF3 rejects presses on `discovered`,
+    and the row takes one of the 5 slots every night with no alert; 0 of 16 log rows up to 26.09.
+    Decision: candidates — no keyboard (or skip / snooze accepted on `discovered`), a retry backoff. (architect,
+    adversarial senior)
+56. **An Install press could not be taken back.** `closed` · 30.09.2026 — after an Install press the message keeps one button,
+    Cancel, which returns the row to the status of its verdict (WF3 `dfde17a5`).
+57. **"7 days" is 8.** `open` · 26.09.2026
+    Context: `AnalyzedAt` is stamped after the answer (21:30:30 or later); a week later the gate runs at 21:30:0x, so
+    `since < 7` still holds and the row waits a day; a snooze pressed after 21:30 likewise. The unit test uses 8 days.
+    Decision: candidate — compare with slack or by calendar date. (e2e)
+58. **A source ending in `"` breaks the message.** `open` · 26.09.2026
+    Context: `Code: validate verdict` strips a trailing quote when checking but keeps the original URL;
+    `Code: format telegram` escapes only `& < >`, giving `href="…""`; the send likely fails and the row is retried
+    every night. Reproduced locally.
+    Decision: candidate — escape `"`, keep the normalised URL. (adversarial senior, tests, failures)
+59. **The `ConfigText` marker is set before the insert.** `open` · 26.09.2026
+    Context: `Code: build verdict log` records `verdictLogParts` in static data before `Table: log verdict`; a failed
+    insert loses the text for that hash.
+    Decision: candidate — reset it in `Code: note log failure`. (architect)
+60. **`awaiting_approval` never expires.** `open` · 26.09.2026
+    Context: an install verdict weeks old can still be pressed (zigbee2mqtt waited five days).
+    Decision: candidate — re-analyse after about 14 days. (architect)
+61. **Dead code and stale comments.** `open` · 29.09.2026
+    Context: unused `_addonChangelog`, `_addonVersionLatest`, `_minAgeDays`; comments in `Code: aging gate` (n8n rows)
+    and `Code: install result` ("takes minutes"); a summary field required but never shown — to be dropped (§7 item 80).
+    (tech lead)
+    Evidence: partly closed 29.09 — `HTTP GET: Supervisor backups` and `findBackup` gone, `HTTP GET: HA addon log` in
+    the node's place (`7df9c46f`).
+62. **Core never got `install` while its notes were truncated.** `closed` · 29.09.2026 — found by the first audit:
+    link-reference lines (~60% of a core patch) are dropped, core notes filtered to the loaded integrations, limit
+    12 000 (`ace3f593`).
+63. **Skipped releases: the notes in between were missing.** `closed` · 29.09.2026 — found by the first audit (nginx
+    2.1.0 → 4.0.3); now every skipped release's notes, for core the blog post of the target's minor, one minor per
+    verdict (§6.13) (`ace3f593`).
+64. **Glances in `error` since before its update.** `closed` · 30.09.2026 — after the host restarts of the core update
+    the add-on was `started`; 0.23.1 got `install`, WF4 installed it and verified `ok` with the first live log check.
+65. **Issues already present in the installed version held back a patch.** `closed` · 30.09.2026 — hard rule 11: such
+    an issue is no reason for `wait`, a fix for it is a reason for `install`; it judges by issue titles, the tools
+    return no bodies (`bbf0e7e3`; paid run 4403: Mosquitto 7.1.1 `install`).
+66. **Checkpoint of the audit.** `decided` · 27.09.2026
+    Context: the adversarial senior advised starting the audit without the model; the owner kept the model (§6.10).
+    Decision: after three production digests (1.10, 1.11, 1.12), if no new finding has led to a change, switch the
+    model off at `IF: cases found` and keep the facts digest.
+67. **The add-on log after an install was not read.** `closed` · 29.09.2026 — the verify branch reads the log of the
+    new container through the HA core proxy (Supervisor refuses role `default`), counts error lines by log format and
+    shows new ones as ⚠️; `Status` and `VerifyResult` stay — advice, no rollback (`7df9c46f`; probe runs 4291,
+    4292, 4297). Alternatives: §6.11.
+68. **The audit does not read the log check.** `open` · 29.09.2026
+    Context: `Code: build audit facts` (WF5) knows `Status` and `VerifyResult` only, not the `log:` value of `Error`.
+    Decision: candidate — case keys `log_check`, `log_new`, `log_repeated` with a legend entry and a tally; a prompt
+    note that the owner sees the ⚠️ before any «💥» press, so a press after a warning is not independent evidence; a
+    producer/consumer test in `tests/contracts/`. About three add-on installs a month: case reading. (architect)
+69. **Nginx Proxy Manager logs real errors every day.** `open` · 29.09.2026
+    Context: logrotate `unknown user 'npm'` every morning, and at a host start `nginx: [emerg] host not found in
+    upstream` for n8n until it is up (probe run 4297).
+    Decision: not a pipeline issue; the owner's step — the add-on's logrotate config, and whether the proxy host for
+    n8n should wait for it. They show as ⚠️ after an NPM install only if new inside the check window.
+70. **The core path of the release notes has not run live.** `open` · 30.09.2026
+    Context: the first production run with the new notes (4322) had one add-on row; the blog post of the target's minor
+    and the patch lines filtered by `loaded_components` ran only in tests and mock run 4270.
+    Decision: check the first core row — 2026.9.5 or 2026.10.1 (an `x.y.0` is never offered). (e2e)
+71. **Glances always loses `high`.** `open` · 30.09.2026
+    Context: its notes bump the bundled Glances (`Update glances to v4.5.7`) without a link to the upstream project, so
+    `upstream_repos` is empty and `bundled_bump_unverified` caps the confidence at `medium` (run 4322); one such line
+    anywhere in the skipped releases is enough.
+    Decision: correct by the rule; the cost is no auto-install for this add-on. Candidate: a static upstream for
+    add-ons whose notes never link it (`hassio-addons/app-glances` → `nicolargo/glances`).
+72. **OS through the Installer — the next step after core.** `open` · 30.09.2026
+    Context: owner decision 30.09 — core now, OS next. The update does not reboot the host: Supervisor writes the image
+    to the other slot, sets `version_pending` and asks for a reboot; the entity goes `off` with the target while the
+    old OS runs, so today's verify would say `done` (probe run 4416).
+    Decision: WF4 would reboot the host itself (a second action the owner has not approved) and verify the booted slot
+    through `http://supervisor/os/info`; never core and os on one day.
+    Consequences: a host that does not come back takes n8n with it and Telegram stays silent, so an alert that does not
+    depend on n8n comes first (adversarial senior). Preconditions: one clean live core install (item 82), the reboot
+    decision, that alert.
+73. **The core log after a core update is not read.** `open` · 30.09.2026
+    Context: the integration check sees only an integration that did not load at all; a custom integration whose
+    setup fails logs `ERROR (MainThread) [homeassistant.setup] Setup failed for custom integration …`.
+    Decision: candidate — the log check of item 67 for core rows: the core journal reads the same way
+    (`/api/hassio/core/logs`, probe run 4416), with the same start marker. (adversarial senior)
+74. **HACS through the Installer.** `open` · 30.09.2026
+    Context: `update.install` works, but the entity shows the new version once the files are downloaded, an
+    integration runs the new code only after an HA restart, and there is no backup.
+    Decision: an honest `done` is installed + HA restarted after `InstalledAt` + the domain loaded. It needs the
+    repository category and domain in the row (the device `model` of the update entity is the category; items 8, 24)
+    and the owner's decision whether WF4 may restart HA. Phase 5.
+75. **The Supervisor issue `no_current_backup` is not a pipeline check.** `open` · 30.09.2026
+    Context: `resolution/info` can report `no_current_backup` and suggest `create_full_backup`; the pipeline leaves
+    backups to HA (item 31).
+    Decision: not a pipeline issue; the owner's step — check that the automatic backups are full and recent. A core
+    install asks HA for a backup of its own either way.
+76. **The WF3 export of 30.09 was assembled, not downloaded.** `closed` · 23.10.2026 — the export of 23.10 came as
+    a file: against the assembled one only the key order and the new `Code: pick locale` differ.
+    Context: as in item 45, the export is the local draft with the new `versionId`, the edits read back with
+    `get_workflow_versions_diff` (mock runs 4419–4421). Check with `normalize-export.js --check` at the next export
+    that comes as a file.
+77. **The first live verdict with `system_hardware`.** `open` · 21.10.2026
+    Context: since `0773d076` (§7 item 81) only mock run 7140 used the signal.
+    Decision: check that the model names the matching hardware and dismisses the absent one (on 18.3: #5098 matches
+    board and storage, #5094 is dismissed for the disabled `wlan0`) and that no `Dismissed:` entry still argues from
+    integration names. (e2e)
+    Consequences: the rows analysed on 20.10 are snoozed until 27.10; unless a new update comes in, the first such
+    verdict is the run of 28.10.
+78. **Hand-kept hardware note.** `closed` · 23.10.2026
+    Context: the parts the Supervisor cannot see — the UPS HAT, its battery, the NVMe adapter — are in
+    `HASS_UPDATES_HARDWARE_NOTE` of the add-on environment since 23.10 (`43f9cea3`), in `Code: build signals`
+    before. What to write and when to update it: [`wf2-evaluator.md`](wf2-evaluator.md) §5, "The hardware note".
+    A part missing from it reads as absent to prompt rule 12.
+    Decision (owner, 23.10): WF2 compares what the Supervisor reports with the last production run and sends one
+    message to the owner chat when it changes (`Code: check hardware`, [`wf2-evaluator.md`](wf2-evaluator.md) §2),
+    the moment invisible parts usually change too; a part added while nothing visible changes stays the owner's to
+    remember.
+    Evidence: mock run 7408.
+79. **OS notes by board.** `open` · 21.10.2026
+    Context: the notes of an OS release are grouped by board (Raspberry Pi, Yellow, Green, OVA, generic x86-64, …).
+    Decision: candidate — with `system_hardware.board` known, `Code: build signals` keeps only the general part and
+    this board's section, as core notes are filtered to the loaded integrations.
+82. **The first live core install is untested.** `open` · 30.09.2026
+    Context: WF4 installs core since 30.09 (item 40); mock runs 4417 and 4418 cannot reproduce an HA restart.
+    Decision: the first core row is the test — a manual run of WF4 at a chosen minute (manual runs are saved,
+    scheduled successes are not), the owner present.
+    Consequences: unknown until then — how the entity reports `in_progress` during the backup and how long the chain
+    takes on this machine. A precondition of item 72.
+83. **Home on the HA package.** `closed` · 23.10.2026
+    Context: the helpers and the silence automation were made by hand in the HA UI on 26.09; since 23.10 they are
+    the package `ha/packages/hass_update_agent.yaml`, so a new instance gets them from one file.
+    Decision (owner, 23.10): home moves onto the package too, so the second instance gets what runs at home.
+    Done 23.10 over SSH on the home instance, without a restart: packages were already
+    enabled; copies of `automations.yaml` and `.storage/input_datetime` kept;
+    the package in `/config/packages/`, `/core/check` ok; the UI automation deleted (REST), the three UI helpers
+    deleted (WebSocket `input_datetime/delete`); `input_datetime.reload` and `automation.reload`; the last stamps
+    set back (WF1 22.10 21:00:03, WF2 22.10 21:30:52, WF4 23.10 16:40:39). The automation is now
+    `automation.hass_updates_workflows_are_silent` (the UI one was `automation.hass_updates_poller_is_silent`).
+    Evidence: the helpers report `editable: false` with their stamps; the template renders empty, and with a 60 s
+    limit names "HASS Updates 4 · Install and verify"; WF4 stamped the new helper at 17:00:39; no notification.
+
+---
+
+## 9. Changelog
+
+Oldest first: every change that reached production, with the version the owner published, and the docs-only
+milestones (workflow "—"). The reasons are in the items cited.
+
+| Date | Workflow | Change | Published version |
+| --- | --- | --- | --- |
+| 01.09.2026 | WF1 | Incident fix: Execute Once, action dedup, close only on `off`, `Fail: unknown action`; table emptied (§3) | — (before git) |
+| 11.09.2026 | — | Repository: exports, `normalize-export.js`, working rules, node naming (WF1 / WF2 renames), docs reconciled and in English | — |
+| 16.09.2026 | WF1 | Poller review: `AgingFrom`, `AutoUpdate`, comeback rule, `gone`, compare-and-set, heartbeat, time zone (§7 items 1, 4; §8 item 14) | `9d991c51` |
+| 17.09.2026 | WF2 | Activated with the work of 16.09 (verdict log, detectors, strict auto-install rule, row cap 5, search guard, renames), restored after a stale-tab autosave | `a663a9a4` |
+| 17.09.2026 | WF2 | Verdict write-back, two clocks, core threshold 7, Error Workflow, a pinned time zone (§7 items 1, 2) | `afe75401` |
+| 17.09.2026 | WF3 | Verdict buttons, new workflow; trigger without *Restrict to Chat IDs* | `c699a7ec` |
+| 18.09.2026 | WF1 | Schedule 08:00 → 21:00 (owner, in the UI) | `5a141a81` |
+| 22.09.2026 | WF2 | Schedule 08:30 → 21:30 (owner); verdict header with the name in monospace first | `c4f7eb9e`, `0caa85b4` |
+| 22.09.2026 | WF4 | Installer and Verifier, new workflow, add-ons only; first live install (plex 4.1.1, runs 3330 / 3331) | `0978e66e` |
+| 22.09.2026 | all | Workflows renamed `HASS Updates 1 · Poll HA` … `4 · Install and verify` | — |
+| 23.09.2026 | Global Error Handler | Every HTML field of the alert escaped | `4105f230` |
+| 25.09.2026 | — | Docs: verdict history and audit decided (§6.10) | — |
+| 25.09.2026 | WF2 | Verdict trace and self-describing configuration in the log; search scoped to `repo:` (§8 items 30, 36) | `b32f9b1e`, `c852a931` |
+| 25.09.2026 | WF2 | Notes of monorepo add-ons from `CHANGELOG.md` (item 34) | `a306801e` |
+| 25.09.2026 | WF3 | Buttons on `waiting` rows; the Problem button → `VerifyResult = problem` (item 37) | `ba8e0a06` |
+| 25.09.2026 | WF4 | The "installed" message with the Problem button | `592d7abc` |
+| 26.09.2026 | WF1 | Add-on slug from the device registry (item 22) | `cd0bd2c1` |
+| 26.09.2026 | WF1 | Skip in the HA UI → `skipped_externally` (item 21) | `5c380080` |
+| 26.09.2026 | — | Docs: open gaps (items 40–45), design and test review (items 46–61, §6.9) | — |
+| 26.09.2026 | WF2, WF4 | Liveness timestamps, WF3 webhook check, GitHub token check (items 46, 47) | WF2 `208e1144`, WF4 `303b6ad7` |
+| 27.09.2026 | WF4 | Stopped add-ons: `ok_not_running`, 20-minute not-started timeout (item 33) | `1c2068d6` |
+| 27.09.2026 | — | Contract tests and CI (item 49) | — |
+| 27.09.2026 | Global Error Handler | Alert retried 3 times, 5 s apart (item 50); reference docs without version labels (item 48) | `07bbe7ae` |
+| 29.09.2026 | WF5 | Monthly audit, new workflow, active; test run 4262 → items 62–65 | `37065a9a` |
+| 29.09.2026 | WF2 | Release notes of every crossed version (items 62, 63) | `ace3f593` |
+| 29.09.2026 | WF4 | Add-on log check after an install (item 67); first live check 30.09 | `7df9c46f` |
+| 30.09.2026 | WF2 | Hard rule 11, failed tool calls as errors (items 65, 28) | `bbf0e7e3` |
+| 30.09.2026 | WF4, WF3 | Core installs, timeout waits while HA works; manual classes, the Cancel button (items 40, 53, 56) | WF4 `4d0437ef`, WF3 `dfde17a5` |
+| 30.09.2026 | — | Docs: canary postponed (item 44) | — |
+| 21.10.2026 | WF2 | Hardware of the system in the verdict (§7 item 81) | `0773d076` |
+| 22.10.2026 | — | Locale catalogue and the `Code: pick locale` build (§7 item 80) | — |
+| 22.10.2026 | WF5 | Locale pilot: digest texts and output language from the locale | `49f934ad` |
+| 22.10.2026 | WF4 | Message texts from the locale (n8n draft `4831ed57`, mock runs 7259, 7260) | `e6a7a5fd` |
+| 22.10.2026 | WF2, WF3 | Verdict card, buttons and answers from the locale; confidence and risk in words (n8n drafts `cd1c9b97`, `ee5c1e55`, mock runs 7275–7278) | WF2 `6318b473`, WF3 `1035b234` |
+| 22.10.2026 | WF2, WF5 | The verdict in the output language, fallback codes, the language check, the summary field gone, `Language` in `HassVerdicts` and `HassAudits` (mock runs 7291, 7293, 7294); `ConfigHash` and `PromptHash` changed once | WF2 `096dc86c`, WF5 `e3f7e5d0` |
+| 22.10.2026 | WF1–WF5, Global Error Handler | Chat ids from the environment (`HASS_UPDATES_CHAT_ID`, `HASS_UPDATES_ALERT_CHAT_ID`); the time zone of n8n instead of a pinned one, WF4 reads the hour from `$now` (mock runs 7305, 7308, 7309). Workflow settings are not versioned: the zone change took effect at once, WF1 kept `5c380080` | WF2 `80b77b20`, WF3 `6f8e0e29`, WF4 `b5d60a4e`, WF5 `3c259a41`, Global Error Handler `96722ba0` |
+| 23.10.2026 | WF2 | The hardware note from the environment, `HASS_UPDATES_HARDWARE_NOTE` (§8 item 78; mock run 7401); `ConfigHash` changed once, `SignalsHash` did not (the same text) | `43f9cea3` |
+| 23.10.2026 | — | Docs: what to write in the hardware note and when to update it (§8 item 78) | — |
+| 23.10.2026 | WF2–WF5 | Hardware reminder: WF2 `Code: check hardware` tells the owner chat when the hardware the Supervisor reports changes (§8 item 78; mock run 7408); `alert.hardware.*` in the catalogue, `Code: pick locale` of WF2–WF5 rebuilt; `ConfigHash` and `SignalsHash` unchanged | WF2 `62839be0`, WF3 `ee128d16`, WF4 `ecbe6b7b`, WF5 `1a65b28f` |
+| 23.10.2026 | WF1–WF5 | Data Table nodes pick their table by name: `HassUpdates`, `HassVerdicts`, `HassAudits` (mock run 7422); no table or project id in the exports | WF1 `fd610e4b`, WF2 `01ec68fd`, WF3 `b587e710`, WF4 `3f278387`, WF5 `0357228e` |
+| 23.10.2026 | — | HA package: the three helpers and the silence automation in one file, one notification instead of a new one every hour (§8 item 83) | — |

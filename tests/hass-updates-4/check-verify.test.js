@@ -1,0 +1,477 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { runCode } = require('../n8n-code-harness');
+const { WF, NOW, row, entity, httpError, addonInfo, coreRow, coreEntity, haConfig } = require('./fixtures');
+const { journal, at, install, s6Start, DUCKDNS_INSTALLED_AT, DUCKDNS_INSTALL, LINES } = require('./logs');
+
+const STARTED = '2026-09-22T09:40:00.000Z'; // 20 min before NOW
+const busy = (over = {}) => ({ _action: 'verify', ...row({ Status: 'verifying', InstalledAt: STARTED, ...over }) });
+const PLEX_START = '[11:40:25] INFO: Starting the Plex Media Server...';
+const cleanLog = () => install(STARTED, { after: [PLEX_START] });
+
+// The Error grammar of the log check (architecture §5), and the column limit.
+const LOG_GRAMMAR = /^(?:[\s\S]*; )?log: (?:new=\d+ repeated=\d+ lines=\d+ window=\d+m(?: \| [\s\S]+)?|not read \([\s\S]+\)|unparsed|window short)$/;
+
+// The Error grammar of the integration check of a core row (architecture §5).
+const HA_GRAMMAR = /^ha: (?:missing=\d+ loaded=\d+(?: \| [\s\S]+)?|safe mode|no baseline|not read \([\s\S]+\))$/;
+
+async function verify({ rows = [busy()], ents, infos, logs, confs, now = NOW }) {
+  const { items } = await runCode({
+    workflow: WF, node: 'Code: check verify', now,
+    input: confs || rows.map(() => haConfig({ version: '2026.9.4' })),
+    refs: {
+      'Code: plan run': rows,
+      'HTTP GET: HA verify entity': ents || rows.map(() => entity({ state: 'off', installed: '4.1.1' })),
+      'HTTP GET: Supervisor addon info': infos || rows.map(() => addonInfo('started')),
+      'HTTP GET: HA addon log': logs || rows.map(() => cleanLog()),
+    },
+  });
+  for (const out of items) {
+    if (out.Error && out.Error.includes('log:')) assert.match(out.Error, LOG_GRAMMAR);
+    if (out.Error && out.Error.startsWith('ha:')) assert.match(out.Error, HA_GRAMMAR);
+    if (out.Error) assert.ok(Array.from(out.Error).length <= 500, 'Error fits the column');
+    assert.equal(out.BackupSlug, null);
+  }
+  return items;
+}
+
+test('installed and started, clean log: done, the log summary in Error', async () => {
+  const [out] = await verify({});
+  assert.equal(out._decision, 'done');
+  assert.equal(out._rowId, 2925);
+  assert.equal(out._expectedStatus, 'verifying');
+  assert.equal(out.Status, 'done');
+  assert.equal(out.VerifyResult, 'ok');
+  assert.equal(out.Error, 'log: new=0 repeated=0 lines=9 window=20m');
+});
+
+test('an installing row is verified too (n8n died right after the call)', async () => {
+  const [out] = await verify({ rows: [busy({ Status: 'installing' })] });
+  assert.equal(out._decision, 'done');
+  assert.equal(out._expectedStatus, 'installing');
+});
+
+test('still installing inside 60 min: wait, nothing written, the log not checked', async () => {
+  const [out] = await verify({ ents: [entity({ inProgress: true })] });
+  assert.equal(out._decision, 'wait');
+  assert.equal(out.Error, null);
+});
+
+test('installed but the add-on is not started yet, 10 min after the start: wait', async () => {
+  const [out] = await verify({ rows: [busy({ InstalledAt: '2026-09-22T09:50:00.000Z' })], infos: [addonInfo('stopped')] });
+  assert.equal(out._decision, 'wait');
+});
+
+// History §8 item 33: the add-on state recorded by HASS Updates 2 · AI verdict at analysis.
+const signals = state => JSON.stringify({ addon_state: state, addon_info_ok: true });
+
+test('not started 20 min after the start, running before (or unknown): failed, with the last log lines', async () => {
+  for (const over of [{ Signals: signals('started') }, {}]) {
+    const [out] = await verify({ rows: [busy(over)], infos: [addonInfo('stopped')] });
+    assert.equal(out._decision, 'failed');
+    assert.equal(out.Status, 'failed');
+    assert.equal(out.VerifyResult, 'timeout');
+    assert.equal(out.Error, 'add-on not started 20 min after the install: installed 4.1.1, entity off, add-on stopped'
+      + (over.Signals ? ' (before started)' : '') + ', 20 min since start'
+      + '; log: new=0 repeated=0 lines=9 window=20m | s6-rc: info: service legacy-services successfully started ‖ '
+      + PLEX_START);
+  }
+});
+
+test('not started, with an error in the log: the error is the log part of the reason', async () => {
+  const logs = [install(STARTED, { after: ['[11:41:00] ERROR: Config file not found: /config/plex.conf'] })];
+  const [out] = await verify({ rows: [busy({ Signals: signals('started') })], infos: [addonInfo('stopped')], logs });
+  assert.equal(out._decision, 'failed');
+  assert.match(out.Error, /^add-on not started 20 min after the install: .*; log: new=1 repeated=0 lines=9 window=20m \| \[11:41:00\] ERROR: Config file not found: \/config\/plex\.conf$/);
+});
+
+test('installed, the add-on stopped as it was before the update: done, ok_not_running, no log check', async () => {
+  const [out] = await verify({ rows: [busy({ Signals: signals('stopped') })], infos: [addonInfo('stopped')] });
+  assert.equal(out._decision, 'done_not_running');
+  assert.equal(out.Status, 'done');
+  assert.equal(out.VerifyResult, 'ok_not_running');
+  assert.equal(out.Error, null);
+});
+
+test('in error before the update and still in error (Glances, run 3877): done, ok_not_running', async () => {
+  const [out] = await verify({ rows: [busy({ Signals: signals('error'), InstalledAt: '2026-09-22T09:50:00.000Z' })],
+    infos: [addonInfo('error')] });
+  assert.equal(out._decision, 'done_not_running');
+});
+
+test('not installed yet: the add-on state before does not matter', async () => {
+  const [out] = await verify({ rows: [busy({ Signals: signals('stopped') })], ents: [entity({ inProgress: true })],
+    infos: [addonInfo('stopped')] });
+  assert.equal(out._decision, 'wait');
+});
+
+test('Supervisor unreadable: the 20-minute rule does not apply, only the 60-minute one', async () => {
+  const [out] = await verify({ infos: [httpError('502 - Bad Gateway')] });
+  assert.equal(out._decision, 'wait');
+});
+
+test('Signals that are not JSON count as unknown', async () => {
+  const [out] = await verify({ rows: [busy({ Signals: '{broken', InstalledAt: '2026-09-22T09:50:00.000Z' })], infos: [addonInfo('stopped')] });
+  assert.equal(out._decision, 'wait');
+});
+
+test('HA restarting (entity unreadable): wait', async () => {
+  const [out] = await verify({ ents: [httpError('connect ECONNREFUSED', 'ECONNREFUSED')] });
+  assert.equal(out._decision, 'wait');
+});
+
+test('not done after 60 min: failed as timeout, detail recorded, the log not checked', async () => {
+  const [out] = await verify({ rows: [busy({ InstalledAt: '2026-09-22T08:59:00.000Z' })], ents: [entity()] });
+  assert.equal(out._decision, 'failed');
+  assert.equal(out.Status, 'failed');
+  assert.equal(out.VerifyResult, 'timeout');
+  assert.equal(out.Error, 'not finished after 60 min: installed 4.1.0, entity on, add-on started, 61 min since start');
+});
+
+// History §8 item 53: the timeout does not run while HA works on the update or cannot be asked.
+test('past 60 min but HA reports the installation in progress, or HA is unreadable: wait', async () => {
+  const late = busy({ InstalledAt: '2026-09-22T08:30:00.000Z' });   // 90 min
+  for (const ent of [entity({ inProgress: true }), httpError('connect ECONNREFUSED 172.30.32.1:8123', 'ECONNREFUSED')]) {
+    const [out] = await verify({ rows: [late], ents: [ent] });
+    assert.equal(out._decision, 'wait');
+    assert.equal(out.Error, null);
+  }
+});
+
+test('the hard cap of 4 hours ends the wait whatever HA reports', async () => {
+  const [out] = await verify({ rows: [busy({ InstalledAt: '2026-09-22T05:59:00.000Z' })], ents: [entity({ inProgress: true })] });
+  assert.equal(out._decision, 'failed');
+  assert.equal(out.VerifyResult, 'timeout');
+  assert.match(out.Error, /^not finished after 240 min: installed 4\.1\.0, entity on, add-on started, 241 min since start$/);
+});
+
+test('a newer version offered after the install still counts as done', async () => {
+  const [out] = await verify({ ents: [entity({ state: 'on', installed: '4.1.1', latest: '4.1.2' })] });
+  assert.equal(out._decision, 'done');
+});
+
+test('an add-on without a slug is not checked for running nor its log', async () => {
+  const [out] = await verify({ rows: [busy({ Slug: '' })], infos: [httpError('404 - Not Found')],
+    logs: [httpError('400 - Bad Request')] });
+  assert.equal(out._decision, 'done');
+  assert.equal(out.Error, null);
+});
+
+test('the n8n add-on is not log-checked: its own update stops this run', async () => {
+  const [out] = await verify({ rows: [busy({ Slug: '6560bdea_hass-n8n' })] });
+  assert.equal(out._decision, 'done');
+  assert.equal(out.Error, null);
+});
+
+test('without InstalledAt the start falls back to updatedAt', async () => {
+  const [out] = await verify({ rows: [busy({ InstalledAt: null, updatedAt: '2026-09-22T08:00:00.000Z' })],
+    ents: [entity()] });
+  assert.equal(out._decision, 'failed');
+  assert.match(out.Error, /120 min since start/);
+});
+
+test('several busy rows pair by index', async () => {
+  const rows = [busy({ id: 1 }), busy({ id: 2, InstalledAt: '2026-09-22T08:00:00.000Z' })];
+  const logs = [install(STARTED, { after: ['[11:45:00] ERROR: Database is locked'] }), httpError('400 - x')];
+  const out = await verify({ rows, ents: [entity({ state: 'off', installed: '4.1.1' }), entity()], logs });
+  assert.deepEqual(out.map(i => [i._rowId, i._decision]), [[1, 'done'], [2, 'failed']]);
+  assert.match(out[0].Error, /^log: new=1 .*Database is locked$/);
+  assert.equal(out[1].Error, 'not finished after 60 min: installed 4.1.0, entity on, add-on started, 120 min since start');
+});
+
+// ── Log check (history §8 item 67): formats and cases from the probe runs 4291, 4292, 4297 ──
+
+test('the real Duck DNS install of 24.09: the old container stops after InstalledAt, the log starts at the new one', async () => {
+  const rows = [busy({ id: 2948, EntityId: 'update.duck_dns_update', Slug: 'core_duckdns', TargetVersion: '2.0.1',
+    InstalledAt: DUCKDNS_INSTALLED_AT })];
+  const [out] = await verify({ rows, ents: [entity({ state: 'off', installed: '2.0.1', latest: '2.0.1' })],
+    logs: [DUCKDNS_INSTALL], now: '2026-09-24T08:20:39.222Z' });
+  assert.equal(out._decision, 'done');
+  // 31 lines; the 10 of the old container (its SIGTERM exit, the s6 warning) are not the new one's.
+  assert.equal(out.Error, 'log: new=0 repeated=0 lines=21 window=20m');
+});
+
+test('Mosquitto healthy start: "Protocol error" and "Warning:" are not errors', async () => {
+  const [out] = await verify({ logs: [install(STARTED, { after: LINES.mosquittoStart, ident: 'app_core_mosquitto' })] });
+  assert.equal(out.Error, 'log: new=0 repeated=0 lines=13 window=20m');
+});
+
+test('a service dying inside a started container (INFO exit line) is an error, collapsed ×N', async () => {
+  const crash = '[11:45:00] INFO: Service Plex Media Server exited with code 256 (by signal 11)';
+  const [out] = await verify({ logs: [install(STARTED, { after: [PLEX_START, crash, crash.replace('11:45', '11:46'),
+    crash.replace('11:45', '11:47'), '[11:47:05] INFO: Service Plex Media Server exited with code 0 (by signal 0)'] })] });
+  assert.equal(out._decision, 'done');
+  assert.equal(out.Error, `log: new=1 repeated=0 lines=13 window=20m | ${crash} ×3`);
+});
+
+test('an error logged before the install too is counted as repeated and not shown', async () => {
+  const logs = [install(STARTED, {
+    before: ['[11:20:00] ERROR: Unable to reach the metadata agent'],
+    after: ['[11:45:00] ERROR: Unable to reach the metadata agent', '[11:46:00] ERROR: Database is locked'],
+  })];
+  const [out] = await verify({ logs });
+  assert.equal(out.Error, 'log: new=1 repeated=1 lines=10 window=20m | [11:46:00] ERROR: Database is locked');
+});
+
+test('journal times are UTC whatever the time zone of n8n', async () => {
+  const entries = [[at(STARTED, -7140), '[09:41:00] ERROR: Old failure']];
+  s6Start('plex').forEach(msg => entries.push([at(STARTED, 23), msg]));
+  entries.push([at(STARTED, 600), '[11:50:00] ERROR: Old failure']);
+  const saved = process.env.TZ;
+  process.env.TZ = 'Asia/Tokyo'; // read as local time, every line would fall 9 h before the install
+  try {
+    const [out] = await verify({ logs: [journal(entries)] });
+    assert.equal(out.Error, 'log: new=0 repeated=1 lines=9 window=20m');
+  } finally {
+    if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved;
+  }
+});
+
+test('Zigbee2MQTT lowercase "error:" after its own timestamp', async () => {
+  const z2m = '[2026-09-22 11:45:00] error: \tz2m: Failed to configure \'Sensor 1\', attempt 1';
+  const [out] = await verify({ logs: [install(STARTED, { after: [LINES.z2mInfo, z2m], ident: 'app_45df7312_zigbee2mqtt' })] });
+  assert.equal(out.Error, `log: new=1 repeated=0 lines=10 window=20m | ${z2m}`);
+});
+
+test('Nginx Proxy Manager: warning and debug lines with "error" are not errors; nginx [emerg] and logrotate are', async () => {
+  const after = [LINES.npmWarning, LINES.npmDebug, LINES.nginxWarn, LINES.nginxEmerg, LINES.logrotate, LINES.s6Warning];
+  const [out] = await verify({ logs: [install(STARTED, { after, ident: 'app_a0d7b954_nginxproxymanager' })] });
+  assert.equal(out.Error, `log: new=2 repeated=0 lines=14 window=20m | ${LINES.nginxEmerg} ‖ ${LINES.logrotate}`);
+});
+
+test('secrets are masked before they reach the table and Telegram', async () => {
+  const after = [
+    'ERROR: request failed: GET /api/x?token=abc123SECRETvalue&authSig=XyZ9 from https://admin:hunter2@example.org/',
+    'ERROR: bad key 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08, Authorization: Bearer eyJhbGciOi.abc.def',
+  ];
+  const [out] = await verify({ logs: [install(STARTED, { after })] });
+  assert.equal(out.Error, 'log: new=2 repeated=0 lines=10 window=20m | '
+    + 'ERROR: request failed: GET /api/x?token=***&authSig=*** from https://***@example.org/ ‖ '
+    + 'ERROR: bad key ***, Authorization: *** ***');
+});
+
+test('a traceback is named and compared by its exception line', async () => {
+  const tb = (where, exc) => ['Traceback (most recent call last):', `  File "/app/plex.py", line 9, in ${where}`, exc];
+  const logs = [install(STARTED, {
+    before: tb('run', 'ValueError: bad config'),
+    after: [...tb('run', 'ValueError: bad config'), ...tb('load', 'KeyError: \'device_id\'')],
+  })];
+  const [out] = await verify({ logs });
+  assert.equal(out.Error, 'log: new=1 repeated=1 lines=14 window=20m | Traceback: KeyError: \'device_id\'');
+});
+
+test('at most two new errors are shown, in the order they appeared', async () => {
+  const after = ['[11:41:00] ERROR: A', '[11:42:00] ERROR: A', '[11:43:00] ERROR: B', '[11:44:00] ERROR: C'];
+  const [out] = await verify({ logs: [install(STARTED, { after })] });
+  assert.equal(out.Error, 'log: new=3 repeated=0 lines=12 window=20m | [11:41:00] ERROR: A ×2 ‖ [11:43:00] ERROR: B');
+});
+
+test('a long line is cut by code points, never inside an emoji', async () => {
+  const [out] = await verify({ logs: [install(STARTED, { after: ['ERROR: ' + '💥'.repeat(300)] })] });
+  const sample = out.Error.split(' | ')[1];
+  assert.equal(Array.from(sample).length, 150);
+  assert.ok(sample.endsWith('💥…'));
+  assert.doesNotMatch(out.Error, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+});
+
+test('the container starting again after the install is an error', async () => {
+  const entries = [];
+  s6Start('plex').forEach(msg => entries.push([at(STARTED, 23), msg]));
+  s6Start('plex').forEach(msg => entries.push([at(STARTED, 323), msg]));
+  const [out] = await verify({ logs: [journal(entries)] });
+  assert.equal(out.Error, 'log: new=1 repeated=0 lines=16 window=20m | container started again');
+});
+
+test('an add-on without s6 lines starts at its banner (Glances)', async () => {
+  const entries = [[at(STARTED, -600), '[11:30:00] ERROR: Old failure']];
+  LINES.glancesBanner.forEach(msg => entries.push([at(STARTED, 25), msg]));
+  entries.push([at(STARTED, 26), 'INFO: Starting Glances...'], [at(STARTED, 28), LINES.uvicornWarning]);
+  const [out] = await verify({ logs: [journal(entries, 'app_a0d7b954_glances')] });
+  assert.equal(out.Error, 'log: new=0 repeated=0 lines=3 window=20m');
+});
+
+test('the log could not be read: said in Error, the row is still done', async () => {
+  const [out] = await verify({ logs: [httpError('400 - "Invalid range header: realtime=NaN::0:3000"')] });
+  assert.equal(out._decision, 'done');
+  assert.equal(out.Error, 'log: not read (400 - "Invalid range header: realtime=NaN::0:3000")');
+});
+
+test('an empty log (200 without a body) is zero lines, not a failure', async () => {
+  const [out] = await verify({ logs: [{}] });
+  assert.equal(out.Error, 'log: new=0 repeated=0 lines=0 window=20m');
+});
+
+test('lines without the journal prefix (?verbose ignored): unparsed', async () => {
+  const [out] = await verify({ logs: [{ data: 'Starting the Plex Media Server...\nERROR: something\n' }] });
+  assert.equal(out.Error, 'log: unparsed');
+});
+
+test('a Windows line end does not break parsing (Duck DNS 502 page)', async () => {
+  const entries = [];
+  s6Start('duckdns').forEach(msg => entries.push([at(STARTED, 23), msg]));
+  const body = journal(entries, 'app_core_duckdns').data
+    + '2026-09-22 09:45:03.297 homeassistant app_core_duckdns[698]: [11:45:03] INFO: <html>\r\n'
+    + '2026-09-22 09:45:03.298 homeassistant app_core_duckdns[698]: <head><title>502 Bad Gateway</title></head>\r\n';
+  const [out] = await verify({ logs: [{ data: body }] });
+  assert.equal(out.Error, 'log: new=0 repeated=0 lines=10 window=20m');
+});
+
+test('the log does not reach the install: window short', async () => {
+  const [out] = await verify({ logs: [journal([[at(STARTED, -900), PLEX_START]])] });
+  assert.equal(out.Error, 'log: window short');
+});
+
+test('a done row without InstalledAt: the log is not split at a guess', async () => {
+  const [out] = await verify({ rows: [busy({ InstalledAt: null, updatedAt: '2026-09-22T09:45:00.000Z' })] });
+  assert.equal(out._decision, 'done');
+  assert.equal(out.Error, 'log: not read (no InstalledAt)');
+});
+
+// ── Core (history §8 item 40) ───────────────────────────────────────────────
+// A core update restarts HA: the entity's last_changed is the start of the new process.
+
+const CORE_STARTED = '2026-09-22T09:20:00.000Z';   // 40 min before NOW
+const RESTART = '2026-09-22T09:32:00.000Z';        // HA up again, 28 min before NOW
+const coreBusy = (over = {}) => ({ _action: 'verify', ...coreRow({ Status: 'verifying', InstalledAt: CORE_STARTED, ...over }) });
+const coreOn = (over = {}) => coreEntity({ state: 'off', installed: '2026.9.5', lastChanged: RESTART, ...over });
+const core = ({ rows = [coreBusy()], ents = [coreOn()], confs = [haConfig()], now } = {}) => verify({
+  rows, ents, confs, now,
+  // The add-on nodes are called with the slug "-" for a row without one.
+  infos: rows.map(() => httpError('404 - Not Found')), logs: rows.map(() => httpError('404 - Not Found')),
+});
+
+test('core: target version in the entity and in the running HA, RUNNING, settled: done, every integration loaded', async () => {
+  const [out] = await core();
+  assert.equal(out._decision, 'done');
+  assert.equal(out._rowId, 2970);
+  assert.equal(out._expectedStatus, 'verifying');
+  assert.equal(out.Status, 'done');
+  assert.equal(out.VerifyResult, 'ok');
+  assert.equal(out.Error, 'ha: missing=0 loaded=6');
+});
+
+test('core: integrations loaded at analysis and gone now are listed by domain, sorted', async () => {
+  const [out] = await core({ confs: [haConfig({ components: ['http', 'mqtt', 'mqtt.sensor', 'hacs', 'zha'] })] });
+  assert.equal(out._decision, 'done');
+  assert.equal(out.Error, 'ha: missing=3 loaded=4 | alarmo, sonoff, xiaomi_miio');
+});
+
+test('core: a long list of missing integrations fits the column', async () => {
+  const many = Array.from({ length: 120 }, (_, i) => `integration_${i}`);
+  const [out] = await core({ rows: [coreBusy({ Signals: JSON.stringify({ loaded_components: many }) })] });
+  assert.ok(out.Error.startsWith('ha: missing=120 loaded=6 | integration_0, '));
+  assert.equal(Array.from(out.Error).length, 500);
+});
+
+test('core: no list from the analysis, or a broken Signals: done, said so', async () => {
+  for (const Signals of [null, '{broken', JSON.stringify({ loaded_components: null }), JSON.stringify({ loaded_components: [] })]) {
+    const [out] = await core({ rows: [coreBusy({ Signals })] });
+    assert.equal(out._decision, 'done');
+    assert.equal(out.Error, 'ha: no baseline');
+  }
+});
+
+test('core: safe mode is done without a comparison', async () => {
+  const [out] = await core({ confs: [haConfig({ safe: true })] });
+  assert.equal(out._decision, 'done');
+  assert.equal(out.Error, 'ha: safe mode');
+});
+
+test('core: installed but up for less than 10 minutes: wait, integrations still load', async () => {
+  const [out] = await core({ ents: [coreOn({ lastChanged: '2026-09-22T09:53:00.000Z' })] });
+  assert.equal(out._decision, 'wait');
+  assert.equal(out.Error, null);
+});
+
+test('core: HA is up but not RUNNING yet, or /api/config is unreadable: wait', async () => {
+  for (const conf of [haConfig({ state: 'STARTING' }), httpError('connect ECONNREFUSED 172.30.32.1:8123', 'ECONNREFUSED')]) {
+    const [out] = await core({ confs: [conf] });
+    assert.equal(out._decision, 'wait');
+  }
+});
+
+test('core: the entity says installed but the running HA reports another version: wait', async () => {
+  const [out] = await core({ confs: [haConfig({ version: '2026.9.4' })] });
+  assert.equal(out._decision, 'wait');
+});
+
+test('core: without a start time after InstalledAt it settles 30 min after InstalledAt', async () => {
+  const stale = coreOn({ lastChanged: '2026-09-22T09:00:00.000Z' });   // before InstalledAt
+  assert.equal((await core({ ents: [stale] }))[0]._decision, 'done');   // 40 min
+  const early = coreBusy({ InstalledAt: '2026-09-22T09:40:00.000Z' });  // 20 min
+  assert.equal((await core({ rows: [early], ents: [stale] }))[0]._decision, 'wait');
+});
+
+test('core: recovery mode is failed at once, whatever the version', async () => {
+  for (const version of ['2026.9.5', '2026.9.4']) {
+    const [out] = await core({ confs: [haConfig({ recovery: true, version, components: ['http'] })] });
+    assert.equal(out._decision, 'failed');
+    assert.equal(out.Status, 'failed');
+    assert.equal(out.VerifyResult, 'recovery_mode');
+    assert.match(out.Error, /^Home Assistant started in recovery mode: installed 2026\.9\.5, entity off, HA RUNNING /);
+  }
+});
+
+test('core: HA restarted and runs the old version again: rolled back, at once', async () => {
+  const [out] = await core({
+    ents: [coreEntity({ lastChanged: RESTART })],   // on, installed 2026.9.4, latest 2026.9.5
+    confs: [haConfig({ version: '2026.9.4' })],
+  });
+  assert.equal(out._decision, 'failed');
+  assert.equal(out.VerifyResult, 'rolled_back');
+  assert.equal(out.Error, 'Home Assistant restarted on 2026.9.4: the update was rolled back: installed 2026.9.4, entity on, '
+    + 'HA RUNNING 2026.9.4, up 28 min, 40 min since start');
+});
+
+test('core: the old version without a restart is the backup phase, not a rollback: wait', async () => {
+  const [out] = await core({ ents: [coreEntity()], confs: [haConfig({ version: '2026.9.4' })] });
+  assert.equal(out._decision, 'wait');
+});
+
+test('core: the old version 90 min after the start, nothing in progress: timeout', async () => {
+  const notRestarted = coreEntity({ lastChanged: '2026-09-22T08:00:00.000Z' });   // before both starts below
+  const late = coreBusy({ InstalledAt: '2026-09-22T08:29:00.000Z' });   // 91 min
+  const [out] = await core({ rows: [late], ents: [notRestarted], confs: [haConfig({ version: '2026.9.4' })] });
+  assert.equal(out._decision, 'failed');
+  assert.equal(out.VerifyResult, 'timeout');
+  assert.equal(out.Error, 'not finished after 90 min: installed 2026.9.4, entity on, HA RUNNING 2026.9.4, 91 min since start');
+  const inTime = coreBusy({ InstalledAt: '2026-09-22T08:45:00.000Z' });  // 75 min: an add-on would have timed out
+  assert.equal((await core({ rows: [inTime], ents: [notRestarted], confs: [haConfig({ version: '2026.9.4' })] }))[0]._decision, 'wait');
+});
+
+test('core: past the timeout while HA is down or the update is in progress: wait, until the hard cap', async () => {
+  const late = coreBusy({ InstalledAt: '2026-09-22T08:00:00.000Z' });   // 120 min
+  const down = httpError('connect ECONNREFUSED 172.30.32.1:8123', 'ECONNREFUSED');
+  assert.equal((await core({ rows: [late], ents: [down], confs: [down] }))[0]._decision, 'wait');
+  assert.equal((await core({ rows: [late], ents: [coreEntity({ inProgress: true })], confs: [haConfig({ version: '2026.9.4' })] }))[0]._decision, 'wait');
+  const capped = coreBusy({ InstalledAt: '2026-09-22T05:59:00.000Z' });  // 241 min
+  const [out] = await core({ rows: [capped], ents: [down], confs: [down] });
+  assert.equal(out._decision, 'failed');
+  assert.equal(out.Error, 'not finished after 240 min: installed ?, entity unreadable, HA unreadable, 241 min since start');
+});
+
+test('wiring: HA config is read per row after the add-on log and passes its errors through', () => {
+  const next = name => WF.connections[name].main[0].map(t => t.node);
+  assert.deepEqual(next('HTTP GET: HA addon log'), ['HTTP GET: HA config']);
+  assert.deepEqual(next('HTTP GET: HA config'), ['Code: check verify']);
+  const conf = WF.nodes.find(n => n.name === 'HTTP GET: HA config');
+  assert.equal(conf.parameters.url, 'https://homeassistant:8123/api/config');
+  assert.equal(conf.onError, 'continueRegularOutput', 'a core restart must not fail the run');
+  assert.notEqual(conf.executeOnce, true, 'one item per busy row: the lists pair by index');
+  assert.deepEqual(conf.credentials, WF.nodes.find(n => n.name === 'HTTP GET: HA verify entity').credentials);
+});
+
+test('core and add-on rows in one run pair by index with their own checks', async () => {
+  const rows = [coreBusy(), busy()];
+  const out = await verify({
+    rows,
+    ents: [coreOn(), entity({ state: 'off', installed: '4.1.1' })],
+    infos: [httpError('404 - Not Found'), addonInfo('started')],
+    logs: [httpError('404 - Not Found'), cleanLog()],
+    confs: [haConfig(), haConfig()],
+  });
+  assert.deepEqual(out.map(o => [o._rowId, o._decision]), [[2970, 'done'], [2925, 'done']]);
+  assert.equal(out[0].Error, 'ha: missing=0 loaded=6');
+  assert.match(out[1].Error, /^log: new=0 /);
+});

@@ -1,0 +1,53 @@
+'use strict';
+// Code: note log failure and Code: check verdict log: a failed HassVerdicts insert must not stop the run, but it
+// must fail the run at the end, after every verdict has been sent and written back.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { runCode } = require('../n8n-code-harness');
+const { WF } = require('./fixtures');
+
+const note = (items, customData) => runCode({ workflow: WF, node: 'Code: note log failure', input: items, customData });
+const check = (items, customData) => runCode({
+  workflow: WF, node: 'Code: check verdict log', input: items, customData, execution: { id: '5150' },
+});
+
+test('a failed insert is counted in custom data and the branch ends', async () => {
+  const customData = {};
+  const r = await note([{ error: 'Data table size limit exceeded' }], customData);
+  assert.deepEqual(r.items, []);
+  assert.deepEqual(customData, { verdictLogFailed: '1', verdictLogError: 'Data table size limit exceeded' });
+});
+
+test('failures add up across rows; the first error text is kept', async () => {
+  const customData = {};
+  await note([{ error: { message: 'first', name: 'NodeApiError' } }], customData);
+  await note([{ error: 'second' }], customData);
+  assert.equal(customData.verdictLogFailed, '2');
+  assert.equal(customData.verdictLogError, 'first');
+});
+
+test('the error text is cut to the 255 characters n8n keeps', async () => {
+  const customData = {};
+  await note([{ error: 'x'.repeat(400) }], customData);
+  assert.equal(customData.verdictLogError.length, 255);
+  const unknown = {};
+  await note([{}], unknown);
+  assert.equal(unknown.verdictLogError, 'null');
+});
+
+test('the end check passes every item on when nothing failed', async () => {
+  const r = await check([{ id: 1 }, { id: 2 }], {});
+  assert.deepEqual(r.items, [{ id: 1 }, { id: 2 }]);
+});
+
+test('the end check fails the run when an insert failed', async () => {
+  await assert.rejects(check([{ id: 1 }], { verdictLogFailed: '2', verdictLogError: 'Data table size limit exceeded' }),
+    /HassVerdicts insert failed for 2 row\(s\); the verdicts were sent and written back \(execution 5150\): Data table size limit exceeded/);
+});
+
+test('wiring: the error output of the insert is noted, the check runs after the Telegram check', () => {
+  assert.deepEqual(WF.connections['Table: log verdict'].main[1], [{ node: 'Code: note log failure', type: 'main', index: 0 }]);
+  assert.equal(WF.connections['Code: note log failure'], undefined);
+  assert.deepEqual(WF.connections['IF: send failed'].main[1], [{ node: 'Code: check verdict log', type: 'main', index: 0 }]);
+  assert.deepEqual(WF.connections['Code: check verdict log'].main[0], [{ node: 'Skip: all sent', type: 'main', index: 0 }]);
+});

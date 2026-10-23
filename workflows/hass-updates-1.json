@@ -1,0 +1,1881 @@
+{
+  "name": "HASS Updates 1 · Poll HA",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 21
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        272,
+        0
+      ],
+      "id": "70bc5e8f-c021-4f5d-adca-033adb0a6aee",
+      "name": "Trigger: daily poll"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://homeassistant:8123/api/template",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"template\": \"{% set h = integration_entities('hassio') %}{% set ns = namespace(slugs=[]) %}{% for e in h if e.startswith('update.') %}{% for i in (device_attr(e, 'identifiers') or []) if i[0] == 'hassio' %}{% set ns.slugs = ns.slugs + [[e, i[1]]] %}{% endfor %}{% endfor %}{{ {'hassio': h, 'hacs': integration_entities('hacs'), 'slugs': ns.slugs} | to_json }}\"}",
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        496,
+        0
+      ],
+      "id": "18e0edac-096b-4e14-a7f6-89b043c853f7",
+      "name": "HTTP POST: HA classify entities",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-1",
+          "name": "HA (local)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://homeassistant:8123/api/states",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        928,
+        0
+      ],
+      "id": "4ac98616-c97d-493c-b01d-fdf8f8cdb280",
+      "name": "HTTP GET: HA states",
+      "executeOnce": true,
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-1",
+          "name": "HA (local)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Code: build rows — WF1\n// Input: items from \"HTTP GET: HA states\"\n// Output: update entities of add-ons, HACS and system components,\n// each with its class and version delta.\n\nconst CORE = {\n  'update.home_assistant_core_update': 'core',\n  'update.home_assistant_operating_system_update': 'os',\n  'update.home_assistant_supervisor_update': 'supervisor',\n};\n\nconst cls = JSON.parse($('HTTP POST: HA classify entities').first().json.data);\nconst hassio = new Set(cls.hassio || []);\nconst hacs = new Set(cls.hacs || []);\n\n// Empty lists mean the classification call did not work.\n// Without this guard every add-on and HACS entity would be dropped silently as\n// device firmware; only core, os and supervisor would survive, matched by their\n// fixed entity ids below.\nif (!hassio.size && !hacs.size) {\n  throw new Error('HTTP POST: HA classify entities returned empty lists — classification is unreliable');\n}\n\n// Add-on slug from the device registry: the device of every add-on carries the\n// identifier ('hassio', <slug>). entity_picture (/addons/<slug>/icon) is only the\n// fallback: an add-on without an icon has none (update.hdd_tools_update).\nconst registrySlug = new Map((Array.isArray(cls.slugs) ? cls.slugs : [])\n  .filter(p => Array.isArray(p) && typeof p[0] === 'string' && typeof p[1] === 'string' && p[1])\n  .map(p => [p[0], p[1]]));\nconst slugStats = { registry: 0, picture: 0, none: 0, mismatch: [] };\n\nfunction semver(a, b) {\n  const p = v => (String(v ?? '').match(/\\d+/g) || []).slice(0, 3).map(Number);\n  const x = p(a), y = p(b);\n  if (!x.length || !y.length) return 'unknown';\n  while (x.length < 3) x.push(0);\n  while (y.length < 3) y.push(0);\n  if (y[0] !== x[0]) return 'major';\n  if (y[1] !== x[1]) return 'minor';\n  if (y[2] !== x[2]) return 'patch';\n  return 'same';\n}\n\n// Core and Supervisor use calendar versioning: YEAR.MONTH.patch.\n// Skipping two or more monthly releases accumulates the breaking changes of\n// several releases at once, so we treat that as major: such an update must\n// never pass through a shortcut and always goes to a human.\nfunction calverDelta(a, b) {\n  const p = v => (String(v ?? '').match(/\\d+/g) || []).slice(0, 3).map(Number);\n  const x = p(a), y = p(b);\n  if (x.length < 2 || y.length < 2) return 'unknown';\n  const months = (y[0] - x[0]) * 12 + (y[1] - x[1]);\n  if (months <= 0) return (y[2] ?? 0) !== (x[2] ?? 0) ? 'patch' : 'same';\n  return months === 1 ? 'minor' : 'major';\n}\n\nconst out = [];\nlet skipped = 0;\n\nfor (const item of $input.all()) {\n  const s = item.json;\n  const eid = s.entity_id || '';\n  if (!eid.startsWith('update.')) continue;\n\n  // The class comes from integration membership, not from the shape of the\n  // version string. Everything else is device firmware and stays out of the pipeline.\n  const klass = CORE[eid] || (hacs.has(eid) ? 'hacs' : (hassio.has(eid) ? 'addon' : null));\n  if (!klass) { skipped++; continue; }\n\n  const a = s.attributes || {};\n\n  const pictureSlug = (String(a.entity_picture || '').match(/\\/addons\\/([^/]+)\\//) || [])[1] || '';\n  let slug = pictureSlug;\n  if (klass === 'addon') {\n    const fromRegistry = registrySlug.get(eid) || '';\n    slug = fromRegistry || pictureSlug;\n    slugStats[fromRegistry ? 'registry' : (pictureSlug ? 'picture' : 'none')]++;\n    if (fromRegistry && pictureSlug && fromRegistry !== pictureSlug) {\n      slugStats.mismatch.push(`${eid}: ${fromRegistry} vs ${pictureSlug}`);\n    }\n  }\n\n  out.push({\n    json: {\n      // table columns\n      EntityId: eid,\n      FriendlyName: a.friendly_name || a.title || '',\n      UpdateClass: klass,\n      Slug: slug,\n      InstalledVersion: a.installed_version ?? '',\n      TargetVersion: a.latest_version ?? '',\n      SemverDelta: (klass === 'core' || klass === 'supervisor')\n        ? calverDelta(a.installed_version, a.latest_version)\n        : semver(a.installed_version, a.latest_version),\n      SupportsBackup: !!(a.supported_features & 8),\n      ReleaseUrl: a.release_url ?? '',\n      // internal fields, never written to the table\n      _pending: s.state === 'on',\n      // Explicit \"no update available\". An update entity can also report\n      // 'unavailable' / 'unknown' during HA restarts, and that must not be\n      // mistaken for \"the update is gone\" — see 'Code: diff rows'.\n      _gone: s.state === 'off',\n      // Skip in the HA UI: the entity turns off although the offered version is\n      // not installed; HA keeps it in skipped_version (history §8 item 21).\n      _skipped: s.state === 'off' && a.skipped_version != null\n        && a.skipped_version === a.latest_version && a.installed_version !== a.latest_version,\n      _state: s.state,\n      _inProgress: !!a.in_progress,\n      _autoUpdate: !!a.auto_update,\n    },\n  });\n}\n\nconsole.log(`Build rows: ${out.length} tracked, ${skipped} device firmware entities filtered out`);\nconsole.log(`Build rows: add-on slugs ${JSON.stringify(slugStats)}`);\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        0
+      ],
+      "id": "ce4a2bd7-91fe-433f-8202-6ec2a5e7975a",
+      "name": "Code: build rows"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "HassUpdates",
+          "mode": "name"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ],
+      "id": "0991a386-6c1d-4183-abc0-b471af9e56ba",
+      "name": "Table: get all",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Code: diff rows — WF1\n// Compares the HA state (input) against the table content and emits actions only.\n// The last item is always a heartbeat, so a run in which nothing changed still\n// leaves a trace outside n8n.\n\nconst NOW_MS = Date.now();\nconst NOW = new Date(NOW_MS).toISOString();\n\n// Rows the poller may still close.\n// 'analyzing' is kept for backwards compatibility with older rows: the status\n// was retired when WF2 was designed and is no longer written by any run.\n// 'approved' is here by owner decision: the row waits for the Installer, and if\n// HA moves to another target or the update is installed by hand in the meantime,\n// the poller closes the row. The compare-and-set filter on the update nodes keeps\n// that safe against an Installer transition in the same second.\nconst OPEN = new Set(['discovered', 'analyzing', 'waiting', 'awaiting_approval', 'approved']);\n\n// These statuses are owned by the Installer and the Verifier — the poller must not touch them.\nconst BUSY = new Set(['installing', 'verifying']);\n\n// A pair (entity, target version) is not offered again while a row of it is live\n// or was declined by a human. Terminal rows that are NOT listed here — done,\n// failed, resolved_externally, skipped_externally, superseded, gone — let the pair\n// come back: after a rollback from a backup HA offers the same version again, after\n// an undone skip in the HA UI too, and an update the pipeline can never see again is\n// worse than a repeated row.\nconst BLOCKING = new Set([...OPEN, ...BUSY, 'skipped']);\n\n// A row in installing/verifying blocks its entity completely, new versions\n// included. HASS Updates 4 · Install and verify times such a row out after 60\n// minutes; the heartbeat count is the second signal in case it does not.\nconst STUCK_BUSY_HOURS = 6;\n\n// Orphan detection needs a healthy run: a truncated /api/states answer must not\n// look like \"every add-on was removed\".\nconst MIN_TRACKED_FOR_ORPHANS = 10;\n\nconst tracked = $input.all().length;\n\n// On an empty table the node returns a single item with {} — filter it out by key.\nconst existing = $('Table: get all').all()\n  .map(i => i.json)\n  .filter(r => r && r.EntityId);\n\nconst byEntity = new Map();\nconst blockedPairs = new Set();\nfor (const r of existing) {\n  if (BLOCKING.has(r.Status)) blockedPairs.add(`${r.EntityId}|${r.TargetVersion}`);\n  if (!byEntity.has(r.EntityId)) byEntity.set(r.EntityId, []);\n  byEntity.get(r.EntityId).push(r);\n}\n\nconst COLUMNS = ['EntityId', 'FriendlyName', 'UpdateClass', 'Slug', 'InstalledVersion',\n                 'TargetVersion', 'SemverDelta', 'SupportsBackup', 'ReleaseUrl'];\n\n// Release line of a version. HAOS versions are major.minor where the second\n// component is the bugfix level (18.2 -> 18.3), so for 'os' the line is the\n// first component only; everything else uses major.minor.\nfunction versionLine(v, klass) {\n  const p = (String(v ?? '').match(/\\d+/g) || []).map(Number);\n  if (!p.length) return null;\n  return klass === 'os' ? String(p[0]) : p.slice(0, 2).join('.');\n}\n\n// Start of the aging window for a new row: the oldest row of the same entity in\n// the same release line. A hotfix inside the line continues the window instead of\n// restarting it — without this core and the fast-moving add-ons never age out.\n// FirstSeen keeps its meaning: when this exact version showed up.\nfunction agingFrom(rows, klass, target) {\n  const line = versionLine(target, klass);\n  if (!line) return NOW;\n  let earliest = null;\n  for (const r of rows) {\n    if (versionLine(r.TargetVersion, klass) !== line) continue;\n    const ms = new Date(r.AgingFrom || r.FirstSeen || '').getTime();\n    if (Number.isFinite(ms) && (earliest === null || ms < earliest)) earliest = ms;\n  }\n  return earliest === null ? NOW : new Date(earliest).toISOString();\n}\n\nconst actions = [];\nconst liveEntities = new Set();\nconst liveClasses = new Set();\nconst unstableSeen = [];\nlet noop = 0;\nlet unstable = 0;\nlet reopened = 0;\n\nfor (const item of $input.all()) {\n  const cur = item.json;\n  liveEntities.add(cur.EntityId);\n  liveClasses.add(cur.UpdateClass);\n\n  const rows = byEntity.get(cur.EntityId) || [];\n  const open = rows.filter(r => OPEN.has(r.Status));\n\n  // An installation is running — either ours (the Installer) or started by hand in HA.\n  if (rows.some(r => BUSY.has(r.Status)) || cur._inProgress) { noop++; continue; }\n\n  if (!cur._pending) {\n    // Only an explicit 'off' means the update is really gone.\n    // 'unavailable' / 'unknown' show up while HA or Supervisor is restarting.\n    if (!cur._gone) {\n      unstable++;\n      if (unstableSeen.length < 10) unstableSeen.push(`${cur.EntityId}=${cur._state}`);\n      continue;\n    }\n\n    // The update is no longer offered by HA: installed outside the pipeline, gone,\n    // or skipped with Skip in the HA UI (history §8 item 21). A skip is the owner's\n    // \"no\" for that exact version: its row becomes skipped_externally, which does not\n    // block the pair, so undoing the skip in HA brings the update back. A row of an\n    // older target was overtaken by the skipped version and is superseded.\n    for (const r of open) {\n      if (cur._skipped && r.TargetVersion !== cur.TargetVersion) {\n        actions.push({ json: { _action: 'supersede', _rowId: r.id, _expectedStatus: r.Status,\n          EntityId: r.EntityId, FriendlyName: r.FriendlyName, TargetVersion: r.TargetVersion } });\n        continue;\n      }\n      actions.push({ json: { _action: 'resolve', _rowId: r.id, _expectedStatus: r.Status,\n        _resolvedStatus: cur._skipped ? 'skipped_externally' : 'resolved_externally',\n        EntityId: r.EntityId, FriendlyName: r.FriendlyName, TargetVersion: r.TargetVersion } });\n    }\n    if (!open.length) noop++;\n    continue;\n  }\n\n  // The update is offered. Open rows for other target versions are closed as stale.\n  for (const r of open) {\n    if (r.TargetVersion !== cur.TargetVersion) {\n      actions.push({ json: { _action: 'supersede', _rowId: r.id, _expectedStatus: r.Status,\n        EntityId: r.EntityId, FriendlyName: r.FriendlyName, TargetVersion: r.TargetVersion } });\n    }\n  }\n\n  const pair = `${cur.EntityId}|${cur.TargetVersion}`;\n  if (blockedPairs.has(pair)) { noop++; continue; }\n  // The pair has been in the table before but is closed in a way that allows a\n  // comeback — worth counting, it usually means a rollback.\n  if (rows.some(r => r.TargetVersion === cur.TargetVersion)) reopened++;\n\n  const payload = {};\n  for (const c of COLUMNS) payload[c] = cur[c];\n  payload.Status = 'discovered';\n  payload.FirstSeen = NOW;\n  payload.AgingFrom = agingFrom(rows, cur.UpdateClass, cur.TargetVersion);\n  payload.AutoUpdate = !!cur._autoUpdate;\n  actions.push({ json: { _action: 'insert', ...payload } });\n}\n\n// Rows whose entity is no longer in HA at all: add-on removed, entity renamed.\n// Nobody else closes them, so they would stay open for ever.\nconst orphanCheck = tracked >= MIN_TRACKED_FOR_ORPHANS;\nlet orphanHeld = 0;\nif (orphanCheck) {\n  for (const r of existing) {\n    if (!OPEN.has(r.Status) || liveEntities.has(r.EntityId)) continue;\n    // An integration that failed to load takes all of its entities with it. One\n    // broken HACS or Supervisor run must not close every row of that class.\n    if (!liveClasses.has(r.UpdateClass)) { orphanHeld++; continue; }\n    actions.push({ json: { _action: 'orphan', _rowId: r.id, _expectedStatus: r.Status,\n      EntityId: r.EntityId, FriendlyName: r.FriendlyName, TargetVersion: r.TargetVersion } });\n  }\n}\n\n// Collapse duplicate actions within one run.\n// insert-actions are keyed by entity+version: N copies of one HA entity would\n// otherwise produce N identical inserts (the DB check cannot catch them —\n// all copies are equally \"new\").\n// supersede/resolve/orphan-actions target one specific table row and must NOT be\n// collapsed across rows: every row needs its own update.\nconst seen = new Set();\nconst deduped = [];\nfor (const item of actions) {\n  const row = item.json;\n  const key = row._rowId != null\n    ? `${row._action}|${row._rowId}`\n    : `${row._action}|${row.EntityId}|${row.TargetVersion}`;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  deduped.push(item);\n}\n\n// A row nobody moves out of installing/verifying blocks its entity for ever.\nlet stuckBusy = 0;\nfor (const r of existing) {\n  if (!BUSY.has(r.Status)) continue;\n  const ms = new Date(r.updatedAt || r.createdAt || '').getTime();\n  if (!Number.isFinite(ms) || NOW_MS - ms > STUCK_BUSY_HOURS * 3600000) stuckBusy++;\n}\n\nconst count = (a) => deduped.filter(i => i.json._action === a).length;\nconst resolvedAs = (s) => deduped.filter(i => i.json._action === 'resolve' && i.json._resolvedStatus === s).length;\nconst attributes = {\n  tracked,\n  rows_total: existing.length,\n  inserted: count('insert'),\n  superseded: count('supersede'),\n  resolved: resolvedAs('resolved_externally'),\n  skipped_externally: resolvedAs('skipped_externally'),\n  gone: count('orphan'),\n  unchanged: noop,\n  unstable,\n  unstable_entities: unstableSeen,\n  reopened,\n  stuck_busy: stuckBusy,\n  orphan_check: orphanCheck,\n  orphan_held: orphanHeld,\n};\n\nconsole.log(`Diff rows: ${deduped.length} actions ${JSON.stringify(attributes)}`);\n\n// The heartbeat is not an action and never takes part in the dedup above.\ndeduped.push({ json: { _action: 'heartbeat', ts: NOW, attributes } });\n\nreturn deduped;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        0
+      ],
+      "id": "dd6c634d-86cb-466d-a611-03a9f8a12f26",
+      "name": "Code: diff rows"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "HassUpdates",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json._rowId }}"
+            },
+            {
+              "keyName": "Status",
+              "keyValue": "={{ $json._expectedStatus }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Status": "superseded"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "EntityId",
+              "displayName": "EntityId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FriendlyName",
+              "displayName": "FriendlyName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "UpdateClass",
+              "displayName": "UpdateClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Slug",
+              "displayName": "Slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "InstalledVersion",
+              "displayName": "InstalledVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "TargetVersion",
+              "displayName": "TargetVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SemverDelta",
+              "displayName": "SemverDelta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SupportsBackup",
+              "displayName": "SupportsBackup",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "ReleaseUrl",
+              "displayName": "ReleaseUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FirstSeen",
+              "displayName": "FirstSeen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SnoozeUntil",
+              "displayName": "SnoozeUntil",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AnalysisAttempts",
+              "displayName": "AnalysisAttempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Signals",
+              "displayName": "Signals",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Verdict",
+              "displayName": "Verdict",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Risk",
+              "displayName": "Risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Reasons",
+              "displayName": "Reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SourcesCount",
+              "displayName": "SourcesCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AnalyzedAt",
+              "displayName": "AnalyzedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "TgMessageId",
+              "displayName": "TgMessageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "DecisionBy",
+              "displayName": "DecisionBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "InstalledAt",
+              "displayName": "InstalledAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "BackupSlug",
+              "displayName": "BackupSlug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "VerifyResult",
+              "displayName": "VerifyResult",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Error",
+              "displayName": "Error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AgingFrom",
+              "displayName": "AgingFrom",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AutoUpdate",
+              "displayName": "AutoUpdate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        -48
+      ],
+      "id": "7ac5cd00-9b80-45cb-b6fe-f9679aec1646",
+      "name": "Table: mark superseded"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "HassUpdates",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json._rowId }}"
+            },
+            {
+              "keyName": "Status",
+              "keyValue": "={{ $json._expectedStatus }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Status": "={{ $json._resolvedStatus || 'resolved_externally' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "EntityId",
+              "displayName": "EntityId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FriendlyName",
+              "displayName": "FriendlyName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "UpdateClass",
+              "displayName": "UpdateClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Slug",
+              "displayName": "Slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "InstalledVersion",
+              "displayName": "InstalledVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "TargetVersion",
+              "displayName": "TargetVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SemverDelta",
+              "displayName": "SemverDelta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SupportsBackup",
+              "displayName": "SupportsBackup",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "ReleaseUrl",
+              "displayName": "ReleaseUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FirstSeen",
+              "displayName": "FirstSeen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SnoozeUntil",
+              "displayName": "SnoozeUntil",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AnalysisAttempts",
+              "displayName": "AnalysisAttempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Signals",
+              "displayName": "Signals",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Verdict",
+              "displayName": "Verdict",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Risk",
+              "displayName": "Risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Reasons",
+              "displayName": "Reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SourcesCount",
+              "displayName": "SourcesCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AnalyzedAt",
+              "displayName": "AnalyzedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "TgMessageId",
+              "displayName": "TgMessageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "DecisionBy",
+              "displayName": "DecisionBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "InstalledAt",
+              "displayName": "InstalledAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "BackupSlug",
+              "displayName": "BackupSlug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "VerifyResult",
+              "displayName": "VerifyResult",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Error",
+              "displayName": "Error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AgingFrom",
+              "displayName": "AgingFrom",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AutoUpdate",
+              "displayName": "AutoUpdate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        112
+      ],
+      "id": "0834acea-013d-473d-8c04-b35bfca9951f",
+      "name": "Table: mark resolved"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "7694674f-ba39-4d73-b241-69b604d091bf",
+                    "leftValue": "={{ $json._action }}",
+                    "rightValue": "insert",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "insert"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "2093058b-099b-413a-aa10-fb727103bc9e",
+                    "leftValue": "={{ $json._action }}",
+                    "rightValue": "supersede",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "supersede"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "91171b57-f945-446d-b8a7-ec787f7e3fc9",
+                    "leftValue": "={{ $json._action }}",
+                    "rightValue": "resolve",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "resolve"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "0f1a4c62-4d1e-4f3a-9a77-2c1c8f6d5b41",
+                    "leftValue": "={{ $json._action }}",
+                    "rightValue": "orphan",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "orphan"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "5b8e1d77-6a2f-4a0c-bb19-7d3e9f2a4c58",
+                    "leftValue": "={{ $json._action }}",
+                    "rightValue": "heartbeat",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "heartbeat"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1616,
+        -64
+      ],
+      "id": "8ab2adef-5745-41c1-8c0a-017968c82817",
+      "name": "Switch: route action"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "HassUpdates",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "EntityId": "={{ $json.EntityId }}",
+            "FriendlyName": "={{ $json.FriendlyName }}",
+            "UpdateClass": "={{ $json.UpdateClass }}",
+            "Slug": "={{ $json.Slug }}",
+            "InstalledVersion": "={{ $json.InstalledVersion }}",
+            "TargetVersion": "={{ $json.TargetVersion }}",
+            "SemverDelta": "={{ $json.SemverDelta }}",
+            "SupportsBackup": "={{ $json.SupportsBackup }}",
+            "ReleaseUrl": "={{ $json.ReleaseUrl }}",
+            "FirstSeen": "={{ $json.FirstSeen }}",
+            "AgingFrom": "={{ $json.AgingFrom }}",
+            "AutoUpdate": "={{ $json.AutoUpdate }}",
+            "Status": "={{ $json.Status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "EntityId",
+              "displayName": "EntityId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "FriendlyName",
+              "displayName": "FriendlyName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "UpdateClass",
+              "displayName": "UpdateClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Slug",
+              "displayName": "Slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "InstalledVersion",
+              "displayName": "InstalledVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "TargetVersion",
+              "displayName": "TargetVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SemverDelta",
+              "displayName": "SemverDelta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SupportsBackup",
+              "displayName": "SupportsBackup",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ReleaseUrl",
+              "displayName": "ReleaseUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "FirstSeen",
+              "displayName": "FirstSeen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SnoozeUntil",
+              "displayName": "SnoozeUntil",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AnalysisAttempts",
+              "displayName": "AnalysisAttempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Signals",
+              "displayName": "Signals",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Verdict",
+              "displayName": "Verdict",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Risk",
+              "displayName": "Risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Reasons",
+              "displayName": "Reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SourcesCount",
+              "displayName": "SourcesCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AnalyzedAt",
+              "displayName": "AnalyzedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "TgMessageId",
+              "displayName": "TgMessageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "DecisionBy",
+              "displayName": "DecisionBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "InstalledAt",
+              "displayName": "InstalledAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "BackupSlug",
+              "displayName": "BackupSlug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "VerifyResult",
+              "displayName": "VerifyResult",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Error",
+              "displayName": "Error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AgingFrom",
+              "displayName": "AgingFrom",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AutoUpdate",
+              "displayName": "AutoUpdate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        -208
+      ],
+      "id": "9aa36fe1-c477-49a3-8275-a76bf20e9ebc",
+      "name": "Table: insert new"
+    },
+    {
+      "parameters": {
+        "errorMessage": "Code: diff rows produced an unknown _action."
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        624
+      ],
+      "id": "cd1b6477-380d-4943-b221-9f6d1f52be0f",
+      "name": "Fail: unknown action"
+    },
+    {
+      "parameters": {},
+      "id": "c7293d6d-19ab-4191-84ae-a0e991573f01",
+      "name": "Skip: row inserted",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2176,
+        -208
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "4d32dced-a783-4428-b4c4-12270218a53c",
+      "name": "Skip: row superseded",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2176,
+        -48
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "9e6d6234-75fa-4836-aa54-e76354db54a5",
+      "name": "Skip: row resolved",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2176,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "HassUpdates",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json._rowId }}"
+            },
+            {
+              "keyName": "Status",
+              "keyValue": "={{ $json._expectedStatus }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Status": "gone"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "EntityId",
+              "displayName": "EntityId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FriendlyName",
+              "displayName": "FriendlyName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "UpdateClass",
+              "displayName": "UpdateClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Slug",
+              "displayName": "Slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "InstalledVersion",
+              "displayName": "InstalledVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "TargetVersion",
+              "displayName": "TargetVersion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SemverDelta",
+              "displayName": "SemverDelta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SupportsBackup",
+              "displayName": "SupportsBackup",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "ReleaseUrl",
+              "displayName": "ReleaseUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "FirstSeen",
+              "displayName": "FirstSeen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SnoozeUntil",
+              "displayName": "SnoozeUntil",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AnalysisAttempts",
+              "displayName": "AnalysisAttempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Signals",
+              "displayName": "Signals",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Verdict",
+              "displayName": "Verdict",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Risk",
+              "displayName": "Risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Reasons",
+              "displayName": "Reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "SourcesCount",
+              "displayName": "SourcesCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AnalyzedAt",
+              "displayName": "AnalyzedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "TgMessageId",
+              "displayName": "TgMessageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "DecisionBy",
+              "displayName": "DecisionBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "InstalledAt",
+              "displayName": "InstalledAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "BackupSlug",
+              "displayName": "BackupSlug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "VerifyResult",
+              "displayName": "VerifyResult",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Error",
+              "displayName": "Error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AgingFrom",
+              "displayName": "AgingFrom",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AutoUpdate",
+              "displayName": "AutoUpdate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7acc129f-52b4-4893-8d22-74788a0beb35",
+      "name": "Table: mark gone",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        256
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "9ab85bdc-e3c2-4b8f-b506-8199fcf3f2d9",
+      "name": "Skip: row gone",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2176,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://homeassistant:8123/api/services/input_datetime/set_datetime",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ entity_id: 'input_datetime.hass_updates_last_poll', timestamp: Math.floor(Date.now() / 1000) }) }}",
+        "options": {
+          "allowUnauthorizedCerts": true
+        }
+      },
+      "id": "8cfba32c-ee5d-405f-b91a-32313a3e4811",
+      "name": "HTTP POST: HA poller timestamp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1920,
+        416
+      ],
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-1",
+          "name": "HA (local)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://homeassistant:8123/api/states/sensor.hass_updates_poller",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ state: $('Code: diff rows').last().json.ts, attributes: { device_class: 'timestamp', friendly_name: 'HASS updates poller', ...$('Code: diff rows').last().json.attributes } }) }}",
+        "options": {
+          "allowUnauthorizedCerts": true
+        }
+      },
+      "id": "3c252ab6-7193-4e3c-8c8a-b04f44835d55",
+      "name": "HTTP POST: HA poller heartbeat",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2176,
+        416
+      ],
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-1",
+          "name": "HA (local)"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "da66de24-ffa7-4962-8eec-81aca09c66b4",
+      "name": "Skip: heartbeat sent",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        416
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Table: get all": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: HA states",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: build rows": {
+      "main": [
+        [
+          {
+            "node": "Code: diff rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: diff rows": {
+      "main": [
+        [
+          {
+            "node": "Switch: route action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch: route action": {
+      "main": [
+        [
+          {
+            "node": "Table: insert new",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Table: mark superseded",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Table: mark resolved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Table: mark gone",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP POST: HA poller timestamp",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail: unknown action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger: daily poll": {
+      "main": [
+        [
+          {
+            "node": "HTTP POST: HA classify entities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: insert new": {
+      "main": [
+        [
+          {
+            "node": "Skip: row inserted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: mark superseded": {
+      "main": [
+        [
+          {
+            "node": "Skip: row superseded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: mark resolved": {
+      "main": [
+        [
+          {
+            "node": "Skip: row resolved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: mark gone": {
+      "main": [
+        [
+          {
+            "node": "Skip: row gone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP POST: HA poller timestamp": {
+      "main": [
+        [
+          {
+            "node": "HTTP POST: HA poller heartbeat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP POST: HA poller heartbeat": {
+      "main": [
+        [
+          {
+            "node": "Skip: heartbeat sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP POST: HA classify entities": {
+      "main": [
+        [
+          {
+            "node": "Table: get all",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA states": {
+      "main": [
+        [
+          {
+            "node": "Code: build rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "workflow-or-table-id-7"
+  },
+  "versionId": "fd610e4b-4a6c-4f50-835c-e310e9899592",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [],
+  "id": "workflow-or-table-id-2",
+  "tags": []
+}

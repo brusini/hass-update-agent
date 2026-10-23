@@ -1,0 +1,106 @@
+'use strict';
+// Fixtures for HASS Updates 4 · Install and verify. The row follows HassUpdates row 2925 (plex, approved by the WF3 live press 3043);
+// the entity follows /api/states/update.plex_media_server_update.
+
+const { loadWorkflow } = require('../n8n-code-harness');
+
+const WF = loadWorkflow('hass-updates-4.json');
+// 12:00 Europe/Berlin (CEST): inside the install window.
+const NOW = '2026-09-22T10:00:00.000Z';
+
+function row(over = {}) {
+  return {
+    id: 2925,
+    EntityId: 'update.plex_media_server_update',
+    FriendlyName: 'Plex Media Server Update',
+    UpdateClass: 'addon',
+    Slug: 'a0d7b954_plex',
+    InstalledVersion: '4.1.0',
+    TargetVersion: '4.1.1',
+    SupportsBackup: true,
+    Status: 'approved',
+    DecisionBy: 'user',
+    TgMessageId: 14,
+    InstalledAt: null,
+    BackupSlug: null,
+    VerifyResult: null,
+    Error: null,
+    createdAt: '2026-09-02T06:00:04.000Z',
+    updatedAt: '2026-09-22T09:10:00.000Z',
+    ...over,
+  };
+}
+
+function entity({ state = 'on', installed = '4.1.0', latest = '4.1.1', inProgress = false, features = 25 } = {}) {
+  return {
+    entity_id: 'update.plex_media_server_update',
+    state,
+    attributes: {
+      auto_update: false,
+      installed_version: installed,
+      in_progress: inProgress,
+      latest_version: latest,
+      release_summary: null,
+      release_url: null,
+      skipped_version: null,
+      title: 'Plex Media Server',
+      supported_features: features,
+      friendly_name: 'Plex Media Server Update',
+      entity_picture: '/api/hassio/addons/a0d7b954_plex/icon',
+    },
+    last_changed: '2026-09-22T09:00:00.000Z',
+  };
+}
+
+/** Item of an HTTP node with continueRegularOutput after a failed call. */
+const httpError = (message, code) => ({ error: { message, ...(code ? { code } : {}) } });
+
+const addonInfo = (state = 'started') => ({ result: 'ok', data: { slug: 'a0d7b954_plex', state, version: '4.1.1' } });
+
+// ── core (history §8 item 40) ──
+// The row follows HassUpdates row 2970 (core, closed 29.09); the entity and /api/config follow probe run 4415.
+
+function coreRow(over = {}) {
+  return row({
+    id: 2970,
+    EntityId: 'update.home_assistant_core_update',
+    FriendlyName: 'Home Assistant Core Update',
+    UpdateClass: 'core',
+    Slug: '',
+    InstalledVersion: '2026.9.4',
+    TargetVersion: '2026.9.5',
+    TgMessageId: 40,
+    Signals: JSON.stringify({ update_class: 'core', loaded_components: ['alarmo', 'hacs', 'http', 'mqtt', 'sonoff', 'xiaomi_miio'] }),
+    ...over,
+  });
+}
+
+function coreEntity({ state = 'on', installed = '2026.9.4', latest = '2026.9.5', inProgress = false, lastChanged = '2026-09-22T09:00:00.000Z' } = {}) {
+  return {
+    entity_id: 'update.home_assistant_core_update',
+    state,
+    attributes: {
+      auto_update: false,
+      installed_version: installed,
+      in_progress: inProgress,
+      latest_version: latest,
+      release_url: 'https://www.home-assistant.io/latest-release-notes/',
+      skipped_version: null,
+      title: 'Home Assistant Core',
+      update_percentage: null,
+      supported_features: 15,
+      friendly_name: 'Home Assistant Core Update',
+    },
+    last_changed: lastChanged,
+    last_updated: lastChanged,
+  };
+}
+
+/** GET /api/config, reduced to what Code: check verify reads. */
+function haConfig({ state = 'RUNNING', version = '2026.9.5', recovery = false, safe = false,
+  components = ['alarmo', 'alarmo.alarm_control_panel', 'hacs', 'hacs.update', 'http', 'mqtt', 'mqtt.sensor', 'sonoff',
+    'sonoff.switch', 'xiaomi_miio', 'xiaomi_miio.vacuum'] } = {}) {
+  return { components, recovery_mode: recovery, safe_mode: safe, state, version, time_zone: 'Europe/Berlin' };
+}
+
+module.exports = { WF, NOW, row, entity, httpError, addonInfo, coreRow, coreEntity, haConfig };
