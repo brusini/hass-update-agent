@@ -551,7 +551,7 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     instance without HTTPS on HA loses only the log check unless it sets `HASS_UPDATES_HA_URL`.
     Evidence: probe 27.10 on the home instance (WebSocket `auth/current_user`: Supervisor, admin; `update.install` on a missing
     entity 200; the add-on log 403), mock runs 7949 (WF2), 7950 (WF1), 7951 (WF4); `lint.test.js`.
-85. **Add-on options in executions; no `URL` in the Code node.** `open` · 27.10.2026
+85. **Add-on options in executions; no `URL` in the Code node.** `closed` · 27.10.2026
     Context: the first run of HASS Updates 0 · Setup check (7962) showed two faults. `/addons/self/info` returns the
     add-on's `options` — for n8n `env_vars_list` with every token and password — and n8n kept the whole answer of
     the HTTP Request node in the execution. WF2 and WF4 call `/addons/<slug>/info` the same way, so every WF2 run that
@@ -566,7 +566,8 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     the Supervisor store API has no `options` but lacks `state`, `auto_update` and `changelog`. The test harness
     runs code in a vm context with the globals of the task runner; the lint bans `URL`, `URLSearchParams`, `fetch`,
     `structuredClone`, `crypto` in Code nodes and HTTP Request calls to `/addons/`.
-    Open: publish; the owner deletes runs 7962, 7050, 7182, 7715, 7848.
+    Closed: published 27.10 (WF2 `2d8f7fae`, WF4 `a8d3dba6`). The runs that still hold options (7962, 7050,
+    7182, 7715, 7848) are left to the 14-day pruning of n8n, the last by 10.11 (owner, 27.10).
     Evidence: runs 7962, 7971 (setup check 21 of 21), 7972 (WF2 mock: `_offDomain` and the card), 7976 and 7977
     (WF2 and WF4 mocks: `Code: read addon info` called the Supervisor for Glances and passed on the seven fields,
     no `contextData`; the core row got `{ error }` without a call); the task runner
@@ -624,3 +625,7 @@ milestones (workflow "—"). The reasons are in the items cited.
 | 23.10.2026 | WF1–WF5 | Data Table nodes pick their table by name: `HassUpdates`, `HassVerdicts`, `HassAudits` (mock run 7422); no table or project id in the exports | WF1 `fd610e4b`, WF2 `01ec68fd`, WF3 `b587e710`, WF4 `3f278387`, WF5 `0357228e` |
 | 23.10.2026 | — | HA package: the three helpers and the silence automation in one file, one notification instead of a new one every hour (§8 item 83) | — |
 | 27.10.2026 | WF1, WF2, WF4 | HA calls through the Supervisor proxy (12 nodes, `$env.SUPERVISOR_TOKEN`); the add-on log keeps `HA (local)` with `HASS_UPDATES_HA_URL` (§8 item 84; mock runs 7949–7951) | WF1 `7c7f2a95`, WF2 `d5f3b1b5`, WF4 `1231ca07` |
+| 27.10.2026 | — | Deployment guide `deploy.md`; `scripts/create-tables.js` creates the Data Tables through the n8n API from `deploy/data-tables.json` | — |
+| 27.10.2026 | WF0 | New: HASS Updates 0 · Setup check, run by hand: creates the tables and checks the settings, HA, GitHub, Anthropic and Telegram, 21 rows with a fix for every gap (§8 item 85; run 7971) | — (run by hand; `e6fa435c`) |
+| 27.10.2026 | WF2–WF5 | `Code: pick locale` with the `setup.*` texts; WF2 reads hosts without `URL`, so the off-domain detector fires and the card labels links by host (§8 item 85; mock run 7972); `ConfigHash` changed (`Code: validate verdict`) | WF2 `bda0c41d`, WF3 `792f6976`, WF4 `4bbe367f`, WF5 `780e2ac7` |
+| 27.10.2026 | WF2, WF4 | `Code: read addon info` replaces `HTTP GET: Supervisor addon info`: only seven fields pass on, the add-on options no longer land in the executions (§8 item 85; mock runs 7976, 7977) | WF2 `2d8f7fae`, WF4 `a8d3dba6` |
