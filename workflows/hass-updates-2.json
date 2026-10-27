@@ -253,32 +253,6 @@
     },
     {
       "parameters": {
-        "url": "https://homeassistant:8123/api/config",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpBearerAuth",
-        "options": {
-          "allowUnauthorizedCerts": true
-        }
-      },
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        -800,
-        0
-      ],
-      "id": "21db6663-d790-4bbf-9d34-1f96e4929050",
-      "name": "HTTP GET: HA config",
-      "executeOnce": false,
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "httpBearerAuth": {
-          "id": "credential-id-1",
-          "name": "HA (local)"
-        }
-      }
-    },
-    {
-      "parameters": {
         "mode": "runOnceForEachItem",
         "jsCode": "// ── WF2 · Code: build signals ────────────────────────────────────────────────\n// Collect every deterministic fact about this update into one object.\n// Hard rule: a failed call yields null, never 0 — \"no data\" must never be\n// indistinguishable from \"checked, all clean\".\n\nfunction fromNode(name) {                  // node may have failed or not run\n  try { return $(name).item.json; } catch (e) { return null; }\n}\n\nconst row  = $('Code: resolve repo').item.json;\nconst relA = fromNode('HTTP GET: GitHub release');        // plain tag, e.g. 2026.9.1\nconst relB = fromNode('HTTP GET: GitHub release v-tag');  // v-prefixed tag, e.g. v4.0.2\nconst meta = fromNode('HTTP GET: GitHub repo meta');\nconst srch = fromNode('HTTP GET: GitHub search issues');\nconst clog = fromNode('HTTP GET: GitHub addon changelog');   // raw CHANGELOG.md; 404 → error item\nconst list = fromNode('HTTP GET: GitHub releases');          // raw JSON text of the last 100 releases\nconst blogPlan = fromNode('Code: find blog post');           // core: which release blog post was fetched\nconst blog = fromNode('HTTP GET: HA blog post');             // core: raw source of that post\n// HTTP GET: HA config runs once at the start of the run, before the table is\n// read; its single item serves every row, so it is read with first(), not the\n// paired item.\nconst conf = (() => { try { return $('HTTP GET: HA config').first().json; } catch (e) { return null; } })();\n\nconst DAY = 86400000;\nconst now = Date.now();\nconst daysSince = (d) => {\n  const t = d ? new Date(d).getTime() : NaN;\n  return Number.isFinite(t) ? Math.floor((now - t) / DAY) : null;\n};\n\n// presence of a payload field, not the HTTP status: survives n8n version drift\nconst hasTag = (r) => Boolean(r && r.tag_name);\nconst rel = hasTag(relA) ? relA : (hasTag(relB) ? relB : null);\n\n// No release: the sections of the add-on's CHANGELOG.md from the target version down\n// to the installed one, skipped versions included (history §8 item 34). Headings like\n// \"## 7.1.1\", \"## [7.1.1] - 2026-09-10\", \"## v7.1.1 (…)\". The installed version not\n// listed: everything below the target, cut to the notes limit like any release.\nfunction changelogNotes(text, target, installed) {\n  if (typeof text !== 'string' || !text.trim()) return null;\n  const bare = (v) => String(v || '').trim().replace(/^v/i, '');\n  const heads = [];\n  const re = /^##[ \\t]+\\[?v?(\\d[^\\s\\])]*)/gm;\n  let m;\n  while ((m = re.exec(text)) !== null) heads.push({ version: m[1], at: m.index });\n  const from = heads.findIndex(h => h.version === bare(target));\n  if (from < 0) return null;\n  const stop = heads.findIndex((h, i) => i > from && h.version === bare(installed));\n  const end = stop >= 0 ? heads[stop].at : text.length;\n  return text.slice(heads[from].at, end).trim() || null;\n}\nconst clogText  = clog && typeof clog.data === 'string' ? clog.data : null;\nconst clogNotes = rel ? null : changelogNotes(clogText, row.TargetVersion, row.InstalledVersion);\nconst releaseSource = rel ? 'release' : (clogNotes ? 'changelog' : null);\nconst releaseFound = Boolean(releaseSource);\nconst repoFound    = Boolean(meta && meta.full_name);\nconst searchOk     = Boolean(srch && typeof srch.total_count === 'number');\n\nconst pushedDays = repoFound ? daysSince(meta.pushed_at) : null;\nconst repoActive = repoFound\n  ? (meta.archived !== true && pushedDays !== null && pushedDays <= 90)\n  : null;\n\n// GitHub follows repo renames on normal endpoints but not in search:\n// always work with the canonical name the API reports back\nconst repoCanonical = repoFound && meta.full_name ? meta.full_name : (row._repo || null);\n\nconst cls = String(row.UpdateClass || '').toLowerCase();\n\nconst clogUrl = clogNotes && repoCanonical\n  ? `https://github.com/${repoCanonical}/blob/${row._addonRef || 'HEAD'}/${row._addonPath ? row._addonPath + '/' : ''}CHANGELOG.md`\n  : null;\n\n// /api/config also carries coordinates and external URLs — take only these two fields\nconst rawComponents = conf && Array.isArray(conf.components) ? conf.components : null;\nconst domains = rawComponents\n  ? [...new Set(rawComponents.map(c => String(c).split('.')[0]))].sort()\n  : null;\nconst wantsComponents = (cls === 'core' || cls === 'os');\nconst loaded = domains ? new Set(domains) : null;\n\n// ── Release notes of every version the update crosses (history §8 items 62, 63) ──\n// Link-reference lines (\"[#123]: https://…\") are ~60% of a core patch body and carry no change: they are dropped.\n// Core: the backward-incompatible changes of the target's minor from the release blog post, then the patch notes of\n// the target's minor, both filtered to the integrations loaded here; one minor per verdict. Other classes: every\n// release after the installed version, newest first, a skipped release from its beginning. Anything the range needs\n// but could not be read goes into release_notes_missing and marks the notes incomplete (release_notes_truncated).\nconst NOTES_LIMIT = 12000;    // the whole text the model gets\nconst SKIPPED_LIMIT = 4000;   // a skipped release, from its beginning (breaking changes come first)\nconst LIST_PAGE = 100;        // per_page of HTTP GET: GitHub releases\n\nconst bare = (v) => String(v || '').trim().replace(/^v/i, '');\nconst nums = (v) => (bare(v).match(/\\d+/g) || []).map(Number);\nfunction cmpVersion(a, b) {\n  const x = nums(a), y = nums(b);\n  for (let i = 0; i < Math.max(x.length, y.length); i++) {\n    const d = (x[i] || 0) - (y[i] || 0);\n    if (d) return d;\n  }\n  return 0;\n}\n// A prerelease is GitHub's flag or a trailing a/b/rc/alpha/beta/dev (\"2026.9.0b9\", \"v1.0.0-beta.1\"); \"2.14.1-1\" is a\n// packaging revision, not a prerelease.\nconst PRE = /(?:a|b|rc|alpha|beta|dev)\\.?\\d*$/i;\nconst isStable = (r) => Boolean(r && r.tag_name) && r.prerelease !== true && r.draft !== true && !PRE.test(bare(r.tag_name));\nconst inRange = (tag) => cmpVersion(tag, row.InstalledVersion) > 0 && cmpVersion(tag, row.TargetVersion) <= 0;\n\nconst relList = (() => {\n  if (!list || typeof list.data !== 'string') return null;\n  try { const a = JSON.parse(list.data); return Array.isArray(a) ? a : null; } catch (e) { return null; }\n})();\nconst stable = relList ? relList.filter(isStable).sort((a, b) => cmpVersion(b.tag_name, a.tag_name)) : null;\n\nconst ATTRIBUTION = /\\s*\\(\\[@[^\\]]+\\](?:\\s*-\\s*\\[#\\d+\\])?\\)/g;          // ([@user] - [#123])\nconst DOC_LINK = /\\s*\\(\\[[^\\]]+ documentation\\]\\)/g;                        // ([KNX documentation])\nconst stripRefs = (t) => String(t || '').split(/\\r?\\n/).filter(l => !/^\\s*\\[[^\\]]+\\]:\\s*\\S/.test(l)).join('\\n').trim();\n// {% term automations %}, {% term \"integration\" \"integrations\" %} (the second word is the form shown)\nconst liquid = (t) => t\n  .replace(/\\{%\\s*term\\s+\"([^\"]+)\"(?:\\s+\"([^\"]+)\")?\\s*%\\}/g, (_, one, shown) => shown || one)\n  .replace(/\\{%\\s*term\\s+([^\\s%\"]+)\\s*%\\}/g, '$1')\n  .replace(/\\{%[^%]*%\\}/g, '');\nconst tidy = (t) => t.replace(/[ \\t]+$/gm, '').replace(/\\n{3,}/g, '\\n\\n').trim();\n\n// Core patch notes: one line per change, tagged \"([mqtt docs])\"; a line stays when one of its integrations is loaded\n// or it names none.\nfunction patchLines(body) {\n  return tidy(stripRefs(body).split('\\n')\n    .filter(l => {\n      const tags = [...l.matchAll(/\\(\\[([a-z0-9_]+) docs\\]\\)/g)].map(m => m[1]);\n      return !tags.length || !loaded || tags.some(t => loaded.has(t));\n    })\n    .map(l => l.replace(ATTRIBUTION, ''))\n    .join('\\n'));\n}\n// A markdown section from its heading to the next heading of the same or a higher level.\nfunction sectionOf(text, heading) {\n  const lines = text.split(/\\r?\\n/);\n  const level = heading.match(/^#+/)[0].length;\n  const start = lines.findIndex(l => l.trim().startsWith(heading));\n  if (start < 0) return null;\n  let end = lines.length;\n  for (let i = start + 1; i < lines.length; i++) {\n    const m = /^(#+)\\s/.exec(lines[i]);\n    if (m && m[1].length <= level) { end = i; break; }\n  }\n  return lines.slice(start + 1, end).join('\\n');\n}\n// The release blog post: its \"{% details %}\" blocks of backward-incompatible changes. A block is left out only when\n// it links integrations and none of them is loaded; its title is still listed. Removed integrations are kept whole.\nfunction blogBreaking(text) {\n  const sec = sectionOf(text, '## Backward-incompatible changes');\n  if (sec == null) return null;\n  const kept = [], dropped = [];\n  const re = /\\{%\\s*details\\s+\"([^\"]+)\"\\s*%\\}([\\s\\S]*?)\\{%\\s*enddetails\\s*%\\}/g;\n  let m, blocks = 0;\n  while ((m = re.exec(sec)) !== null) {\n    blocks++;\n    const linked = [...m[2].matchAll(/\\/integrations\\/([a-z0-9_]+)/g)].map(x => x[1]);\n    if (loaded && linked.length && !linked.some(d => loaded.has(d))) { dropped.push(m[1]); continue; }\n    kept.push(`## ${m[1]}\\n` + tidy(liquid(stripRefs(m[2])).replace(ATTRIBUTION, '').replace(DOC_LINK, '')));\n  }\n  if (!blocks) return null;   // the post's format changed: treat as not read\n  const farewell = sectionOf(text, '### Farewell to the following');\n  return { kept, dropped, farewell: farewell == null ? null : tidy(liquid(stripRefs(farewell))) };\n}\n\nlet assembled = null;          // before the limit\nlet notesCut = false;          // a part the range needs was cut\nlet missing = null;            // null: not checked (no release); []: complete\nconst versions = [];\nlet notesNote = null;\nif (releaseSource === 'changelog') {\n  assembled = clogNotes;\n  missing = [];\n  versions.push({ version: row.TargetVersion, url: clogUrl, part: 'CHANGELOG.md sections down to the installed version' });\n} else if (rel && cls === 'core') {\n  const [ty, tm] = nums(row.TargetVersion);\n  if (!stable) {\n    assembled = patchLines(rel.body);\n    missing = ['the release list could not be read: skipped releases and the blog post were not checked'];\n    versions.push({ version: rel.tag_name, url: rel.html_url || null, part: 'patch notes, integrations loaded here' });\n  } else {\n    missing = [];\n    const range = stable.filter(r => inRange(r.tag_name));\n    if (relList.length >= LIST_PAGE && !stable.some(r => cmpVersion(r.tag_name, row.InstalledVersion) <= 0)) {\n      missing.push(`releases before ${stable[stable.length - 1].tag_name} are not in the list`);\n    }\n    const parts = [];\n    for (const r of range.filter(x => nums(x.tag_name)[2] === 0)) {\n      const [y, m] = nums(r.tag_name);\n      if (y !== ty || m !== tm) {\n        missing.push(`${y}.${m}: backward-incompatible changes not read — the update crosses more than one minor; install the minors in between by hand`);\n        continue;\n      }\n      const text = blog && typeof blog.data === 'string' ? blog.data : null;\n      const title = text ? /^title:\\s*\"?(\\d{4}\\.\\d+)\\b/m.exec(text) : null;\n      const bc = title && title[1] === `${y}.${m}` ? blogBreaking(text) : null;\n      if (!bc) { missing.push(`${y}.${m}: backward-incompatible changes of the release blog post not read`); continue; }\n      versions.push({ version: r.tag_name, url: (blogPlan && blogPlan._blogUrl) || r.html_url || null, part: 'backward-incompatible changes (release blog post)' });\n      parts.push(`# ${r.tag_name}: backward-incompatible changes (release blog post)\\n\\n`\n        + (bc.kept.join('\\n\\n') || 'None for the integrations loaded here.')\n        + (bc.dropped.length ? `\\n\\nNot shown, integration not loaded here: ${bc.dropped.join('; ')}.` : '')\n        + (bc.farewell ? `\\n\\n## Integrations removed in ${y}.${m}\\n${bc.farewell}` : ''));\n    }\n    for (const r of range) {\n      const [y, m, p] = nums(r.tag_name);\n      if (!p) continue;\n      if (y === ty && m === tm) {\n        const src = r.tag_name === rel.tag_name ? rel : r;   // the target as the tag lookup returned it\n        versions.push({ version: r.tag_name, url: src.html_url || null, part: 'patch notes, integrations loaded here' });\n        parts.push(`# ${r.tag_name}\\n` + (patchLines(src.body) || 'Nothing for the integrations loaded here.'));\n      } else {\n        versions.push({ version: r.tag_name, url: r.html_url || null, part: 'left out: bug fixes of a skipped minor' });\n      }\n    }\n    if (!range.some(r => cmpVersion(r.tag_name, row.TargetVersion) === 0)) missing.push(`${row.TargetVersion}: not in the release list`);\n    assembled = parts.join('\\n\\n') || null;\n    notesNote = 'Notes of every release after the installed version, filtered to the integrations loaded on this system: '\n      + 'the backward-incompatible changes of the target\\'s minor from the release blog post (blocks of integrations '\n      + 'that are not loaded are named, not shown; removed integrations are kept) and the patch notes of the target\\'s '\n      + 'minor. Patch releases of a skipped minor carry bug fixes only and are left out. Link references are stripped; '\n      + 'the source of each part is in release_notes_versions.';\n  }\n} else if (rel) {\n  // the target as the tag lookup returned it; the list supplies the releases in between\n  let range = stable ? stable.filter(r => inRange(r.tag_name) && r.tag_name !== rel.tag_name) : [];\n  range = [rel, ...range.filter(r => cmpVersion(r.tag_name, rel.tag_name) < 0)];\n  missing = [];\n  if (!stable) missing.push('the release list could not be read: skipped releases were not checked');\n  else if (relList.length >= LIST_PAGE && !stable.some(r => cmpVersion(r.tag_name, row.InstalledVersion) <= 0)) {\n    missing.push(`releases before ${stable[stable.length - 1].tag_name} are not in the list`);\n  }\n  const parts = range.map(r => {\n    const isTarget = r.tag_name === rel.tag_name;\n    const body = stripRefs(r.body);\n    const cap = isTarget ? NOTES_LIMIT : SKIPPED_LIMIT;\n    const cut = body.length > cap;\n    if (cut && isTarget) notesCut = true;\n    versions.push({ version: r.tag_name, url: r.html_url || null, part: cut ? 'notes, beginning only' : 'notes' });\n    const text = cut ? body.slice(0, cap).replace(/\\n[^\\n]*$/, '') + `\\n… (cut here; full notes: ${r.html_url})` : body;\n    return { tag: r.tag_name, text };\n  });\n  assembled = parts.length === 1 ? (parts[0].text || null) : parts.map(p => `# Release ${p.tag}\\n${p.text}`).join('\\n\\n');\n  if (parts.length > 1) {\n    notesNote = 'Notes of every release after the installed version, newest first; a skipped release is shown from '\n      + 'its beginning, where its breaking changes are, and cut where marked.';\n  }\n}\nlet notesText = assembled;\nif (notesText && notesText.length > NOTES_LIMIT) {\n  const at = notesText.lastIndexOf('\\n', NOTES_LIMIT);\n  notesText = notesText.slice(0, at > 0 ? at : NOTES_LIMIT);\n  notesCut = true;\n}\nconst notesIncomplete = Boolean(notesCut || (missing && missing.length));\n\nconst issueTitles = searchOk && Array.isArray(srch.items)\n  ? srch.items.slice(0, 20).map(i => ({\n      title: i.title, url: i.html_url, state: i.state, created_at: i.created_at }))\n  : [];\n\n// Wrapper add-ons point at the real project from their release notes.\n// Extract it deterministically instead of asking the model to parse prose.\nfunction upstreamRepos(notes, ownRepo) {\n  const SKIP_OWNERS = new Set(['apps', 'sponsors', 'orgs', 'users', 'marketplace']);\n  const own = String(ownRepo || '').toLowerCase();\n  const out = [];\n  const re = /github\\.com\\/([\\w.-]+)\\/([\\w.-]+)/gi;\n  let m;\n  while ((m = re.exec(String(notes || ''))) !== null) {\n    const owner = m[1], name = m[2].replace(/\\.git$/, '');\n    if (SKIP_OWNERS.has(owner.toLowerCase())) continue;\n    const full = `${owner}/${name}`;\n    if (full.toLowerCase() === own) continue;\n    if (!out.some(x => x.toLowerCase() === full.toLowerCase())) out.push(full);\n  }\n  return out;\n}\nconst upstream = upstreamRepos(assembled, repoCanonical);\n\n// ── Hardware of this machine ──\n// Four Supervisor info calls at the start of the run, like HTTP GET: HA config: one item each, read with first().\n// Only a whitelist reaches the model: serial numbers (also inside os data_disk and the by-id names), the host name,\n// addresses, MACs and SSIDs are left out.\nfunction supervisorData(name) {\n  try {\n    const j = $(name).first().json;\n    return j && j.data && typeof j.data === 'object' ? j.data : null;\n  } catch (e) { return null; }\n}\nconst osInfo   = supervisorData('HTTP GET: Supervisor os info');\nconst hostInfo = supervisorData('HTTP GET: Supervisor host info');\nconst hwInfo   = supervisorData('HTTP GET: Supervisor hardware info');\nconst netInfo  = supervisorData('HTTP GET: Supervisor network info');\n\n// What the Supervisor cannot see (no USB id, no block device of its own): HASS_UPDATES_HARDWARE_NOTE in the n8n\n// environment, kept by hand — update it when the hardware changes. Unset or blank: null. Capped so a long note\n// cannot crowd the input of the model.\nconst HARDWARE_NOTE_MAX = 500;\nlet HARDWARE_NOTE = null;\ntry { HARDWARE_NOTE = String($env.HASS_UPDATES_HARDWARE_NOTE ?? '').trim().slice(0, HARDWARE_NOTE_MAX) || null; } catch (e) { /* $env blocked */ }\n\nconst udevLabel = (s) => (typeof s === 'string' && s.trim() ? s.replace(/_/g, ' ').trim() : null);\n\nfunction systemHardware() {\n  if (!osInfo && !hostInfo && !hwInfo && !netInfo) return null;\n  const devices = hwInfo && Array.isArray(hwInfo.devices) ? hwInfo.devices : null;\n  const attr = (d) => (d && d.attributes) || {};\n  // USB devices without the root hubs (vendor 1d6b); the role from what hangs below the device\n  const usb = devices ? devices\n    .filter(d => d && d.subsystem === 'usb' && attr(d).DEVTYPE === 'usb_device'\n      && attr(d).ID_VENDOR_ID && attr(d).ID_VENDOR_ID !== '1d6b')\n    .map(d => {\n      const a = attr(d);\n      const below = (p) => typeof p === 'string' && typeof d.sysfs === 'string' && p.startsWith(d.sysfs + '/');\n      const tty = devices.find(t => t && t.subsystem === 'tty' && below(t.sysfs));\n      const bt = (Array.isArray(d.children) ? d.children : []).some(c => /\\/bluetooth\\/hci\\d+$/.test(String(c)));\n      return {\n        id: `${a.ID_VENDOR_ID}:${a.ID_MODEL_ID || '?'}`,\n        vendor: udevLabel(a.ID_VENDOR_FROM_DATABASE || a.ID_VENDOR),\n        product: udevLabel(a.ID_MODEL_FROM_DATABASE || a.ID_MODEL),\n        role: bt ? 'bluetooth adapter' : (tty ? 'serial port' : null),\n        serial_driver: tty ? (attr(tty).ID_USB_DRIVER || null) : null,\n      };\n    })\n    .sort((x, y) => x.id.localeCompare(y.id)) : null;\n  // drives: model, bus and size only — the drive id carries the serial number\n  const storage = hwInfo && Array.isArray(hwInfo.drives) ? hwInfo.drives.map(dr => {\n    const fss = Array.isArray(dr.filesystems) ? dr.filesystems : [];\n    const dev = String((fss.find(f => f && f.device) || {}).device || '');\n    const bus = /\\/nvme\\d/.test(dev) ? 'nvme'\n      : /\\/mmcblk\\d/.test(dev) ? 'sd card'\n      : /\\/sd[a-z]/.test(dev) ? 'usb or sata'\n      : (dr.connection_bus || null);\n    return {\n      model: udevLabel(dr.model),\n      bus,\n      size_gb: Number.isFinite(dr.size) ? Math.round(dr.size / 1e9) : null,\n      system_disk: fss.some(f => f && f.system === true),\n    };\n  }) : null;\n  // network: which links exist and which one carries the traffic; no addresses, MACs or SSIDs\n  const network = netInfo && Array.isArray(netInfo.interfaces) ? netInfo.interfaces.map(i => ({\n    interface: i.interface || null,\n    type: i.type || null,\n    enabled: i.enabled === true,\n    connected: i.connected === true,\n    primary: i.primary === true,\n  })) : null;\n  return {\n    board: osInfo && osInfo.board ? osInfo.board : null,\n    os_version: osInfo && osInfo.version ? osInfo.version : null,\n    kernel: hostInfo && hostInfo.kernel ? hostInfo.kernel : null,\n    chassis: hostInfo && hostInfo.chassis ? hostInfo.chassis : null,\n    virtualization: hostInfo && hostInfo.virtualization ? hostInfo.virtualization : null,\n    storage,\n    network,\n    usb_devices: usb,\n    not_visible_to_api: HARDWARE_NOTE,\n  };\n}\nconst hardware = systemHardware();\n\nconst signals = {\n  entity_id: row.EntityId,\n  friendly_name: row.FriendlyName || null,\n  update_class: cls,\n  slug: row.Slug || null,\n  installed_version: row.InstalledVersion,\n  target_version: row.TargetVersion,\n  semver_delta: row.SemverDelta || 'unknown',\n  supports_backup: row.SupportsBackup === true || row.SupportsBackup === 'true',\n  age_days: row._ageDays ?? null,                  // age of the release line\n  version_age_days: row._versionAgeDays ?? null,    // age of this exact version\n  ha_core_version: conf && conf.version ? conf.version : null,\n\n  // facts Supervisor knows about the add-on; null for every other class\n  addon_info_ok:     row._addonInfoOk ?? null,\n  addon_url:         row._addonUrl ?? null,\n  addon_stage:       row._addonStage ?? null,\n  addon_state:       row._addonState ?? null,\n  addon_detached:    row._addonDetached ?? null,\n  addon_auto_update: row._addonAutoUpdate ?? null,\n\n  repo: repoCanonical,\n  repo_requested: row._repo || null,\n  repo_renamed: Boolean(repoFound && meta.full_name && row._repo && meta.full_name !== row._repo),\n  repo_source: row._repoSource || 'none',\n\n  upstream_repos: upstream,\n  upstream_note: upstream.length\n    ? 'This release references other GitHub projects. If the notes only say the upstream project was updated, the real changelog and the real complaints live there.'\n    : null,\n\n  release_found: releaseFound,\n  release_source: releaseSource,                      // 'release' | 'changelog' | null\n  release_source_note: releaseSource === 'changelog'\n    ? 'No GitHub release for this version: the notes are its sections of the add-on CHANGELOG.md, which carries no dates. How long the version has been out is version_age_days.'\n    : null,\n  release_tag: rel ? rel.tag_name : (clogNotes ? row.TargetVersion : null),\n  release_published_at: rel ? rel.published_at : null,\n  release_age_days: rel ? daysSince(rel.published_at) : null,\n  release_prerelease: rel ? rel.prerelease === true : null,\n  release_notes_url: (rel && rel.html_url) || clogUrl || row._releaseUrl || null,\n  release_notes_text: notesText || null,\n  // true when the notes are cut or a version the update crosses could not be read (release_notes_missing)\n  release_notes_truncated: releaseFound ? notesIncomplete : null,\n  release_notes_versions: versions,\n  release_notes_missing: releaseFound ? missing : null,\n  release_notes_note: notesNote,\n\n  repo_found: repoFound,\n  repo_archived: repoFound ? meta.archived === true : null,\n  repo_pushed_days_ago: pushedDays,\n  repo_active: repoActive,\n  // an issue tracker that is switched off makes \"zero issues\" meaningless\n  repo_has_issues: repoFound ? meta.has_issues === true : null,\n\n  issue_search_ok: searchOk,\n  post_release_issues: searchOk ? srch.total_count : null,\n  issue_search_note: 'Count is inflated: the HA issue form embeds the running version in the body. Judge by titles, not by the number.',\n  issue_titles: issueTitles,\n\n  loaded_components: wantsComponents ? domains : null,\n  loaded_components_count: wantsComponents && domains ? domains.length : null,\n  loaded_components_note: wantsComponents\n    ? 'Integrations currently loaded on this system.'\n    : 'Deliberately omitted: the component list is only meaningful for core and os updates. Its absence is not missing evidence.',\n\n  // the machine itself, for every class: board, kernel, storage, links and USB radios decide hardware issues\n  system_hardware: hardware,\n  system_hardware_note: hardware\n    ? 'The machine this update runs on, read from the Supervisor at the start of the run; not_visible_to_api is kept by hand. A null field is a call that failed.'\n    : 'The Supervisor hardware calls failed: the hardware of this system is unknown. Do not infer it from integration or add-on names.',\n};\n\n// complete: release, repository, search, and every version of the range read\nconst dataComplete = releaseFound && repoFound && searchOk && Array.isArray(missing) && missing.length === 0;\n\nconst shortcutEligible =\n  cls === 'addon' &&\n  signals.semver_delta === 'patch' &&\n  dataComplete &&\n  repoActive === true &&\n  signals.repo_has_issues === true &&\n  signals.post_release_issues === 0 &&\n  signals.addon_detached !== true &&\n  signals.addon_stage === 'stable' &&\n  row.EntityId !== 'update.n8n_update';\n\nreturn { json: { ...row, _signals: signals, _dataComplete: dataComplete, _shortcut: shortcutEligible } };\n"
       },
@@ -670,31 +644,6 @@
         "telegramApi": {
           "id": "credential-id-4",
           "name": "Updates Bot"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "url": "=https://homeassistant:8123/api/states/{{ $json.EntityId }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpBearerAuth",
-        "options": {
-          "allowUnauthorizedCerts": true
-        }
-      },
-      "id": "128158b1-07f9-4abb-a411-d5bffa3ddba6",
-      "name": "HTTP GET: HA read entity",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        672,
-        0
-      ],
-      "onError": "continueErrorOutput",
-      "credentials": {
-        "httpBearerAuth": {
-          "id": "credential-id-1",
-          "name": "HA (local)"
         }
       }
     },
@@ -1777,35 +1726,6 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "https://homeassistant:8123/api/services/input_datetime/set_datetime",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpBearerAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ entity_id: 'input_datetime.hass_updates_last_evaluate', timestamp: Math.floor(Date.now() / 1000) }) }}",
-        "options": {
-          "allowUnauthorizedCerts": true
-        }
-      },
-      "id": "aed7182b-3412-4112-b2c3-673735ea66af",
-      "name": "HTTP POST: HA evaluator timestamp",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        -1040,
-        -288
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "httpBearerAuth": {
-          "id": "credential-id-1",
-          "name": "HA (local)"
-        }
-      }
-    },
-    {
-      "parameters": {
         "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_UPDATES_BOT_TOKEN }}/getWebhookInfo",
         "options": {}
       },
@@ -2189,6 +2109,83 @@
         "height": 80,
         "width": 352
       }
+    },
+    {
+      "id": "21db6663-d790-4bbf-9d34-1f96e4929050",
+      "name": "HTTP GET: HA config",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -800,
+        0
+      ],
+      "parameters": {
+        "url": "http://supervisor/core/api/config",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": false
+    },
+    {
+      "id": "128158b1-07f9-4abb-a411-d5bffa3ddba6",
+      "name": "HTTP GET: HA read entity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "url": "=http://supervisor/core/api/states/{{ $json.EntityId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "aed7182b-3412-4112-b2c3-673735ea66af",
+      "name": "HTTP POST: HA evaluator timestamp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -1040,
+        -288
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://supervisor/core/api/services/input_datetime/set_datetime",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ entity_id: 'input_datetime.hass_updates_last_evaluate', timestamp: Math.floor(Date.now() / 1000) }) }}",
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "pinData": {},
@@ -2296,17 +2293,6 @@
         [
           {
             "node": "Loop: per row",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Code: aging gate": {
-      "main": [
-        [
-          {
-            "node": "HTTP GET: HA read entity",
             "type": "main",
             "index": 0
           }
@@ -2482,24 +2468,6 @@
         ]
       ]
     },
-    "HTTP GET: HA read entity": {
-      "main": [
-        [
-          {
-            "node": "Code: check entity",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Skip: HA error",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "HTTP GET: Supervisor addon info": {
       "main": [
         [
@@ -2591,28 +2559,6 @@
         ]
       ]
     },
-    "HTTP GET: GitHub rate limit": {
-      "main": [
-        [
-          {
-            "node": "HTTP GET: HA config",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "HTTP POST: HA evaluator timestamp": {
-      "main": [
-        [
-          {
-            "node": "HTTP GET: Telegram webhook info",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "HTTP GET: Telegram webhook info": {
       "main": [
         [
@@ -2684,17 +2630,6 @@
         [
           {
             "node": "HTTP GET: GitHub repo meta",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "HTTP GET: HA config": {
-      "main": [
-        [
-          {
-            "node": "HTTP GET: Supervisor os info",
             "type": "main",
             "index": 0
           }
@@ -2798,6 +2733,68 @@
           }
         ]
       ]
+    },
+    "Code: aging gate": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: HA read entity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA read entity": {
+      "main": [
+        [
+          {
+            "node": "Code: check entity",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip: HA error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: GitHub rate limit": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: HA config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP POST: HA evaluator timestamp": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: Telegram webhook info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA config": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: Supervisor os info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -2807,7 +2804,7 @@
     "availableInMCP": true,
     "errorWorkflow": "workflow-or-table-id-7"
   },
-  "versionId": "01ec68fd-8061-4065-8ba5-db6e5f11be47",
+  "versionId": "d5f3b1b5-101a-4670-b38c-a4430415e9ee",
   "meta": {
     "templateCredsSetupCompleted": true,
     "aiBuilderAssisted": true,

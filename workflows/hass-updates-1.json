@@ -22,69 +22,6 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "https://homeassistant:8123/api/template",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpBearerAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "{\"template\": \"{% set h = integration_entities('hassio') %}{% set ns = namespace(slugs=[]) %}{% for e in h if e.startswith('update.') %}{% for i in (device_attr(e, 'identifiers') or []) if i[0] == 'hassio' %}{% set ns.slugs = ns.slugs + [[e, i[1]]] %}{% endfor %}{% endfor %}{{ {'hassio': h, 'hacs': integration_entities('hacs'), 'slugs': ns.slugs} | to_json }}\"}",
-        "options": {
-          "allowUnauthorizedCerts": true,
-          "response": {
-            "response": {
-              "responseFormat": "text"
-            }
-          }
-        }
-      },
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        496,
-        0
-      ],
-      "id": "18e0edac-096b-4e14-a7f6-89b043c853f7",
-      "name": "HTTP POST: HA classify entities",
-      "credentials": {
-        "httpBearerAuth": {
-          "id": "credential-id-1",
-          "name": "HA (local)"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "url": "https://homeassistant:8123/api/states",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpBearerAuth",
-        "options": {
-          "allowUnauthorizedCerts": true,
-          "response": {
-            "response": {
-              "responseFormat": "json"
-            }
-          }
-        }
-      },
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        928,
-        0
-      ],
-      "id": "4ac98616-c97d-493c-b01d-fdf8f8cdb280",
-      "name": "HTTP GET: HA states",
-      "executeOnce": true,
-      "credentials": {
-        "httpBearerAuth": {
-          "id": "credential-id-1",
-          "name": "HA (local)"
-        }
-      }
-    },
-    {
-      "parameters": {
         "jsCode": "// Code: build rows — WF1\n// Input: items from \"HTTP GET: HA states\"\n// Output: update entities of add-ons, HACS and system components,\n// each with its class and version delta.\n\nconst CORE = {\n  'update.home_assistant_core_update': 'core',\n  'update.home_assistant_operating_system_update': 'os',\n  'update.home_assistant_supervisor_update': 'supervisor',\n};\n\nconst cls = JSON.parse($('HTTP POST: HA classify entities').first().json.data);\nconst hassio = new Set(cls.hassio || []);\nconst hacs = new Set(cls.hacs || []);\n\n// Empty lists mean the classification call did not work.\n// Without this guard every add-on and HACS entity would be dropped silently as\n// device firmware; only core, os and supervisor would survive, matched by their\n// fixed entity ids below.\nif (!hassio.size && !hacs.size) {\n  throw new Error('HTTP POST: HA classify entities returned empty lists — classification is unreliable');\n}\n\n// Add-on slug from the device registry: the device of every add-on carries the\n// identifier ('hassio', <slug>). entity_picture (/addons/<slug>/icon) is only the\n// fallback: an add-on without an icon has none (update.hdd_tools_update).\nconst registrySlug = new Map((Array.isArray(cls.slugs) ? cls.slugs : [])\n  .filter(p => Array.isArray(p) && typeof p[0] === 'string' && typeof p[1] === 'string' && p[1])\n  .map(p => [p[0], p[1]]));\nconst slugStats = { registry: 0, picture: 0, none: 0, mismatch: [] };\n\nfunction semver(a, b) {\n  const p = v => (String(v ?? '').match(/\\d+/g) || []).slice(0, 3).map(Number);\n  const x = p(a), y = p(b);\n  if (!x.length || !y.length) return 'unknown';\n  while (x.length < 3) x.push(0);\n  while (y.length < 3) y.push(0);\n  if (y[0] !== x[0]) return 'major';\n  if (y[1] !== x[1]) return 'minor';\n  if (y[2] !== x[2]) return 'patch';\n  return 'same';\n}\n\n// Core and Supervisor use calendar versioning: YEAR.MONTH.patch.\n// Skipping two or more monthly releases accumulates the breaking changes of\n// several releases at once, so we treat that as major: such an update must\n// never pass through a shortcut and always goes to a human.\nfunction calverDelta(a, b) {\n  const p = v => (String(v ?? '').match(/\\d+/g) || []).slice(0, 3).map(Number);\n  const x = p(a), y = p(b);\n  if (x.length < 2 || y.length < 2) return 'unknown';\n  const months = (y[0] - x[0]) * 12 + (y[1] - x[1]);\n  if (months <= 0) return (y[2] ?? 0) !== (x[2] ?? 0) ? 'patch' : 'same';\n  return months === 1 ? 'minor' : 'major';\n}\n\nconst out = [];\nlet skipped = 0;\n\nfor (const item of $input.all()) {\n  const s = item.json;\n  const eid = s.entity_id || '';\n  if (!eid.startsWith('update.')) continue;\n\n  // The class comes from integration membership, not from the shape of the\n  // version string. Everything else is device firmware and stays out of the pipeline.\n  const klass = CORE[eid] || (hacs.has(eid) ? 'hacs' : (hassio.has(eid) ? 'addon' : null));\n  if (!klass) { skipped++; continue; }\n\n  const a = s.attributes || {};\n\n  const pictureSlug = (String(a.entity_picture || '').match(/\\/addons\\/([^/]+)\\//) || [])[1] || '';\n  let slug = pictureSlug;\n  if (klass === 'addon') {\n    const fromRegistry = registrySlug.get(eid) || '';\n    slug = fromRegistry || pictureSlug;\n    slugStats[fromRegistry ? 'registry' : (pictureSlug ? 'picture' : 'none')]++;\n    if (fromRegistry && pictureSlug && fromRegistry !== pictureSlug) {\n      slugStats.mismatch.push(`${eid}: ${fromRegistry} vs ${pictureSlug}`);\n    }\n  }\n\n  out.push({\n    json: {\n      // table columns\n      EntityId: eid,\n      FriendlyName: a.friendly_name || a.title || '',\n      UpdateClass: klass,\n      Slug: slug,\n      InstalledVersion: a.installed_version ?? '',\n      TargetVersion: a.latest_version ?? '',\n      SemverDelta: (klass === 'core' || klass === 'supervisor')\n        ? calverDelta(a.installed_version, a.latest_version)\n        : semver(a.installed_version, a.latest_version),\n      SupportsBackup: !!(a.supported_features & 8),\n      ReleaseUrl: a.release_url ?? '',\n      // internal fields, never written to the table\n      _pending: s.state === 'on',\n      // Explicit \"no update available\". An update entity can also report\n      // 'unavailable' / 'unknown' during HA restarts, and that must not be\n      // mistaken for \"the update is gone\" — see 'Code: diff rows'.\n      _gone: s.state === 'off',\n      // Skip in the HA UI: the entity turns off although the offered version is\n      // not installed; HA keeps it in skipped_version (history §8 item 21).\n      _skipped: s.state === 'off' && a.skipped_version != null\n        && a.skipped_version === a.latest_version && a.installed_version !== a.latest_version,\n      _state: s.state,\n      _inProgress: !!a.in_progress,\n      _autoUpdate: !!a.auto_update,\n    },\n  });\n}\n\nconsole.log(`Build rows: ${out.length} tracked, ${skipped} device firmware entities filtered out`);\nconsole.log(`Build rows: add-on slugs ${JSON.stringify(slugStats)}`);\nreturn out;"
       },
       "type": "n8n-nodes-base.code",
@@ -1613,62 +1550,6 @@
       ]
     },
     {
-      "parameters": {
-        "method": "POST",
-        "url": "https://homeassistant:8123/api/services/input_datetime/set_datetime",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpBearerAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ entity_id: 'input_datetime.hass_updates_last_poll', timestamp: Math.floor(Date.now() / 1000) }) }}",
-        "options": {
-          "allowUnauthorizedCerts": true
-        }
-      },
-      "id": "8cfba32c-ee5d-405f-b91a-32313a3e4811",
-      "name": "HTTP POST: HA poller timestamp",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        1920,
-        416
-      ],
-      "credentials": {
-        "httpBearerAuth": {
-          "id": "credential-id-1",
-          "name": "HA (local)"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "https://homeassistant:8123/api/states/sensor.hass_updates_poller",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpBearerAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ state: $('Code: diff rows').last().json.ts, attributes: { device_class: 'timestamp', friendly_name: 'HASS updates poller', ...$('Code: diff rows').last().json.attributes } }) }}",
-        "options": {
-          "allowUnauthorizedCerts": true
-        }
-      },
-      "id": "3c252ab6-7193-4e3c-8c8a-b04f44835d55",
-      "name": "HTTP POST: HA poller heartbeat",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        2176,
-        416
-      ],
-      "credentials": {
-        "httpBearerAuth": {
-          "id": "credential-id-1",
-          "name": "HA (local)"
-        }
-      }
-    },
-    {
       "parameters": {},
       "id": "da66de24-ffa7-4962-8eec-81aca09c66b4",
       "name": "Skip: heartbeat sent",
@@ -1678,21 +1559,127 @@
         2400,
         416
       ]
+    },
+    {
+      "id": "18e0edac-096b-4e14-a7f6-89b043c853f7",
+      "name": "HTTP POST: HA classify entities",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        496,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://supervisor/core/api/template",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"template\": \"{% set h = integration_entities('hassio') %}{% set ns = namespace(slugs=[]) %}{% for e in h if e.startswith('update.') %}{% for i in (device_attr(e, 'identifiers') or []) if i[0] == 'hassio' %}{% set ns.slugs = ns.slugs + [[e, i[1]]] %}{% endfor %}{% endfor %}{{ {'hassio': h, 'hacs': integration_entities('hacs'), 'slugs': ns.slugs} | to_json }}\"}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "4ac98616-c97d-493c-b01d-fdf8f8cdb280",
+      "name": "HTTP GET: HA states",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        928,
+        0
+      ],
+      "parameters": {
+        "url": "http://supervisor/core/api/states",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "8cfba32c-ee5d-405f-b91a-32313a3e4811",
+      "name": "HTTP POST: HA poller timestamp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1920,
+        416
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://supervisor/core/api/services/input_datetime/set_datetime",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ entity_id: 'input_datetime.hass_updates_last_poll', timestamp: Math.floor(Date.now() / 1000) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "3c252ab6-7193-4e3c-8c8a-b04f44835d55",
+      "name": "HTTP POST: HA poller heartbeat",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2176,
+        416
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://supervisor/core/api/states/sensor.hass_updates_poller",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ state: $('Code: diff rows').last().json.ts, attributes: { device_class: 'timestamp', friendly_name: 'HASS updates poller', ...$('Code: diff rows').last().json.attributes } }) }}",
+        "options": {}
+      }
     }
   ],
   "pinData": {},
   "connections": {
-    "Table: get all": {
-      "main": [
-        [
-          {
-            "node": "HTTP GET: HA states",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Code: build rows": {
       "main": [
         [
@@ -1761,17 +1748,6 @@
         ]
       ]
     },
-    "Trigger: daily poll": {
-      "main": [
-        [
-          {
-            "node": "HTTP POST: HA classify entities",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Table: insert new": {
       "main": [
         [
@@ -1816,6 +1792,50 @@
         ]
       ]
     },
+    "Trigger: daily poll": {
+      "main": [
+        [
+          {
+            "node": "HTTP POST: HA classify entities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP POST: HA classify entities": {
+      "main": [
+        [
+          {
+            "node": "Table: get all",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: get all": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: HA states",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA states": {
+      "main": [
+        [
+          {
+            "node": "Code: build rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "HTTP POST: HA poller timestamp": {
       "main": [
         [
@@ -1837,28 +1857,6 @@
           }
         ]
       ]
-    },
-    "HTTP POST: HA classify entities": {
-      "main": [
-        [
-          {
-            "node": "Table: get all",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "HTTP GET: HA states": {
-      "main": [
-        [
-          {
-            "node": "Code: build rows",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
     }
   },
   "active": true,
@@ -1870,7 +1868,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "errorWorkflow": "workflow-or-table-id-7"
   },
-  "versionId": "fd610e4b-4a6c-4f50-835c-e310e9899592",
+  "versionId": "7c7f2a95-0239-40eb-bf64-a419d4cd08b9",
   "meta": {
     "aiBuilderAssisted": true,
     "builderVariant": "mcp"

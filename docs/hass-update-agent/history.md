@@ -540,6 +540,17 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     `automation.hass_updates_workflows_are_silent` (the UI one was `automation.hass_updates_poller_is_silent`).
     Evidence: the helpers report `editable: false` with their stamps; the template renders empty, and with a 60 s
     limit names "HASS Updates 4 · Install and verify"; WF4 stamped the new helper at 17:00:39; no notification.
+84. **HA calls through the Supervisor proxy.** `closed` · 27.10.2026
+    Context: 13 HTTP nodes of WF1, WF2 and WF4 called `https://homeassistant:8123` with the admin token `HA (local)`:
+    on an instance whose HA serves plain HTTP every call fails, and the deployment guide had to ask for HTTPS on HA.
+    Decision (owner, 27.10): 12 of them call `http://supervisor/core/api` with the add-on's `$env.SUPERVISOR_TOKEN`;
+    the proxy acts as the admin user Supervisor, so `update.install` passes. The add-on log stays on HA, where the
+    proxy answers 403: `HTTP GET: HA addon log` keeps `HA (local)` and takes the base URL from
+    `HASS_UPDATES_HA_URL` (default `https://homeassistant:8123`).
+    Consequences: the HA logbook shows the agent's service calls (stamps, installs) as the user Supervisor; an
+    instance without HTTPS on HA loses only the log check unless it sets `HASS_UPDATES_HA_URL`.
+    Evidence: probe 27.10 on the home instance (WebSocket `auth/current_user`: Supervisor, admin; `update.install` on a missing
+    entity 200; the add-on log 403), mock runs 7949 (WF2), 7950 (WF1), 7951 (WF4); `lint.test.js`.
 
 ---
 

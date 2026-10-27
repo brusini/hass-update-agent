@@ -186,31 +186,6 @@
     },
     {
       "parameters": {
-        "url": "=https://homeassistant:8123/api/states/{{ $json.EntityId }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpBearerAuth",
-        "options": {
-          "allowUnauthorizedCerts": true
-        }
-      },
-      "id": "6c6ebe5c-07d1-4e66-a27e-60047bed625c",
-      "name": "HTTP GET: HA check entity",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        896,
-        -336
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "httpBearerAuth": {
-          "id": "credential-id-1",
-          "name": "HA (local)"
-        }
-      }
-    },
-    {
-      "parameters": {
         "jsCode": "// Code: check install — WF4\n// Input: the entity from \"HTTP GET: HA check entity\" (errors come through as items).\n// The row is installed only if HA still offers exactly its target version.\n// Otherwise nothing is written: WF1 closes the row on its next run (decision of 16.09).\n\nconst row = $('Code: plan run').first().json;\nconst e = $input.first().json || {};\nconst a = e.attributes || {};\n\nlet reason = null;\nif (e.error) reason = 'HA entity read failed';\nelse if (a.in_progress) reason = 'an installation is already running';\nelse if (a.installed_version === row.TargetVersion) reason = 'target version already installed';\nelse if (e.state !== 'on') reason = `entity is ${e.state}`;\nelse if (a.latest_version !== row.TargetVersion) reason = `HA offers ${a.latest_version}, row targets ${row.TargetVersion}`;\n\n// A backup only where both the row and the entity say it is supported.\nconst backup = row.SupportsBackup === true && Boolean(Number(a.supported_features) & 8);\n\nconsole.log(reason\n  ? `Check install: row ${row.id} skipped, ${reason}`\n  : `Check install: row ${row.id} ${row.EntityId} ${a.installed_version} -> ${row.TargetVersion}, backup ${backup}`);\n\nreturn [{ json: {\n  _go: reason === null,\n  _reason: reason,\n  _rowId: row.id,\n  _expectedStatus: row.Status,\n  Status: 'installing',\n  InstalledAt: new Date().toISOString(),\n  serviceBody: { entity_id: row.EntityId, backup },\n} }];"
       },
       "id": "6c443c06-6426-4f27-be97-2cb95d919562",
@@ -638,36 +613,6 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "https://homeassistant:8123/api/services/update/install",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpBearerAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($('Code: check install').first().json.serviceBody) }}",
-        "options": {
-          "allowUnauthorizedCerts": true,
-          "timeout": 30000
-        }
-      },
-      "id": "69bb7a37-fb4d-4a1d-9a59-337abc9bfc43",
-      "name": "HTTP POST: HA update install",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        2016,
-        -528
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "httpBearerAuth": {
-          "id": "credential-id-1",
-          "name": "HA (local)"
-        }
-      }
-    },
-    {
-      "parameters": {
         "jsCode": "// Code: install result — WF4\n// Input: the answer of \"HTTP POST: HA update install\" (errors come through as items).\n// HA's service call blocks until the update is done, which takes minutes; the\n// node gives up after 30 s. A timeout therefore means the call went out and HA\n// carries on: the row goes to verifying. An answer with an HTTP error status\n// means HA refused it. A core update restarts HA, so for core a connection that\n// dropped or was refused also counts as \"went out\": the verify branch decides,\n// and fails the row when HA keeps running the old version (history §8 item 40).\n\nconst plan = $('Code: check install').first().json;\nconst row = $('Code: plan run').first().json || {};\nconst r = $input.first().json || {};\nconst err = r.error || null;\n\n// Classes whose update restarts HA itself.\nconst RESTARTS_HA = new Set(['core']);\n\nconst text = err\n  ? [err.message, err.description, err.code].filter(Boolean).join(' ') || JSON.stringify(err)\n  : '';\nconst timedOut = Boolean(err) && /timeout|timed out|ECONNABORTED|ETIMEDOUT|ESOCKETTIMEDOUT/i.test(text);\n// HA answered and said no: n8n keeps the status in error.status and starts the\n// message with it (\"400 - {…}\"). Anything else never reached an answer.\nconst answered = Boolean(err) && (Number.isInteger(err.status) || /^\\d{3} - /.test(String(err.message || '')));\nconst dropped = Boolean(err) && !answered && !timedOut && RESTARTS_HA.has(String(row.UpdateClass || '').toLowerCase());\nconst accepted = !err || timedOut || dropped;\n\nconst clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);\n\nconsole.log(accepted\n  ? `Install result: row ${plan._rowId} accepted${timedOut ? ' (call timed out, HA carries on)' : ''}${dropped ? ` (connection lost: ${text})` : ''}`\n  : `Install result: row ${plan._rowId} refused: ${text}`);\n\nreturn [{ json: {\n  _rowId: plan._rowId,\n  _expectedStatus: plan.Status,\n  Status: accepted ? 'verifying' : 'failed',\n  VerifyResult: accepted ? null : 'failed',\n  Error: accepted ? null : clip(`update.install failed: ${text}`, 500),\n} }];"
       },
       "id": "7366065a-1c9d-4650-bac3-791b099918eb",
@@ -1003,31 +948,6 @@
         -528
       ],
       "alwaysOutputData": true
-    },
-    {
-      "parameters": {
-        "url": "=https://homeassistant:8123/api/states/{{ $json.EntityId }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpBearerAuth",
-        "options": {
-          "allowUnauthorizedCerts": true
-        }
-      },
-      "id": "1cf849c9-ddda-4215-8abd-c0db0f9ac381",
-      "name": "HTTP GET: HA verify entity",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        896,
-        16
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "httpBearerAuth": {
-          "id": "credential-id-1",
-          "name": "HA (local)"
-        }
-      }
     },
     {
       "parameters": {
@@ -1616,35 +1536,6 @@
       ]
     },
     {
-      "parameters": {
-        "method": "POST",
-        "url": "https://homeassistant:8123/api/services/input_datetime/set_datetime",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpBearerAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ entity_id: 'input_datetime.hass_updates_last_install_check', timestamp: Math.floor(Date.now() / 1000) }) }}",
-        "options": {
-          "allowUnauthorizedCerts": true
-        }
-      },
-      "id": "6bd6433c-bb9d-42ef-8e3e-1f220e850a02",
-      "name": "HTTP POST: HA installer timestamp",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        240,
-        -272
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "httpBearerAuth": {
-          "id": "credential-id-1",
-          "name": "HA (local)"
-        }
-      }
-    },
-    {
       "parameters": {},
       "id": "2cf1891f-2abe-4303-b172-aeeb17c7ee7c",
       "name": "Skip: installer timestamp sent",
@@ -1687,7 +1578,7 @@
     },
     {
       "parameters": {
-        "url": "=https://homeassistant:8123/api/hassio/addons/{{ $('Code: plan run').item.json.Slug || '-' }}/logs?verbose&no_colors",
+        "url": "={{ ($env.HASS_UPDATES_HA_URL || 'https://homeassistant:8123') + '/api/hassio/addons/' + ($('Code: plan run').item.json.Slug || '-') + '/logs?verbose&no_colors' }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpBearerAuth",
         "sendHeaders": true,
@@ -1727,32 +1618,6 @@
     },
     {
       "parameters": {
-        "url": "https://homeassistant:8123/api/config",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpBearerAuth",
-        "options": {
-          "allowUnauthorizedCerts": true,
-          "timeout": 15000
-        }
-      },
-      "id": "1a8d5848-bdb8-485e-adb7-82d48dc97bf7",
-      "name": "HTTP GET: HA config",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        1568,
-        16
-      ],
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "httpBearerAuth": {
-          "id": "credential-id-1",
-          "name": "HA (local)"
-        }
-      }
-    },
-    {
-      "parameters": {
         "jsCode": "// ── Code: pick locale ──────────────────────────────────────────────────────────\n// Generated by scripts/build-locales.js from locales/*.json. Do not edit the texts here: edit the locale files and\n// rebuild (locales/README.md). The same code runs in every HASS workflow that sends text.\n//\n// Picks the language from $env.HASS_UPDATES_LOCALE (default en) and passes every input item through with `_i18n`\n// added: { locale, requested, language_name, quotes, strings }. Each key is looked up along the tag chain\n// (de-AT → de → en); a translation whose placeholders differ from English is skipped, so a broken translation never\n// breaks a message. Consumers read $('Code: pick locale').first().json._i18n.\n\nconst CATALOG = {\n  \"en\": {\n    \"_meta\": {\n      \"language_name\": \"English\",\n      \"quotes\": [\n        \"“\",\n        \"”\"\n      ]\n    },\n    \"card.head.install\": \"INSTALL\",\n    \"card.head.wait\": \"WAIT\",\n    \"card.head.invalid\": \"COULD NOT DECIDE\",\n    \"card.confidence\": \"confidence {level}\",\n    \"card.risk\": \"risk {level}\",\n    \"card.auto\": \"auto\",\n    \"card.age.version\": \"version {days} d\",\n    \"card.age.line\": \"line {days} d\",\n    \"card.age.queue\": \"in queue {days} d\",\n    \"card.age.release\": \"release {days} d\",\n    \"card.affected\": \"Affected: {components}\",\n    \"card.foreign_sources\": \"Sources outside trusted sites: {hosts}\",\n    \"card.why\": \"Why\",\n    \"card.manual\": \"By hand\",\n    \"card.shortened\": \"Shortened; the full analysis is in the table.\",\n    \"card.dismissed\": \"Dismissed:\",\n    \"level.confidence.high\": \"high\",\n    \"level.confidence.medium\": \"medium\",\n    \"level.confidence.low\": \"low\",\n    \"level.risk.high\": \"high\",\n    \"level.risk.medium\": \"medium\",\n    \"level.risk.low\": \"low\",\n    \"fallback.no_verdict\": \"No verdict received: {reason}\",\n    \"fallback.no_blocker\": \"The model named no deciding fact.\",\n    \"button.install\": \"Install\",\n    \"button.skip\": \"Skip\",\n    \"button.snooze7\": \"+7 days\",\n    \"button.cancel\": \"Cancel\",\n    \"button.problem\": \"Problem\",\n    \"toast.approved\": \"Approved for install: {what}. I will install it between {from} and {to}; you can cancel until then\",\n    \"toast.skipped\": \"Skipped, this version will not be offered again: {what}\",\n    \"toast.snoozed\": \"Postponed for 7 days: {what}\",\n    \"toast.cancelled\": \"Install cancelled: {what}\",\n    \"toast.problem\": \"Problem after the install noted: {what}\",\n    \"toast.manual_class\": \"{what}: this class is installed by hand in HA (Settings → System → Updates). The row closes by itself after the install\",\n    \"toast.stale_race\": \"No longer relevant: the status changed during the press\",\n    \"toast.stale\": \"No longer relevant: status {status}\",\n    \"toast.unknown\": \"Button not recognised\",\n    \"alert.webhook.head\": \"HASS Updates: update buttons may not reach n8n.\",\n    \"alert.webhook.pending\": \"Presses not delivered: {count}.\",\n    \"alert.webhook.check\": \"Check that HASS Updates 3 · Verdict buttons is published and active.\",\n    \"alert.hardware.head\": \"HASS Updates: the hardware this system reports changed since the last run.\",\n    \"alert.hardware.note\": \"Hardware note: {note}\",\n    \"alert.hardware.no_note\": \"Hardware note: not set.\",\n    \"alert.hardware.check\": \"If a part the Supervisor cannot see changed too, update HASS_UPDATES_HARDWARE_NOTE in the configuration of the n8n add-on and restart it.\",\n    \"result.installing\": \"Installing {name}: {from} → {to}\",\n    \"result.core_restart\": \"Home Assistant will restart. A {icon} follows after the check; if it has not arrived within 2 hours, check HA.\",\n    \"result.backup_requested\": \"Backup requested before the install\",\n    \"result.no_backup\": \"No backup: not supported\",\n    \"result.installed\": \"Installed: {name} {version}\",\n    \"result.failed\": \"Install failed: {name} {version}\",\n    \"result.reason\": \"Reason: {reason}\",\n    \"result.unknown\": \"unknown\",\n    \"result.from_log\": \"From the log:\",\n    \"result.backup.unsupported\": \"Backup: not supported\",\n    \"result.backup.slug\": \"Backup: {slug}\",\n    \"result.backup.requested\": \"Backup: requested from HA\",\n    \"result.not_running\": \"Add-on not running — as before the update\",\n    \"result.not_running_was\": \"Add-on not running — as before the update (was: {before})\",\n    \"result.log.unchecked\": \"Log not checked: {reason}\",\n    \"result.log.unparsed\": \"format not recognised\",\n    \"result.log.window_short\": \"the log does not reach back to the install\",\n    \"result.log.not_read\": \"not read ({reason})\",\n    \"result.log.new_errors\": \"New errors in the log after the start: {count}\",\n    \"result.ha.missing_integrations\": \"Integrations present at the analysis did not load: {count} (for reference)\",\n    \"result.ha.safe_mode\": \"Home Assistant is in safe mode: integrations were not compared\",\n    \"result.ha.no_baseline\": \"Integrations were not compared: no list from the time of the analysis\",\n    \"result.ha.not_compared\": \"Integrations were not compared: {reason}\",\n    \"result.core.restore\": \"Roll back to {version}: Settings → System → Backups → the backup before the update → restore Home Assistant only, or {command}.\",\n    \"result.core.rolled_back\": \"Home Assistant runs {version} again: the update rolled back by itself. No backup needs restoring. The cause is in Settings → System → Repairs and in the Supervisor log.\",\n    \"result.core.recovery\": \"Home Assistant started in recovery mode: check configuration.yaml and restart. {restore}\",\n    \"result.core.no_rollback\": \"No automatic rollback. If Home Assistant runs {version}, nothing needs restoring. {restore}\",\n    \"result.addon.restore\": \"No automatic rollback. To roll back: HA → Settings → System → Backups → this backup → restore only this add-on.\",\n    \"digest.title\": \"Verdict audit\",\n    \"digest.test\": \"test\",\n    \"digest.date\": \"{d}.{m}\",\n    \"digest.no_cases\": \"No cases in the period — the model was not called.\",\n    \"digest.counts\": \"Cases {cases} · owner decisions {labelled} · model calls {verdicts}\",\n    \"digest.agreement\": \"Matched the decision: {agree} of {judged}\",\n    \"digest.flips\": \"Verdict changes: {count}\",\n    \"digest.flips_unattributed\": \"Verdict changes: {count} (unattributed {unattributed})\",\n    \"digest.detectors\": \"Detectors: {list}\",\n    \"digest.detector.foreign_repo\": \"foreign repository\",\n    \"digest.detector.off_domain\": \"third-party domain\",\n    \"digest.detector.unverified_sources\": \"unverified sources\",\n    \"digest.detector.tool_misuse\": \"search errors\",\n    \"digest.detector.rule_violations\": \"rule violations\",\n    \"digest.detector.agent_errors\": \"model failures\",\n    \"digest.detector.invalid\": \"not parsed\",\n    \"digest.details_omitted\": \"No details because of the batch size: {count}\",\n    \"digest.unjudged\": \"Closed without a verdict: {count} ({list})\",\n    \"digest.model_error\": \"The model gave no analysis: {error}. Facts only.\",\n    \"digest.new\": \"New\",\n    \"digest.more\": \"{count} more — in HassAudits.\",\n    \"digest.known\": \"Known and repeats:\",\n    \"digest.known_more\": \"{count} — in HassAudits.\",\n    \"digest.known_item\": \"item {n}\",\n    \"digest.repeat\": \"repeat {id}\",\n    \"digest.dropped\": \"Findings dropped: {count} ({reasons})\",\n    \"digest.footer\": \"The cited facts were checked, not the conclusions. Full text in HassAudits.\"\n  }\n};\nconst DEFAULT = 'en';\n\nconst placeholders = s => [...String(s).matchAll(/\\{([a-z_][a-z0-9_]*)\\}/g)].map(m => m[1]).sort().join(',');\n\n// 'de_at' → 'de-AT', 'zh-hant-tw' → 'zh-Hant-TW'; anything that does not start with a language subtag → null.\nfunction canonical(tag) {\n  const parts = String(tag || '').trim().split(/[-_]/).filter(Boolean);\n  if (!parts.length || !/^[a-z]{2,3}$/i.test(parts[0])) return null;\n  return parts.map((p, i) => (i === 0 ? p.toLowerCase()\n    : /^[a-z]{4}$/i.test(p) ? p[0].toUpperCase() + p.slice(1).toLowerCase()\n      : /^([a-z]{2}|\\d{3})$/i.test(p) ? p.toUpperCase() : p.toLowerCase())).join('-');\n}\n\nlet requested = '';\ntry { requested = String($env.HASS_UPDATES_LOCALE || '').trim(); } catch (e) { /* $env blocked: the default */ }\nconst tag = canonical(requested) || DEFAULT;\n\nconst chain = [];\nfor (const parts = tag.split('-'); parts.length; parts.pop()) chain.push(parts.join('-'));\nif (!chain.includes(DEFAULT)) chain.push(DEFAULT);\nconst found = chain.filter(t => CATALOG[t]);   // DEFAULT is always shipped, so never empty\nconst locale = found[0];\n\nconst base = CATALOG[DEFAULT];\nconst strings = {};\nconst skipped = [];\nfor (const [key, text] of Object.entries(base)) {\n  if (key === '_meta') continue;\n  strings[key] = text;\n  for (const t of found) {\n    const v = CATALOG[t][key];\n    if (typeof v !== 'string' || !v) continue;\n    if (placeholders(v) !== placeholders(text)) { skipped.push(`${t}:${key}`); continue; }\n    strings[key] = v;\n    break;\n  }\n}\n// The most specific _meta wins: de-AT over de over en.\nconst meta = Object.assign({}, ...[...found].reverse().map(t => CATALOG[t]._meta || {}));\n\nconsole.log(`Locale ${locale}` + (requested ? ` (HASS_UPDATES_LOCALE=${requested})` : ' (default)'));\nif (skipped.length) console.log(`Translations skipped, placeholders differ from ${DEFAULT}: ${skipped.join(', ')}`);\n\nconst _i18n = { locale, requested: requested || null, language_name: meta.language_name, quotes: meta.quotes, strings };\nreturn $input.all().map((item, i) => ({ ...item, json: { ...item.json, _i18n }, pairedItem: { item: i } }));\n"
       },
       "id": "dd39de28-25d9-4419-b3e0-6d963e3ab360",
@@ -1763,6 +1628,138 @@
         -48,
         -128
       ]
+    },
+    {
+      "id": "6c6ebe5c-07d1-4e66-a27e-60047bed625c",
+      "name": "HTTP GET: HA check entity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        -336
+      ],
+      "parameters": {
+        "url": "=http://supervisor/core/api/states/{{ $json.EntityId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "69bb7a37-fb4d-4a1d-9a59-337abc9bfc43",
+      "name": "HTTP POST: HA update install",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2016,
+        -528
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://supervisor/core/api/services/update/install",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Code: check install').first().json.serviceBody) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "1cf849c9-ddda-4215-8abd-c0db0f9ac381",
+      "name": "HTTP GET: HA verify entity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        16
+      ],
+      "parameters": {
+        "url": "=http://supervisor/core/api/states/{{ $json.EntityId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "6bd6433c-bb9d-42ef-8e3e-1f220e850a02",
+      "name": "HTTP POST: HA installer timestamp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        240,
+        -272
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://supervisor/core/api/services/input_datetime/set_datetime",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ entity_id: 'input_datetime.hass_updates_last_install_check', timestamp: Math.floor(Date.now() / 1000) }) }}",
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "1a8d5848-bdb8-485e-adb7-82d48dc97bf7",
+      "name": "HTTP GET: HA config",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1568,
+        16
+      ],
+      "parameters": {
+        "url": "http://supervisor/core/api/config",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "pinData": {},
@@ -1815,17 +1812,6 @@
         [
           {
             "node": "Fail: unknown action",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "HTTP GET: HA check entity": {
-      "main": [
-        [
-          {
-            "node": "Code: check install",
             "type": "main",
             "index": 0
           }
@@ -1890,17 +1876,6 @@
         ]
       ]
     },
-    "HTTP POST: HA update install": {
-      "main": [
-        [
-          {
-            "node": "Code: install result",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Code: install result": {
       "main": [
         [
@@ -1917,17 +1892,6 @@
         [
           {
             "node": "Code: build message",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "HTTP GET: HA verify entity": {
-      "main": [
-        [
-          {
-            "node": "HTTP GET: Supervisor addon info",
             "type": "main",
             "index": 0
           }
@@ -2043,44 +2007,11 @@
         ]
       ]
     },
-    "HTTP POST: HA installer timestamp": {
-      "main": [
-        [
-          {
-            "node": "Skip: installer timestamp sent",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "HTTP GET: Supervisor addon info": {
       "main": [
         [
           {
             "node": "HTTP GET: HA addon log",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "HTTP GET: HA addon log": {
-      "main": [
-        [
-          {
-            "node": "HTTP GET: HA config",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "HTTP GET: HA config": {
-      "main": [
-        [
-          {
-            "node": "Code: check verify",
             "type": "main",
             "index": 0
           }
@@ -2113,6 +2044,72 @@
           }
         ]
       ]
+    },
+    "HTTP POST: HA installer timestamp": {
+      "main": [
+        [
+          {
+            "node": "Skip: installer timestamp sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA check entity": {
+      "main": [
+        [
+          {
+            "node": "Code: check install",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP POST: HA update install": {
+      "main": [
+        [
+          {
+            "node": "Code: install result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA verify entity": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: Supervisor addon info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA addon log": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: HA config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA config": {
+      "main": [
+        [
+          {
+            "node": "Code: check verify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -2125,7 +2122,7 @@
     "timeSavedMode": "fixed",
     "saveDataSuccessExecution": "none"
   },
-  "versionId": "3f278387-39d2-4660-88e3-71d0d2cb9833",
+  "versionId": "1231ca07-a627-485c-b65f-c1983473ab84",
   "meta": {
     "aiBuilderAssisted": true,
     "builderVariant": "mcp"

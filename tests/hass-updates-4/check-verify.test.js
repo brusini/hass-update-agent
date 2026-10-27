@@ -456,10 +456,11 @@ test('wiring: HA config is read per row after the add-on log and passes its erro
   assert.deepEqual(next('HTTP GET: HA addon log'), ['HTTP GET: HA config']);
   assert.deepEqual(next('HTTP GET: HA config'), ['Code: check verify']);
   const conf = WF.nodes.find(n => n.name === 'HTTP GET: HA config');
-  assert.equal(conf.parameters.url, 'https://homeassistant:8123/api/config');
+  assert.equal(conf.parameters.url, 'http://supervisor/core/api/config');
   assert.equal(conf.onError, 'continueRegularOutput', 'a core restart must not fail the run');
   assert.notEqual(conf.executeOnce, true, 'one item per busy row: the lists pair by index');
-  assert.deepEqual(conf.credentials, WF.nodes.find(n => n.name === 'HTTP GET: HA verify entity').credentials);
+  assert.deepEqual(conf.parameters.headerParameters,
+    WF.nodes.find(n => n.name === 'HTTP GET: HA verify entity').parameters.headerParameters);
 });
 
 test('core and add-on rows in one run pair by index with their own checks', async () => {

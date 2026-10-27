@@ -114,6 +114,33 @@ test('every HassUpdates update is compare-and-set on id + the expected Status an
   assert.equal(updates.length, 8, updates.join('\n'));
 });
 
+// Home Assistant is reached through the Supervisor proxy with the add-on's own token: no HA address, no HA token, no
+// HTTPS needed on HA. The add-on log is the exception — the proxy answers 403 there (probe 27.10): it keeps HA (local)
+// and takes the HA address from HASS_UPDATES_HA_URL.
+test('HA calls go through the Supervisor proxy; only the add-on log uses the HA address and token', () => {
+  const LOG = 'HASS Updates 4 · Install and verify → HTTP GET: HA addon log';
+  const direct = [], ha = [], proxied = [];
+  for (const wf of HASS) {
+    for (const n of wf.nodes) {
+      const at = `${wf.name} → ${n.name}`;
+      const url = String(n.parameters.url || '');
+      if (/homeassistant:8123/.test(url)) direct.push(at);
+      if (n.credentials && n.credentials.httpBearerAuth && n.credentials.httpBearerAuth.name === 'HA (local)') ha.push(at);
+      if (n.type === 'n8n-nodes-base.httpRequest' && url.includes('http://supervisor/')) {
+        proxied.push(at);
+        assert.deepEqual(n.parameters.headerParameters.parameters.filter(h => h.name === 'Authorization'),
+          [{ name: 'Authorization', value: "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}" }], at);
+        assert.equal(n.credentials, undefined, `${at}: the Supervisor token is the only authentication`);
+      }
+    }
+  }
+  assert.deepEqual(direct, [LOG]);
+  assert.deepEqual(ha, [LOG]);
+  const log = HASS[3].nodes.find(n => n.name === 'HTTP GET: HA addon log');
+  assert.match(log.parameters.url, /^=\{\{ \(\$env\.HASS_UPDATES_HA_URL \|\| 'https:\/\/homeassistant:8123'\) \+ '\/api\/hassio\/addons\/'/);
+  assert.equal(proxied.length, 12 + 5 + 1, proxied.join('\n'));   // 12 HA calls, 5 Supervisor info calls, WF4 addon info
+});
+
 // Table ids differ on every instance: the nodes name their table, n8n finds it in the project at run time.
 test('every Data Table node picks its table by name; no export carries a table or project id', () => {
   const count = {};

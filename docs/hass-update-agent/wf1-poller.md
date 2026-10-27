@@ -51,7 +51,8 @@ Trigger: daily poll → HTTP POST: HA classify entities → Table: get all → H
 | `Skip: row …`, `Skip: heartbeat sent` | No Op | explicit end of every branch |
 | `Fail: unknown action` | Stop and Error | unknown `_action`: "Code: diff rows produced an unknown _action." |
 
-HTTP nodes to HA: credential `HA (local)`, *Ignore SSL Issues*.
+HTTP nodes to HA: `http://supervisor/core/api` with the Supervisor token of the add-on in the header, no credential
+([`architecture.md`](architecture.md) §10).
 
 ---
 
