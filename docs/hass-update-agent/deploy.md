@@ -18,8 +18,8 @@ Make sure you have:
   it to deliver your button presses.
 - The files of this repository on your computer: the `workflows` folder, `ha/packages/hass_update_agent.yaml`, and
   this article.
-- **Node.js** 18 or later on your computer, if you want a script to create the data tables in step 5. You can also
-  create them by hand.
+- Optional: **Node.js** 18 or later on your computer. You need it only if the setup check in step 6 can't create the
+  data tables and you use the script instead ([Appendix A](#appendix-a-other-ways-to-create-the-data-tables)).
 
 ## Step 1: Create a Telegram bot
 
@@ -145,12 +145,113 @@ The agent reads release notes and bug reports on GitHub. A token lets it make mo
 2. Select **Generate new token**. Under **Repository access**, select **Public repositories**.
 3. Select **Generate token** and copy it.
 
-## Step 5: Create the data tables
+## Step 5: Import the workflows
 
-The agent keeps its records in three tables in n8n: `HassUpdates`, `HassVerdicts`, and `HassAudits`. Create them
-with the script (option 1) or by hand (option 2).
+A workflow is one part of the agent. There are seven of them: the setup check, the five parts of the agent, and an
+error handler.
 
-### Option 1: Use the script
+1. In n8n, select **Create workflow**. Select the menu (⋯) in the upper-right corner, and then select
+   **Import from file**.
+2. Select `workflows/global-error-handler.json` and save the workflow.
+3. Repeat for `hass-updates-0.json` through `hass-updates-5.json`, each in a new workflow.
+4. In each workflow, open every node that shows a warning and select its credential:
+   - **HA (local)** for `HTTP GET: HA core log` in **HASS Updates 0 · Setup check** and for `HTTP GET: HA addon log`
+     in **HASS Updates 4 · Install and verify**. The other nodes that talk to Home Assistant don't need a
+     credential.
+   - **GitHub PAT** for the nodes that start with `HTTP GET: GitHub`, for `HTTP GET: HA blog post`, and for
+     `github_search_issues` and `github_search_upstream`.
+   - **Updates Bot** for every Telegram node.
+   - **Anthropic account** for the `Model` nodes and for `HTTP GET: Anthropic models` in
+     **HASS Updates 0 · Setup check**.
+5. In each of the five workflows **HASS Updates 1** to **HASS Updates 5**, open the menu (⋯), select **Settings**,
+   set **Error workflow** to **Global Error Handler**, and save. **HASS Updates 0 · Setup check** doesn't need one:
+   it shows its own errors.
+
+## Step 6: Run the setup check
+
+The setup check creates the three data tables the agent keeps its records in, and it checks everything else the
+agent needs. It changes nothing else, so you can run it as often as you like.
+
+1. Open **HASS Updates 0 · Setup check** and select **Execute workflow**. It takes a few seconds.
+2. Look at where the run ends:
+   - **Skip: setup complete** (green): everything is ready. You get two Telegram messages: a summary in your chat
+     and a test message in the alert chat.
+   - **Fail: setup gaps** (red): the error message lists each check that failed and how to fix it. Fix what it
+     says, and then run the setup check again.
+3. To see every check, select the node **Code: final report** and switch to the **Table** view. Each row has a
+   **Status**: **✓ ok**, **! check** (works, but worth a look), or **✗ failed**, and a **Fix** for each problem.
+
+> [!NOTE]
+> On the first run, **Button presses** shows **! check**: Telegram has no address for your button presses until you
+> turn on **HASS Updates 3 · Verdict buttons** in step 7. This doesn't fail the run.
+
+> [!IMPORTANT]
+> The setup check creates the tables `HassUpdates`, `HassVerdicts`, and `HassAudits` in the same n8n project as the
+> workflow. Keep the tables and the workflows in that project, and don't rename the tables: the agent finds its
+> tables by name. If the setup check can't create a table, use one of the
+> [other ways](#appendix-a-other-ways-to-create-the-data-tables).
+
+### What the setup check checks
+
+| Area | What it checks |
+|---|---|
+| Settings | The values in **env_vars_list**: the chat IDs are numbers, the bot token looks right, `WEBHOOK_URL` starts with `https://` and uses a port Telegram accepts, and n8n runs as a Home Assistant add-on. It never shows a secret. |
+| Data tables | The three tables exist and have all their columns with the right types. A missing table is created. |
+| Home Assistant | n8n reaches Home Assistant, Home Assistant is version 2026.9 or later, the package from step 2 is installed, and the `HA (local)` token can read logs. |
+| GitHub | The `GitHub PAT` token is accepted and has requests left. |
+| Anthropic | The API key is accepted, and the two AI models the agent uses are available to it. |
+| Telegram | The bot answers, Telegram can deliver your button presses, and the test messages reach your chat and the alert chat. |
+
+## Step 7: Turn on the workflows
+
+Publishing a workflow turns it on. Publish them in this order:
+
+1. **Global Error Handler**
+2. **HASS Updates 3 · Verdict buttons** — receives your button presses.
+3. **HASS Updates 1 · Poll HA** — then select **Execute workflow** once. The table `HassUpdates` fills with your
+   pending updates.
+4. **HASS Updates 2 · AI verdict** — runs every evening at 21:30 and sends the Telegram messages.
+5. **HASS Updates 4 · Install and verify** — runs every 20 minutes and installs what you approved.
+6. **HASS Updates 5 · Monthly audit** — runs on the first day of each month.
+
+You don't publish **HASS Updates 0 · Setup check**: you run it by hand. Run it once more now. This time
+**Button presses** shows **✓ ok** too.
+
+> [!NOTE]
+> An update gets a message only after it has been out for about a week (two weeks for HACS). Your first messages
+> may take a few days.
+
+## Step 8: Check that it works
+
+The day after you publish:
+
+- [ ] In Home Assistant, the three **HASS updates last …** helpers show yesterday evening's time, and there is no
+      **HASS Update Agent** notification.
+- [ ] In n8n, **Overview** > **Executions** shows no failed runs.
+- [ ] You didn't get an error message in the alert chat.
+
+Run **HASS Updates 0 · Setup check** again whenever you change a setting, a credential, or the hardware note.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| **HASS Updates 0 · Setup check** ends at **Fail: setup gaps** | Read its error message: each line names the check and how to fix it. The full list is in the node **Code: final report** (step 6). |
+| The setup check can't create a data table | Create the tables with the script or by hand: [Appendix A](#appendix-a-other-ways-to-create-the-data-tables). |
+| Notification **Not stamped in time** in Home Assistant | A workflow didn't run. In n8n, check that it's published and look at **Executions**. |
+| The buttons in Telegram don't respond | Check that **HASS Updates 3 · Verdict buttons** is published and that `WEBHOOK_URL` is reachable from the internet. |
+| An error message in the alert chat | It names the workflow and the node. Open that node in n8n; a missing credential is the most common cause. |
+| No messages at all | Check `HASS_UPDATES_CHAT_ID` and that you sent your bot a message first. |
+| After an add-on update, the message says **Log not checked** | If your Home Assistant doesn't use HTTPS, add `HASS_UPDATES_HA_URL: http://homeassistant:8123` to **env_vars_list** and restart the add-on. Otherwise check the `HA (local)` credential. |
+
+## Appendix A: Other ways to create the data tables
+
+Use one of these only if the setup check can't create the tables. Afterward, run the setup check: it finds the
+tables and checks their columns.
+
+### Use the script
+
+You need Node.js 18 or later on your computer.
 
 1. In n8n, go to **Settings** > **n8n API**, select **Create an API key**, and copy the key.
 2. On your computer, open a terminal in the folder of this repository and run this command. Replace the address
@@ -168,70 +269,14 @@ with the script (option 1) or by hand (option 2).
 > You can run the script again at any time. It never changes or deletes a table that already exists. To only
 > check the tables, add `--check`.
 
-### Option 2: Create the tables by hand
+### Create the tables by hand
 
 1. In n8n, go to **Overview** > **Data tables**, and select **Create data table**.
 2. Name the table `HassUpdates`.
-3. Add the columns listed in [Appendix: table columns](#appendix-table-columns), in that order and with those
-   types.
+3. Add the columns listed in [Appendix B](#appendix-b-table-columns), in that order and with those types.
 4. Repeat for `HassVerdicts` and `HassAudits`.
 
-> [!IMPORTANT]
-> Use exactly these names and don't rename the tables later. The agent finds its tables by name.
-
-## Step 6: Import the workflows
-
-A workflow is one part of the agent. There are six of them.
-
-1. In n8n, select **Create workflow**. Select the menu (⋯) in the upper-right corner, and then select
-   **Import from file**.
-2. Select `workflows/global-error-handler.json` and save the workflow.
-3. Repeat for `hass-updates-1.json` through `hass-updates-5.json`, each in a new workflow.
-4. In each workflow, open every node that shows a warning and select its credential:
-   - **HA (local)** for `HTTP GET: HA addon log` in **HASS Updates 4 · Install and verify**. The other nodes that
-     talk to Home Assistant don't need a credential.
-   - **GitHub PAT** for nodes that start with `HTTP GET: GitHub` and for `github_search_issues`.
-   - **Updates Bot** for every Telegram node.
-   - **Anthropic account** for the `Model` nodes.
-5. In each of the five **HASS Updates** workflows, open the menu (⋯), select **Settings**, set **Error workflow**
-   to **Global Error Handler**, and save.
-
-## Step 7: Turn on the workflows
-
-Publishing a workflow turns it on. Publish them in this order:
-
-1. **Global Error Handler**
-2. **HASS Updates 3 · Verdict buttons** — receives your button presses.
-3. **HASS Updates 1 · Poll HA** — then select **Execute workflow** once. The table `HassUpdates` fills with your
-   pending updates.
-4. **HASS Updates 2 · AI verdict** — runs every evening at 21:30 and sends the Telegram messages.
-5. **HASS Updates 4 · Install and verify** — runs every 20 minutes and installs what you approved.
-6. **HASS Updates 5 · Monthly audit** — runs on the first day of each month.
-
-> [!NOTE]
-> An update gets a message only after it has been out for about a week (two weeks for HACS). Your first messages
-> may take a few days.
-
-## Step 8: Check that it works
-
-The day after you publish:
-
-- [ ] In Home Assistant, the three **HASS updates last …** helpers show yesterday evening's time, and there is no
-      **HASS Update Agent** notification.
-- [ ] In n8n, **Overview** > **Executions** shows no failed runs.
-- [ ] You didn't get an error message in the alert chat.
-
-## Troubleshooting
-
-| Problem | What to do |
-|---|---|
-| Notification **Not stamped in time** in Home Assistant | A workflow didn't run. In n8n, check that it's published and look at **Executions**. |
-| The buttons in Telegram don't respond | Check that **HASS Updates 3 · Verdict buttons** is published and that `WEBHOOK_URL` is reachable from the internet. |
-| An error message in the alert chat | It names the workflow and the node. Open that node in n8n; a missing credential is the most common cause. |
-| No messages at all | Check `HASS_UPDATES_CHAT_ID` and that you sent your bot a message first. |
-| After an add-on update, the message says **Log not checked** | If your Home Assistant doesn't use HTTPS, add `HASS_UPDATES_HA_URL: http://homeassistant:8123` to **env_vars_list** and restart the add-on. Otherwise check the `HA (local)` credential. |
-
-## Appendix: table columns
+## Appendix B: Table columns
 
 Create the columns in this order. The list is also in `deploy/data-tables.json`. Every table also gets the
 columns `id`, `createdAt`, and `updatedAt` automatically.
