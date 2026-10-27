@@ -8,9 +8,14 @@
 //   $execution.id / mode / customData            console.log (captured)
 //   $getWorkflowStaticData('global')             $env
 //   $runIndex (the node's run number, 0-based)
+//   this.helpers.httpRequest(options) — answered by the `http` option, a function of the options
 //   $now: year, month, day, hour, minute, zoneName in `timezone` (default Europe/Berlin) —
 //   the fields of n8n's Luxon DateTime the workflows read; n8n gives it the time zone of the instance
 // Time is frozen: Date.now() and new Date() return `now`.
+//
+// Sandbox: the code runs in its own vm context with the globals n8n's task runner gives a Code node and no others
+// (SANDBOX_GLOBALS), so a global that n8n lacks — URL, URLSearchParams, fetch, structuredClone, crypto — throws here
+// as it does there.
 //
 // Pairing: $('<node>').item returns the item with the same index as the current input item. That matches
 // the 1:1 chains of these workflows. A node absent from `refs` throws, as n8n does for a node that did not
@@ -22,9 +27,17 @@
 
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const locales = require('../scripts/build-locales');
 
 const ROOT = path.resolve(__dirname, '..');
+
+// What the task runner adds to the JavaScript built-ins of a Code node (getNativeVariables in
+// @n8n/task-runner/dist/js-task-runner/js-task-runner.js, n8n 2.45.3; CLAUDE.md "Code node sandbox has no URL").
+const SANDBOX_GLOBALS = {
+  Buffer, setTimeout, setInterval, setImmediate, clearTimeout, clearInterval, clearImmediate, btoa, atob,
+  TextDecoder, TextDecoderStream, TextEncoder, TextEncoderStream, FormData,
+};
 
 function loadWorkflow(file) {
   return JSON.parse(fs.readFileSync(path.join(ROOT, 'workflows', file), 'utf8'));
@@ -102,12 +115,13 @@ function nowIn(nowIso, timezone) {
  * @param {number}   [o.runIndex]   $runIndex: the node's run number, 0-based (a loop runs it again)
  * @param {string}   [o.locale]     HASS_UPDATES_LOCALE for the output of `Code: pick locale` (see the header)
  * @param {string}   [o.timezone]   the time zone of n8n for $now
+ * @param {function} [o.http]       answers this.helpers.httpRequest(options): returns the answer or throws
  * @returns {Promise<{items: object[], logs: string[], staticData: object, customData: object}>} output json items
  *   (JSON round-tripped), log lines, and the static and custom data after the run
  */
 async function runCode({
   workflow, node, input = [], refs = {}, now = '2026-09-16T08:30:00.000Z', execution = { id: 'test-execution' },
-  staticData = {}, customData = {}, env = {}, runIndex = 0, locale = 'en', timezone = 'Europe/Berlin',
+  staticData = {}, customData = {}, env = {}, runIndex = 0, locale = 'en', timezone = 'Europe/Berlin', http = null,
 }) {
   const { code, mode } = codeNode(workflow, node);
   const PICK = locales.NODE;
@@ -122,9 +136,15 @@ async function runCode({
     error: (...a) => logs.push(a.join(' ')),
   };
   const DateCtor = frozenDate(now);
-  // eslint-disable-next-line no-new-func
-  const fn = new Function('$input', '$json', '$', '$execution', 'console', 'Date', '$getWorkflowStaticData', '$env',
-    '$runIndex', '$now', `return (async () => {\n${code}\n})();`);
+  // The task runner puts its RPC helpers on the global object, which is `this` of the code.
+  const helpers = {
+    httpRequest: async (options) => {
+      if (!http) throw new Error('helpers.httpRequest is not emulated: pass `http` to runCode');
+      return http(JSON.parse(JSON.stringify(options)));
+    },
+  };
+  const fn = vm.runInContext('(function ($input, $json, $, $execution, console, Date, $getWorkflowStaticData, $env, ' +
+    `$runIndex, $now) {\nreturn (async () => {\n${code}\n})();\n})`, vm.createContext({ ...SANDBOX_GLOBALS, helpers }));
   const $now = nowIn(now, timezone);
   const $execution = {
     mode: 'test',
@@ -168,6 +188,10 @@ async function runCode({
     out = (Array.isArray(r) ? r : [r]).filter(x => x !== null && x !== undefined).map(wrap);
   }
 
+  // Objects made inside the vm context have its prototypes; n8n stores static data as JSON, and so does this.
+  const saved = JSON.parse(JSON.stringify(staticData));
+  for (const key of Object.keys(staticData)) delete staticData[key];
+  Object.assign(staticData, saved);
   return { items: JSON.parse(JSON.stringify(out.map(i => i.json))), logs, staticData, customData };
 }
 

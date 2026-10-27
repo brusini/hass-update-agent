@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { loadWorkflow } = require('../n8n-code-harness');
 
-const FILES = ['hass-updates-1.json', 'hass-updates-2.json', 'hass-updates-3.json', 'hass-updates-4.json', 'hass-updates-5.json'];
+const FILES = ['hass-updates-0.json', 'hass-updates-1.json', 'hass-updates-2.json', 'hass-updates-3.json', 'hass-updates-4.json', 'hass-updates-5.json'];
 const HASS = FILES.map(f => loadWorkflow(f));
 const byFile = f => HASS[FILES.indexOf(f)];
 const HASS_UPDATES_TABLE = 'HassUpdates';
@@ -72,8 +72,9 @@ test('every expression compiles as JavaScript', () => {
   assert.ok(count > 100, `only ${count} expression segments found`);
 });
 
-test('raw {{ … }} outside an expression only where HA renders it (the classify template)', () => {
-  const allowed = new Set(['HASS Updates 1 · Poll HA → HTTP POST: HA classify entities → jsonBody']);
+test('raw {{ … }} outside an expression only where HA renders it (the two template calls)', () => {
+  const allowed = new Set(['HASS Updates 1 · Poll HA → HTTP POST: HA classify entities → jsonBody',
+    'HASS Updates 0 · Setup check → HTTP POST: HA setup template → jsonBody']);
   const raw = [];
   for (const wf of HASS) {
     for (const n of wf.nodes) {
@@ -115,10 +116,11 @@ test('every HassUpdates update is compare-and-set on id + the expected Status an
 });
 
 // Home Assistant is reached through the Supervisor proxy with the add-on's own token: no HA address, no HA token, no
-// HTTPS needed on HA. The add-on log is the exception — the proxy answers 403 there (probe 27.10): it keeps HA (local)
-// and takes the HA address from HASS_UPDATES_HA_URL.
-test('HA calls go through the Supervisor proxy; only the add-on log uses the HA address and token', () => {
-  const LOG = 'HASS Updates 4 · Install and verify → HTTP GET: HA addon log';
+// HTTPS needed on HA. The logs are the exception — the proxy answers 403 there (probe 27.10): the add-on log of WF4
+// and the core log the setup check reads in its place keep HA (local) and take the HA address from
+// HASS_UPDATES_HA_URL.
+test('HA calls go through the Supervisor proxy; only the log reads use the HA address and token', () => {
+  const LOGS = ['HASS Updates 0 · Setup check → HTTP GET: HA core log', 'HASS Updates 4 · Install and verify → HTTP GET: HA addon log'];
   const direct = [], ha = [], proxied = [];
   for (const wf of HASS) {
     for (const n of wf.nodes) {
@@ -134,11 +136,42 @@ test('HA calls go through the Supervisor proxy; only the add-on log uses the HA 
       }
     }
   }
-  assert.deepEqual(direct, [LOG]);
-  assert.deepEqual(ha, [LOG]);
-  const log = HASS[3].nodes.find(n => n.name === 'HTTP GET: HA addon log');
-  assert.match(log.parameters.url, /^=\{\{ \(\$env\.HASS_UPDATES_HA_URL \|\| 'https:\/\/homeassistant:8123'\) \+ '\/api\/hassio\/addons\/'/);
-  assert.equal(proxied.length, 12 + 5 + 1, proxied.join('\n'));   // 12 HA calls, 5 Supervisor info calls, WF4 addon info
+  assert.deepEqual(direct, LOGS);
+  assert.deepEqual(ha, LOGS);
+  const BASE = /^=\{\{ \(\$env\.HASS_UPDATES_HA_URL \|\| 'https:\/\/homeassistant:8123'\) \+ '\/api\/hassio\//;
+  const url = (file, name) => byFile(file).nodes.find(n => n.name === name).parameters.url;
+  assert.match(url('hass-updates-4.json', 'HTTP GET: HA addon log'), new RegExp(BASE.source + "addons\\/'"));
+  assert.match(url('hass-updates-0.json', 'HTTP GET: HA core log'), new RegExp(BASE.source + "core\\/logs' \\}\\}$"));
+  // 12 HA calls, the 4 hardware info calls of WF2, and the 2 of the setup check
+  assert.equal(proxied.length, 12 + 4 + 2, proxied.join('\n'));
+});
+
+// The task runner gives a Code node the JavaScript built-ins and a few Node globals, not URL, URLSearchParams, fetch,
+// structuredClone or crypto (CLAUDE.md "Code node sandbox has no URL"): `new URL()` threw in production and its
+// catch hid it (setup check run 7962). The harness runs code in the same sandbox; this catches the paths no test runs.
+test('no Code node uses a global the n8n sandbox lacks', () => {
+  const ABSENT = /(?<![\w.$])(?:new URL\(|URL\.|URLSearchParams|fetch\(|structuredClone\(|crypto\.)/;
+  const used = [];
+  for (const file of fs.readdirSync(path.join(__dirname, '..', '..', 'workflows')).filter(f => f.endsWith('.json'))) {
+    for (const n of loadWorkflow(file).nodes.filter(x => x.parameters && x.parameters.jsCode)) {
+      const code = n.parameters.jsCode.replace(/^\s*\/\/.*$/gm, '');
+      if (ABSENT.test(code)) used.push(`${file} → ${n.name}: ${ABSENT.exec(code)[0]}`);
+    }
+  }
+  assert.deepEqual(used, []);
+});
+
+// /addons/<slug>/info answers with the add-on options — passwords and tokens of its configuration, for n8n itself
+// env_vars_list with every secret — and n8n stores the whole response of an HTTP Request node in the execution
+// (setup check run 7962, 27.10). WF2 and WF4 read it in Code: read addon info, which passes on a few fields only.
+test('no HTTP Request node asks the Supervisor about an add-on', () => {
+  const asking = [];
+  for (const wf of HASS) {
+    for (const n of wf.nodes) {
+      if (/\/addons\/[^/]*(?:\/info|$)|\/addons\/self\b/.test(String(n.parameters.url || ''))) asking.push(`${wf.name} → ${n.name}`);
+    }
+  }
+  assert.deepEqual(asking, []);
 });
 
 // Table ids differ on every instance: the nodes name their table, n8n finds it in the project at run time.
@@ -146,6 +179,10 @@ test('every Data Table node picks its table by name; no export carries a table o
   const count = {};
   for (const wf of HASS) {
     for (const n of wf.nodes.filter(x => x.type === 'n8n-nodes-base.dataTable')) {
+      if (n.parameters.resource === 'table') {   // the setup check creates the tables, by name too
+        assert.equal(n.name, `Table: create ${n.parameters.tableName}`);
+        continue;
+      }
       const t = n.parameters.dataTableId;
       assert.deepEqual(Object.keys(t).sort(), ['__rl', 'mode', 'value'], `${wf.name} → ${n.name}`);
       assert.equal(t.mode, 'name', `${wf.name} → ${n.name}`);

@@ -23,7 +23,7 @@ async function verify({ rows = [busy()], ents, infos, logs, confs, now = NOW }) 
     refs: {
       'Code: plan run': rows,
       'HTTP GET: HA verify entity': ents || rows.map(() => entity({ state: 'off', installed: '4.1.1' })),
-      'HTTP GET: Supervisor addon info': infos || rows.map(() => addonInfo('started')),
+      'Code: read addon info': infos || rows.map(() => addonInfo('started')),
       'HTTP GET: HA addon log': logs || rows.map(() => cleanLog()),
     },
   });

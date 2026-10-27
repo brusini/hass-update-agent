@@ -121,6 +121,16 @@ test('off-domain label is independent of verification: a known off-domain link s
   assert.deepEqual(out._verdict._adjusted, []);
 });
 
+// The Code node has no URL class: the host is read with a pattern (CLAUDE.md "Code node sandbox has no URL").
+test('off-domain hosts: case, port and credentials do not hide the host', async () => {
+  const foreign = ['https://user@forum.example.com:8443/t/1', 'http://Blog.Example.org/post'];
+  const out = await validate(agentOutput(verdict({ sources: [
+    'https://GitHub.com/hassio-addons/addon-glances/releases/tag/v0.22.2', 'https://www.home-assistant.io/blog/x/',
+    ...foreign,
+  ] })), loopRow({}, { release_notes_text: foreign.join(' ') }));
+  assert.deepEqual(out._verdict._offDomain, foreign);
+});
+
 test('core: components not loaded on this system are dropped', async () => {
   const loop = { ...coreRow(), _signals: { repo: 'home-assistant/core', loaded_components: ['mqtt', 'zha'] } };
   const out = await validate(agentOutput(verdict({

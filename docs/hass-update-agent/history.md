@@ -551,6 +551,27 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     instance without HTTPS on HA loses only the log check unless it sets `HASS_UPDATES_HA_URL`.
     Evidence: probe 27.10 on the home instance (WebSocket `auth/current_user`: Supervisor, admin; `update.install` on a missing
     entity 200; the add-on log 403), mock runs 7949 (WF2), 7950 (WF1), 7951 (WF4); `lint.test.js`.
+85. **Add-on options in executions; no `URL` in the Code node.** `open` · 27.10.2026
+    Context: the first run of HASS Updates 0 · Setup check (7962) showed two faults. `/addons/self/info` returns the
+    add-on's `options` — for n8n `env_vars_list` with every token and password — and n8n kept the whole answer of
+    the HTTP Request node in the execution. WF2 and WF4 call `/addons/<slug>/info` the same way, so every WF2 run that
+    analysed an add-on holds its options (kept runs: 7050 Zigbee2MQTT, 7182 Mosquitto, 7715 Plex, 7848 Glances; WF4
+    keeps only its pinned mock runs). And the Code node sandbox has no `URL` class: `new URL()` threw, so the setup
+    check failed `WEBHOOK_URL` falsely, and WF2's `hostOf()` returned null — the off-domain detector never fired and
+    the card labelled source links "link".
+    Decision (owner, 27.10): the setup check no longer asks the Supervisor about itself and tries the log access on
+    the HA core log (`e6fa435c`); WF0 and WF2 read hosts with a pattern (WF2 `bda0c41d`); WF2 and WF4 read the add-on
+    info in `Code: read addon info` (`this.helpers.httpRequest`; WF2 `2d8f7fae`, WF4 `a8d3dba6`), which passes on
+    only the seven fields they use —
+    the Supervisor store API has no `options` but lacks `state`, `auto_update` and `changelog`. The test harness
+    runs code in a vm context with the globals of the task runner; the lint bans `URL`, `URLSearchParams`, `fetch`,
+    `structuredClone`, `crypto` in Code nodes and HTTP Request calls to `/addons/`.
+    Open: publish; the owner deletes runs 7962, 7050, 7182, 7715, 7848.
+    Evidence: runs 7962, 7971 (setup check 21 of 21), 7972 (WF2 mock: `_offDomain` and the card), 7976 and 7977
+    (WF2 and WF4 mocks: `Code: read addon info` called the Supervisor for Glances and passed on the seven fields,
+    no `contextData`; the core row got `{ error }` without a call); the task runner
+    source on the home instance (n8n 2.45.3: `getNativeVariables`, `EXPOSED_RPC_METHODS` with `helpers.httpRequest`);
+    `/addons/core_mosquitto/info` with `options` and `/store/addons/core_mosquitto/info` without, called as n8n.
 
 ---
 

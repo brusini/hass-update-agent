@@ -4,10 +4,10 @@ const assert = require('node:assert/strict');
 const { runCode } = require('../n8n-code-harness');
 const { WF, row, coreRow, hacsRow, addonInfo, httpError } = require('./fixtures');
 
-// Input of the node is the HTTP response of 'HTTP GET: Supervisor addon info'; the row comes from 'Code: check entity'.
+// Input of the node is the answer of 'Code: read addon info'; the row comes from 'Code: check entity'.
 function resolve(checked, info) {
   const refs = { 'Code: check entity': [checked] };
-  if (info !== undefined) refs['HTTP GET: Supervisor addon info'] = [info];
+  if (info !== undefined) refs['Code: read addon info'] = [info];
   return runCode({ workflow: WF, node: 'Code: resolve repo', input: [info ?? {}], refs }).then(r => r.items[0]);
 }
 

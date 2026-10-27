@@ -63,7 +63,7 @@ Trigger: daily evaluate (21:30; 08:30 until 22.09)
  └─ then: Table: get all → Code: aging gate
  → HTTP GET: HA read entity ─┬─ Success → Code: check entity → IF: row is fresh ─┬─ true  → (next line)
                              └─ Error   → Skip: HA error                        └─ false → Skip: stale row
- → HTTP GET: Supervisor addon info → Code: resolve repo → IF: repo known
+ → Code: read addon info → Code: resolve repo → IF: repo known
      ├─ true  → HTTP GET: GitHub release → HTTP GET: GitHub release v-tag → HTTP GET: GitHub addon changelog
      │           → HTTP GET: GitHub releases → Code: find blog post → HTTP GET: HA blog post
      │           → HTTP GET: GitHub repo meta → HTTP GET: GitHub search issues ─→ input 0 ┐
@@ -149,7 +149,7 @@ on its next run (21:00). Otherwise one rule would live in two workflows.
 
 | Node | Call | Why |
 | --- | --- | --- |
-| `HTTP GET: Supervisor addon info` | Supervisor `/addons/{Slug}/info` | add-on repository (`url`), `state`, `stage`, `detached`, `auto_update` |
+| `Code: read addon info` | Supervisor `/addons/{Slug}/info` through `helpers.httpRequest`; passes on only `url`, `changelog`, `state`, `stage`, `detached`, `auto_update`, `version_latest` — the answer also holds the add-on's options (passwords, tokens), which an HTTP Request node would keep in the execution | add-on repository (`url`), `state`, `stage`, `detached`, `auto_update` |
 | `Code: resolve repo` | — | repository: system classes are constants (`home-assistant/core`, `/operating-system`, `/supervisor`); a `Slug` of the form `owner/repo`; `url` from Supervisor; `release_url` from HA |
 | `IF: repo known` | — | no GitHub call without a repository |
 | `HTTP GET: GitHub release`, `HTTP GET: GitHub release v-tag` | `/repos/{repo}/releases/tags/{v}` and `/tags/v{v}` | `published_at`, notes. Core tags without a prefix (`2026.9.1`), `hassio-addons` and Zigbee2MQTT with `v`. Both are called, the one with `tag_name` wins |
@@ -165,10 +165,11 @@ on its next run (21:00). Otherwise one rule would live in two workflows.
 | `HTTP GET: Supervisor hardware info` | Supervisor `/hardware/info`, once (~74 KB) | `drives` (model, size, the device of a partition gives the bus), `devices` (USB devices, the `tty` or `bluetooth/hci` below them) |
 | `HTTP GET: Supervisor network info` | Supervisor `/network/info`, once | per interface: `interface`, `type`, `enabled`, `connected`, `primary` |
 
-`HTTP GET: Supervisor addon info`, the GitHub nodes, `HTTP GET: HA config` and the four Supervisor info nodes all run
-with *On Error → Continue*: a failed call becomes `null` in the signals (for `HTTP GET: HA config`: `ha_core_version`
-and `loaded_components` of every row; for a Supervisor info node: its fields of `system_hardware`). `HTTP GET: Supervisor addon info` is called for every fresh row, including `core` / `os` / HACS whose
-`Slug` is empty (`/addons//info` fails and is ignored). An add-on row has a `Slug` from the device registry even
+The GitHub nodes, `HTTP GET: HA config` and the four Supervisor info nodes run with *On Error → Continue*, and
+`Code: read addon info` turns a failed call into `{ error }` itself: a failed call becomes `null` in the signals (for
+`HTTP GET: HA config`: `ha_core_version` and `loaded_components` of every row; for a Supervisor info node: its fields
+of `system_hardware`). `Code: read addon info` runs for every fresh row; a row whose `Slug` is empty (`core` / `os` /
+HACS) gets `{ error }` without a call. An add-on row has a `Slug` from the device registry even
 without an icon (HASS Updates 1 · Poll HA `cd0bd2c1`, published 26.09, [`history.md`](history.md) §8 item 22).
 
 Why it is built like this:

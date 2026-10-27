@@ -52,7 +52,7 @@ Trigger: every 20 min
                          │            → Code: install result
                          │            → Table: write install result (Always Output Data) ──────┐
                          ├─ verify  → HTTP GET: HA verify entity (errors as items)               │
-                         │            → HTTP GET: Supervisor addon info (errors as items)        │
+                         │            → Code: read addon info (errors as items, state only)     │
                          │            → HTTP GET: HA addon log (30 s, errors as items)           │
                          │            → HTTP GET: HA config (15 s, errors as items)              │
                          │            → Code: check verify                                       │

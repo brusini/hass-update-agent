@@ -12,6 +12,7 @@ const COVERED = {
   'Code: find blog post': 'release-notes.test.js',
   'Code: aging gate': 'aging-gate.test.js',
   'Code: check entity': 'check-entity.test.js',
+  'Code: read addon info': '../contracts/addon-info.test.js',
   'Code: resolve repo': 'resolve-repo.test.js',
   'Code: build signals': 'build-signals.test.js',
   'Code: validate verdict': 'validate-verdict.test.js',

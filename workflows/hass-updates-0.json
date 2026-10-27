@@ -1,0 +1,1002 @@
+{
+  "name": "HASS Updates 0 · Setup check",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Trigger: run by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "id": "a2c503bc-ecfe-4d84-99fb-df3d2ad5e577",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "HassUpdates",
+        "columns": {
+          "column": [
+            {
+              "name": "EntityId",
+              "type": "string"
+            },
+            {
+              "name": "FriendlyName",
+              "type": "string"
+            },
+            {
+              "name": "UpdateClass",
+              "type": "string"
+            },
+            {
+              "name": "Slug",
+              "type": "string"
+            },
+            {
+              "name": "InstalledVersion",
+              "type": "string"
+            },
+            {
+              "name": "TargetVersion",
+              "type": "string"
+            },
+            {
+              "name": "SemverDelta",
+              "type": "string"
+            },
+            {
+              "name": "SupportsBackup",
+              "type": "boolean"
+            },
+            {
+              "name": "ReleaseUrl",
+              "type": "string"
+            },
+            {
+              "name": "FirstSeen",
+              "type": "date"
+            },
+            {
+              "name": "Status",
+              "type": "string"
+            },
+            {
+              "name": "SnoozeUntil",
+              "type": "date"
+            },
+            {
+              "name": "AnalysisAttempts",
+              "type": "number"
+            },
+            {
+              "name": "Signals",
+              "type": "string"
+            },
+            {
+              "name": "Verdict",
+              "type": "string"
+            },
+            {
+              "name": "Confidence",
+              "type": "string"
+            },
+            {
+              "name": "Risk",
+              "type": "string"
+            },
+            {
+              "name": "Reasons",
+              "type": "string"
+            },
+            {
+              "name": "SourcesCount",
+              "type": "number"
+            },
+            {
+              "name": "AnalyzedAt",
+              "type": "date"
+            },
+            {
+              "name": "TgMessageId",
+              "type": "number"
+            },
+            {
+              "name": "DecisionBy",
+              "type": "string"
+            },
+            {
+              "name": "InstalledAt",
+              "type": "date"
+            },
+            {
+              "name": "BackupSlug",
+              "type": "string"
+            },
+            {
+              "name": "VerifyResult",
+              "type": "string"
+            },
+            {
+              "name": "Error",
+              "type": "string"
+            },
+            {
+              "name": "AgingFrom",
+              "type": "date"
+            },
+            {
+              "name": "AutoUpdate",
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "name": "Table: create HassUpdates",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "id": "3566fe68-b18f-43b5-b035-cbc37c79fe74",
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "HassVerdicts",
+        "columns": {
+          "column": [
+            {
+              "name": "RowId",
+              "type": "number"
+            },
+            {
+              "name": "ExecutionId",
+              "type": "string"
+            },
+            {
+              "name": "AnalyzedAt",
+              "type": "date"
+            },
+            {
+              "name": "EntityId",
+              "type": "string"
+            },
+            {
+              "name": "UpdateClass",
+              "type": "string"
+            },
+            {
+              "name": "InstalledVersion",
+              "type": "string"
+            },
+            {
+              "name": "TargetVersion",
+              "type": "string"
+            },
+            {
+              "name": "SemverDelta",
+              "type": "string"
+            },
+            {
+              "name": "Model",
+              "type": "string"
+            },
+            {
+              "name": "PromptHash",
+              "type": "string"
+            },
+            {
+              "name": "SignalsHash",
+              "type": "string"
+            },
+            {
+              "name": "Signals",
+              "type": "string"
+            },
+            {
+              "name": "Verdict",
+              "type": "string"
+            },
+            {
+              "name": "Confidence",
+              "type": "string"
+            },
+            {
+              "name": "Risk",
+              "type": "string"
+            },
+            {
+              "name": "Blocker",
+              "type": "string"
+            },
+            {
+              "name": "Reasons",
+              "type": "string"
+            },
+            {
+              "name": "Sources",
+              "type": "string"
+            },
+            {
+              "name": "AffectedComponents",
+              "type": "string"
+            },
+            {
+              "name": "Valid",
+              "type": "boolean"
+            },
+            {
+              "name": "Adjusted",
+              "type": "string"
+            },
+            {
+              "name": "AutoAllowed",
+              "type": "boolean"
+            },
+            {
+              "name": "Shortcut",
+              "type": "boolean"
+            },
+            {
+              "name": "DataComplete",
+              "type": "boolean"
+            },
+            {
+              "name": "ToolCalls",
+              "type": "number"
+            },
+            {
+              "name": "ToolQueries",
+              "type": "string"
+            },
+            {
+              "name": "ForeignRepoCount",
+              "type": "number"
+            },
+            {
+              "name": "OffDomainCount",
+              "type": "number"
+            },
+            {
+              "name": "AgentError",
+              "type": "string"
+            },
+            {
+              "name": "UnverifiedSourceCount",
+              "type": "number"
+            },
+            {
+              "name": "ToolMisuseCount",
+              "type": "number"
+            },
+            {
+              "name": "RuleViolations",
+              "type": "string"
+            },
+            {
+              "name": "ToolResults",
+              "type": "string"
+            },
+            {
+              "name": "ModelAnswer",
+              "type": "string"
+            },
+            {
+              "name": "ConfigHash",
+              "type": "string"
+            },
+            {
+              "name": "ConfigParts",
+              "type": "string"
+            },
+            {
+              "name": "ConfigText",
+              "type": "string"
+            },
+            {
+              "name": "ExecutionMode",
+              "type": "string"
+            },
+            {
+              "name": "N8nVersion",
+              "type": "string"
+            },
+            {
+              "name": "Language",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "name": "Table: create HassVerdicts",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "id": "e3d25354-779c-4534-9191-bc224adf6734",
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "HassAudits",
+        "columns": {
+          "column": [
+            {
+              "name": "PeriodFrom",
+              "type": "date"
+            },
+            {
+              "name": "PeriodTo",
+              "type": "date"
+            },
+            {
+              "name": "ExecutionId",
+              "type": "string"
+            },
+            {
+              "name": "ExecutionMode",
+              "type": "string"
+            },
+            {
+              "name": "Model",
+              "type": "string"
+            },
+            {
+              "name": "Cases",
+              "type": "number"
+            },
+            {
+              "name": "Labelled",
+              "type": "number"
+            },
+            {
+              "name": "Facts",
+              "type": "string"
+            },
+            {
+              "name": "Findings",
+              "type": "string"
+            },
+            {
+              "name": "Dropped",
+              "type": "string"
+            },
+            {
+              "name": "ModelAnswer",
+              "type": "string"
+            },
+            {
+              "name": "ModelError",
+              "type": "string"
+            },
+            {
+              "name": "Digest",
+              "type": "string"
+            },
+            {
+              "name": "Language",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "name": "Table: create HassAudits",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "id": "238e3115-81c0-4290-b4ea-296f5866fe92",
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://supervisor/core/api/config",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "name": "HTTP GET: HA config",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "onError": "continueRegularOutput",
+      "id": "d6267d9d-f83a-4695-a11f-14bb6bbcc04c",
+      "position": [
+        1344,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://supervisor/core/api/template",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SUPERVISOR_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"template\":\"{% set ids = ['input_datetime.hass_updates_last_poll', 'input_datetime.hass_updates_last_evaluate', 'input_datetime.hass_updates_last_install_check'] %}{% set ns = namespace(missing=[]) %}{% for e in ids %}{% if expand(e) | count == 0 %}{% set ns.missing = ns.missing + [e] %}{% endif %}{% endfor %}{% if states.automation | selectattr('attributes.id', 'eq', 'hass_update_agent_silent') | list | count == 0 %}{% set ns.missing = ns.missing + ['the automation HASS updates workflows are silent'] %}{% endif %}{{ {'missing': ns.missing} | to_json }}\"}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "name": "HTTP POST: HA setup template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "onError": "continueRegularOutput",
+      "id": "8fccaf6c-e7dd-4960-9d5f-f660942bb5bc",
+      "position": [
+        1568,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ ($env.HASS_UPDATES_HA_URL || 'https://homeassistant:8123') + '/api/hassio/core/logs' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Range",
+              "value": "entries=:-1:"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "name": "HTTP GET: HA core log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-1",
+          "name": "HA (local)"
+        }
+      },
+      "id": "99c862b8-5b37-41fd-b66c-d3f36410c481",
+      "position": [
+        1792,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/rate_limit",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "name": "HTTP GET: GitHub rate limit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-2",
+          "name": "GitHub PAT"
+        }
+      },
+      "id": "ed8b58f3-15f1-4002-a85b-5b44467f049d",
+      "position": [
+        2016,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/models?limit=1000",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "name": "HTTP GET: Anthropic models",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "anthropicApi": {
+          "id": "credential-id-3",
+          "name": "Anthropic account"
+        }
+      },
+      "id": "2ec86625-47e4-4eb2-8bb6-c3b8626ccafd",
+      "position": [
+        2240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_UPDATES_BOT_TOKEN }}/getMe",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "name": "HTTP GET: Telegram get me",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "onError": "continueRegularOutput",
+      "id": "b47c824f-d789-4c76-bc7c-729fc88b6f61",
+      "position": [
+        2464,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_UPDATES_BOT_TOKEN }}/getWebhookInfo",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "name": "HTTP GET: Telegram webhook info",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "onError": "continueRegularOutput",
+      "id": "c3d7c31f-f2e2-455a-93f2-aff9dadf1aae",
+      "position": [
+        2688,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.HASS_UPDATES_CHAT_ID }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Telegram: send report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "webhookId": "00000000-0000-4000-8000-000000000001",
+      "credentials": {
+        "telegramApi": {
+          "id": "credential-id-4",
+          "name": "Updates Bot"
+        }
+      },
+      "id": "45d5bf7d-5454-4dc2-9b9f-8c26abea45e2",
+      "position": [
+        3136,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.HASS_UPDATES_ALERT_CHAT_ID }}",
+        "text": "={{ $('Code: pick locale').first().json._i18n.strings['setup.alert.test'] }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Telegram: send alert test",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "webhookId": "00000000-0000-4000-8000-000000000024",
+      "credentials": {
+        "telegramApi": {
+          "id": "credential-id-5",
+          "name": "Updates Bot"
+        }
+      },
+      "id": "55b7346a-91c3-4846-a2b2-5b4e9eb4cea9",
+      "position": [
+        3360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2ecfbda5-3aac-4975-aad1-f5495546e289",
+              "leftValue": "={{ $json._allPassed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "IF: all passed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "executeOnce": true,
+      "id": "bec7021e-c015-47ed-9156-a67a902401e1",
+      "position": [
+        3808,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "name": "Skip: setup complete",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "id": "57f32f88-68a9-4319-b22c-4f8144ce632c",
+      "position": [
+        4032,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $json._message }}"
+      },
+      "name": "Fail: setup gaps",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "id": "cd8d8e9d-f5b6-43a7-a5e6-71a672e304a7",
+      "position": [
+        4032,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── Code: pick locale ──────────────────────────────────────────────────────────\n// Generated by scripts/build-locales.js from locales/*.json. Do not edit the texts here: edit the locale files and\n// rebuild (locales/README.md). The same code runs in every HASS workflow that sends text.\n//\n// Picks the language from $env.HASS_UPDATES_LOCALE (default en) and passes every input item through with `_i18n`\n// added: { locale, requested, language_name, quotes, strings }. Each key is looked up along the tag chain\n// (de-AT → de → en); a translation whose placeholders differ from English is skipped, so a broken translation never\n// breaks a message. Consumers read $('Code: pick locale').first().json._i18n.\n\nconst CATALOG = {\n  \"en\": {\n    \"_meta\": {\n      \"language_name\": \"English\",\n      \"quotes\": [\n        \"“\",\n        \"”\"\n      ]\n    },\n    \"card.head.install\": \"INSTALL\",\n    \"card.head.wait\": \"WAIT\",\n    \"card.head.invalid\": \"COULD NOT DECIDE\",\n    \"card.confidence\": \"confidence {level}\",\n    \"card.risk\": \"risk {level}\",\n    \"card.auto\": \"auto\",\n    \"card.age.version\": \"version {days} d\",\n    \"card.age.line\": \"line {days} d\",\n    \"card.age.queue\": \"in queue {days} d\",\n    \"card.age.release\": \"release {days} d\",\n    \"card.affected\": \"Affected: {components}\",\n    \"card.foreign_sources\": \"Sources outside trusted sites: {hosts}\",\n    \"card.why\": \"Why\",\n    \"card.manual\": \"By hand\",\n    \"card.shortened\": \"Shortened; the full analysis is in the table.\",\n    \"card.dismissed\": \"Dismissed:\",\n    \"level.confidence.high\": \"high\",\n    \"level.confidence.medium\": \"medium\",\n    \"level.confidence.low\": \"low\",\n    \"level.risk.high\": \"high\",\n    \"level.risk.medium\": \"medium\",\n    \"level.risk.low\": \"low\",\n    \"fallback.no_verdict\": \"No verdict received: {reason}\",\n    \"fallback.no_blocker\": \"The model named no deciding fact.\",\n    \"button.install\": \"Install\",\n    \"button.skip\": \"Skip\",\n    \"button.snooze7\": \"+7 days\",\n    \"button.cancel\": \"Cancel\",\n    \"button.problem\": \"Problem\",\n    \"toast.approved\": \"Approved for install: {what}. I will install it between {from} and {to}; you can cancel until then\",\n    \"toast.skipped\": \"Skipped, this version will not be offered again: {what}\",\n    \"toast.snoozed\": \"Postponed for 7 days: {what}\",\n    \"toast.cancelled\": \"Install cancelled: {what}\",\n    \"toast.problem\": \"Problem after the install noted: {what}\",\n    \"toast.manual_class\": \"{what}: this class is installed by hand in HA (Settings → System → Updates). The row closes by itself after the install\",\n    \"toast.stale_race\": \"No longer relevant: the status changed during the press\",\n    \"toast.stale\": \"No longer relevant: status {status}\",\n    \"toast.unknown\": \"Button not recognised\",\n    \"alert.webhook.head\": \"HASS Updates: update buttons may not reach n8n.\",\n    \"alert.webhook.pending\": \"Presses not delivered: {count}.\",\n    \"alert.webhook.check\": \"Check that HASS Updates 3 · Verdict buttons is published and active.\",\n    \"alert.hardware.head\": \"HASS Updates: the hardware this system reports changed since the last run.\",\n    \"alert.hardware.note\": \"Hardware note: {note}\",\n    \"alert.hardware.no_note\": \"Hardware note: not set.\",\n    \"alert.hardware.check\": \"If a part the Supervisor cannot see changed too, update HASS_UPDATES_HARDWARE_NOTE in the configuration of the n8n add-on and restart it.\",\n    \"setup.report.head\": \"HASS Updates setup check: {passed} of {total} checks passed.\",\n    \"setup.report.ok\": \"Everything is ready.\",\n    \"setup.report.gaps\": \"{count} checks failed; the run in n8n shows what to fix:\",\n    \"setup.alert.test\": \"HASS Updates setup check: alerts reach this chat.\",\n    \"result.installing\": \"Installing {name}: {from} → {to}\",\n    \"result.core_restart\": \"Home Assistant will restart. A {icon} follows after the check; if it has not arrived within 2 hours, check HA.\",\n    \"result.backup_requested\": \"Backup requested before the install\",\n    \"result.no_backup\": \"No backup: not supported\",\n    \"result.installed\": \"Installed: {name} {version}\",\n    \"result.failed\": \"Install failed: {name} {version}\",\n    \"result.reason\": \"Reason: {reason}\",\n    \"result.unknown\": \"unknown\",\n    \"result.from_log\": \"From the log:\",\n    \"result.backup.unsupported\": \"Backup: not supported\",\n    \"result.backup.slug\": \"Backup: {slug}\",\n    \"result.backup.requested\": \"Backup: requested from HA\",\n    \"result.not_running\": \"Add-on not running — as before the update\",\n    \"result.not_running_was\": \"Add-on not running — as before the update (was: {before})\",\n    \"result.log.unchecked\": \"Log not checked: {reason}\",\n    \"result.log.unparsed\": \"format not recognised\",\n    \"result.log.window_short\": \"the log does not reach back to the install\",\n    \"result.log.not_read\": \"not read ({reason})\",\n    \"result.log.new_errors\": \"New errors in the log after the start: {count}\",\n    \"result.ha.missing_integrations\": \"Integrations present at the analysis did not load: {count} (for reference)\",\n    \"result.ha.safe_mode\": \"Home Assistant is in safe mode: integrations were not compared\",\n    \"result.ha.no_baseline\": \"Integrations were not compared: no list from the time of the analysis\",\n    \"result.ha.not_compared\": \"Integrations were not compared: {reason}\",\n    \"result.core.restore\": \"Roll back to {version}: Settings → System → Backups → the backup before the update → restore Home Assistant only, or {command}.\",\n    \"result.core.rolled_back\": \"Home Assistant runs {version} again: the update rolled back by itself. No backup needs restoring. The cause is in Settings → System → Repairs and in the Supervisor log.\",\n    \"result.core.recovery\": \"Home Assistant started in recovery mode: check configuration.yaml and restart. {restore}\",\n    \"result.core.no_rollback\": \"No automatic rollback. If Home Assistant runs {version}, nothing needs restoring. {restore}\",\n    \"result.addon.restore\": \"No automatic rollback. To roll back: HA → Settings → System → Backups → this backup → restore only this add-on.\",\n    \"digest.title\": \"Verdict audit\",\n    \"digest.test\": \"test\",\n    \"digest.date\": \"{d}.{m}\",\n    \"digest.no_cases\": \"No cases in the period — the model was not called.\",\n    \"digest.counts\": \"Cases {cases} · owner decisions {labelled} · model calls {verdicts}\",\n    \"digest.agreement\": \"Matched the decision: {agree} of {judged}\",\n    \"digest.flips\": \"Verdict changes: {count}\",\n    \"digest.flips_unattributed\": \"Verdict changes: {count} (unattributed {unattributed})\",\n    \"digest.detectors\": \"Detectors: {list}\",\n    \"digest.detector.foreign_repo\": \"foreign repository\",\n    \"digest.detector.off_domain\": \"third-party domain\",\n    \"digest.detector.unverified_sources\": \"unverified sources\",\n    \"digest.detector.tool_misuse\": \"search errors\",\n    \"digest.detector.rule_violations\": \"rule violations\",\n    \"digest.detector.agent_errors\": \"model failures\",\n    \"digest.detector.invalid\": \"not parsed\",\n    \"digest.details_omitted\": \"No details because of the batch size: {count}\",\n    \"digest.unjudged\": \"Closed without a verdict: {count} ({list})\",\n    \"digest.model_error\": \"The model gave no analysis: {error}. Facts only.\",\n    \"digest.new\": \"New\",\n    \"digest.more\": \"{count} more — in HassAudits.\",\n    \"digest.known\": \"Known and repeats:\",\n    \"digest.known_more\": \"{count} — in HassAudits.\",\n    \"digest.known_item\": \"item {n}\",\n    \"digest.repeat\": \"repeat {id}\",\n    \"digest.dropped\": \"Findings dropped: {count} ({reasons})\",\n    \"digest.footer\": \"The cited facts were checked, not the conclusions. Full text in HassAudits.\"\n  }\n};\nconst DEFAULT = 'en';\n\nconst placeholders = s => [...String(s).matchAll(/\\{([a-z_][a-z0-9_]*)\\}/g)].map(m => m[1]).sort().join(',');\n\n// 'de_at' → 'de-AT', 'zh-hant-tw' → 'zh-Hant-TW'; anything that does not start with a language subtag → null.\nfunction canonical(tag) {\n  const parts = String(tag || '').trim().split(/[-_]/).filter(Boolean);\n  if (!parts.length || !/^[a-z]{2,3}$/i.test(parts[0])) return null;\n  return parts.map((p, i) => (i === 0 ? p.toLowerCase()\n    : /^[a-z]{4}$/i.test(p) ? p[0].toUpperCase() + p.slice(1).toLowerCase()\n      : /^([a-z]{2}|\\d{3})$/i.test(p) ? p.toUpperCase() : p.toLowerCase())).join('-');\n}\n\nlet requested = '';\ntry { requested = String($env.HASS_UPDATES_LOCALE || '').trim(); } catch (e) { /* $env blocked: the default */ }\nconst tag = canonical(requested) || DEFAULT;\n\nconst chain = [];\nfor (const parts = tag.split('-'); parts.length; parts.pop()) chain.push(parts.join('-'));\nif (!chain.includes(DEFAULT)) chain.push(DEFAULT);\nconst found = chain.filter(t => CATALOG[t]);   // DEFAULT is always shipped, so never empty\nconst locale = found[0];\n\nconst base = CATALOG[DEFAULT];\nconst strings = {};\nconst skipped = [];\nfor (const [key, text] of Object.entries(base)) {\n  if (key === '_meta') continue;\n  strings[key] = text;\n  for (const t of found) {\n    const v = CATALOG[t][key];\n    if (typeof v !== 'string' || !v) continue;\n    if (placeholders(v) !== placeholders(text)) { skipped.push(`${t}:${key}`); continue; }\n    strings[key] = v;\n    break;\n  }\n}\n// The most specific _meta wins: de-AT over de over en.\nconst meta = Object.assign({}, ...[...found].reverse().map(t => CATALOG[t]._meta || {}));\n\nconsole.log(`Locale ${locale}` + (requested ? ` (HASS_UPDATES_LOCALE=${requested})` : ' (default)'));\nif (skipped.length) console.log(`Translations skipped, placeholders differ from ${DEFAULT}: ${skipped.join(', ')}`);\n\nconst _i18n = { locale, requested: requested || null, language_name: meta.language_name, quotes: meta.quotes, strings };\nreturn $input.all().map((item, i) => ({ ...item, json: { ...item.json, _i18n }, pairedItem: { item: i } }));\n"
+      },
+      "name": "Code: pick locale",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "e2739ce5-9954-46db-9914-3722434c57c4",
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── WF0 · Code: check environment ────────────────────────────────────────────\n// The settings the agent reads from the n8n add-on (env_vars_list): whether each is present and looks right.\n// Secrets are never shown. One item: { checks: [{ area, check, status, detail, fix }] }, read by\n// Code: build report. status: ok, warn (works, but worth a look) or fail (the agent will not work).\n\nconst checks = [];\nconst add = (check, status, detail, fix = '') => checks.push({ area: 'Settings', check, status, detail, fix });\nconst ADDON = 'in env_vars_list of the n8n add-on, then restart the add-on';\n\nlet env;\ntry {\n  env = $env;\n  void env.HASS_UPDATES_CHAT_ID;   // throws when n8n blocks access to the environment\n} catch (e) {\n  add('Read the settings', 'fail', 'n8n blocks access to environment variables.',\n    `Add N8N_BLOCK_ENV_ACCESS_IN_NODE: false ${ADDON}.`);\n  return [{ json: { checks } }];\n}\nconst get = (k) => String(env[k] ?? '').trim();\n\nconst chatId = (key, what) => {\n  const v = get(key);\n  if (!v) add(key, 'fail', `Not set: ${what}.`, `Add ${key}: <chat ID> ${ADDON}.`);\n  else if (!/^-?\\d+$/.test(v)) add(key, 'fail', 'Not a chat ID: a chat ID is a number.', `Correct ${key} ${ADDON}.`);\n  else add(key, 'ok', `Set (${v.startsWith('-') ? 'a group' : 'a private chat'}).`);\n};\nchatId('HASS_UPDATES_CHAT_ID', 'the chat that gets the update messages');\nchatId('HASS_UPDATES_ALERT_CHAT_ID', 'the chat that gets the error messages');\n\nconst token = get('TELEGRAM_UPDATES_BOT_TOKEN');\nif (!token) add('TELEGRAM_UPDATES_BOT_TOKEN', 'fail', 'Not set.', `Add TELEGRAM_UPDATES_BOT_TOKEN: <bot token> ${ADDON}.`);\nelse if (!/^\\d+:[A-Za-z0-9_-]{30,}$/.test(token)) {\n  add('TELEGRAM_UPDATES_BOT_TOKEN', 'fail', 'Does not look like a bot token (digits, a colon, then letters).',\n    `Copy the token from @BotFather again ${ADDON}.`);\n} else add('TELEGRAM_UPDATES_BOT_TOKEN', 'ok', 'Set.');\n\nconst i18n = $('Code: pick locale').first().json._i18n;\nif (!i18n.requested) add('HASS_UPDATES_LOCALE', 'ok', `Not set: messages in ${i18n.language_name}.`);\nelse if (i18n.locale.split('-')[0] !== i18n.requested.toLowerCase().split(/[-_]/)[0]) {\n  add('HASS_UPDATES_LOCALE', 'warn', `No texts for \"${i18n.requested}\": messages in ${i18n.language_name}.`,\n    'Use a language that has a file in the locales folder, or leave the setting out.');\n} else add('HASS_UPDATES_LOCALE', 'ok', `Messages in ${i18n.language_name}.`);\n\nconst note = get('HASS_UPDATES_HARDWARE_NOTE');\nif (!note) add('HASS_UPDATES_HARDWARE_NOTE', 'ok', 'Not set (optional).');\nelse if (note.length > 500) {\n  add('HASS_UPDATES_HARDWARE_NOTE', 'warn', `${note.length} characters: only the first 500 are used.`, 'Shorten the note.');\n} else add('HASS_UPDATES_HARDWARE_NOTE', 'ok', `Set, ${note.length} characters.`);\n\nconst haUrl = get('HASS_UPDATES_HA_URL');\nif (!haUrl) add('HASS_UPDATES_HA_URL', 'ok', 'Not set: https://homeassistant:8123 (optional).');\nelse if (!/^https?:\\/\\/[^\\s/:]+(:\\d+)?\\/?$/.test(haUrl)) {\n  add('HASS_UPDATES_HA_URL', 'fail', 'Not an address like http://homeassistant:8123.', `Correct HASS_UPDATES_HA_URL ${ADDON}.`);\n} else add('HASS_UPDATES_HA_URL', 'ok', `Set: ${haUrl}.`);\n\n// Telegram delivers button presses only to HTTPS on ports 443, 80, 88 and 8443. Parsed by hand: the Code node\n// has no URL class.\nconst hook = get('WEBHOOK_URL');\nconst parts = /^([a-z][a-z0-9+.-]*):\\/\\/([^\\s/?#:@]+)(?::(\\d+))?(?:[/?#]\\S*)?$/i.exec(hook);\nconst scheme = parts ? parts[1].toLowerCase() : null;\nconst port = parts ? (parts[3] || (scheme === 'https' ? '443' : '80')) : null;\nif (!hook) {\n  add('WEBHOOK_URL', 'fail', 'Not set: Telegram cannot deliver the button presses.',\n    `Add WEBHOOK_URL: <public https address of n8n> ${ADDON}.`);\n} else if (scheme !== 'https') {\n  add('WEBHOOK_URL', 'fail', 'Not an https:// address: Telegram delivers button presses only over HTTPS.',\n    `Correct WEBHOOK_URL ${ADDON}.`);\n} else if (!['443', '80', '88', '8443'].includes(port)) {\n  add('WEBHOOK_URL', 'fail', `Port ${port}: Telegram delivers button presses only to ports 443, 80, 88 and 8443.`,\n    `Publish n8n on one of these ports and correct WEBHOOK_URL ${ADDON}.`);\n} else add('WEBHOOK_URL', 'ok', `Set: https://${parts[2].toLowerCase()}${parts[3] ? `:${parts[3]}` : ''}.`);\n\nif (!get('SUPERVISOR_TOKEN')) {\n  add('SUPERVISOR_TOKEN', 'fail', 'Missing: n8n does not run as a Home Assistant add-on.',\n    'Run n8n as the add-on of Home Assistant OS (Rbillon59/hass-n8n).');\n} else add('SUPERVISOR_TOKEN', 'ok', 'Provided by the add-on.');\n\nreturn [{ json: { checks } }];\n"
+      },
+      "name": "Code: check environment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "7a3dff87-a066-4a18-bee1-e7d248a31477",
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── WF0 · Code: final report ─────────────────────────────────────────────────\n// Adds the delivery of the two test messages to the report and lays it out for the table view of n8n: one item\n// per check (Area, Check, Status, Detail, Fix). Every item also carries _allPassed and _message, read by\n// IF: all passed and Fail: setup gaps — so a gap turns the run red with a message that says what to fix, even\n// when Telegram is unreachable.\n\nconst checks = [...$('Code: build report').first().json.checks];\nconst add = (area, check, status, detail, fix = '') => checks.push({ area, check, status, detail, fix });\n\nfunction answer(name) {\n  try { return $(name).first().json; } catch (e) { return null; }\n}\nconst mask = (s) => String(s).replace(/bot\\d+:[\\w-]+/g, 'bot***').replace(/\\bBearer\\s+\\S+/gi, 'Bearer ***');\nfunction failure(j) {\n  if (!j) return 'the message was not sent';\n  if (j.error === undefined) return null;\n  const e = j.error;\n  return mask(typeof e === 'string' ? e : (e && (e.message || e.description)) || JSON.stringify(e)).slice(0, 300);\n}\n\n// A message that did not arrive: what Telegram said, and the likely fix.\nfunction delivery(node, setting, credential) {\n  const err = failure(answer(node));\n  const check = `Message to ${setting}`;\n  if (!err) return add('Telegram', check, 'ok', 'Delivered.');\n  const fix = /(?:does not have any|no|missing) credentials|credentials? (?:not set|not found|are not set)/i.test(err) ? `Open the node ${node} and select the credential ${credential}.`\n    : /chat not found/i.test(err) ? `The chat ID in ${setting} is wrong, or the bot never got a message there: open the chat with the bot and press Start (for a group, add the bot to it), then check ${setting}.`\n      : /blocked|kicked|not a member|forbidden|\\b403\\b/i.test(err) ? 'The bot was blocked or removed from that chat: unblock it or add it again.'\n        : /\\b401\\b|unauthori[sz]ed|\\b404\\b|not found/i.test(err) ? `The credential ${credential} holds a wrong bot token: paste the token from @BotFather.`\n          : /EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|DNS|timed? ?out/i.test(err)\n            ? 'n8n cannot reach api.telegram.org: check the internet connection and the DNS of Home Assistant.'\n            : '';\n  return add('Telegram', check, 'fail', `Not delivered: ${err}.`, fix);\n}\ndelivery('Telegram: send report', 'HASS_UPDATES_CHAT_ID', 'Updates Bot');\ndelivery('Telegram: send alert test', 'HASS_UPDATES_ALERT_CHAT_ID', 'Updates Bot');\n\nconst failed = checks.filter(c => c.status === 'fail');\nconst message = failed.length\n  ? `${failed.length} check${failed.length > 1 ? 's' : ''} failed:\\n` +\n    failed.map(c => `• ${c.area} · ${c.check}: ${c.detail}${c.fix ? ` Fix: ${c.fix}` : ''}`).join('\\n')\n  : `All ${checks.length} checks passed.`;\nconst ICON = { ok: '✓ ok', warn: '! check', fail: '✗ failed' };\n\nconsole.log(`Setup check: ${checks.length - failed.length} of ${checks.length} passed`);\nreturn checks.map(c => ({ json: {\n  Area: c.area, Check: c.check, Status: ICON[c.status] || c.status, Detail: c.detail, Fix: c.fix,\n  _allPassed: failed.length === 0, _message: message,\n} }));\n"
+      },
+      "name": "Code: final report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "e91385ad-1198-41c3-825b-4deb92d8dcd7",
+      "position": [
+        3584,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── WF0 · Code: build report ─────────────────────────────────────────────────\n// Turns the answers of the checks before it into report rows and the Telegram summary. Every check node continues\n// on error, so a failed call arrives here as an item with `error`; its text picks the hint. One item:\n// { checks: [{ area, check, status, detail, fix }], text }. The rows stay in English, as in the log; the summary\n// lines come from Code: pick locale.\n\nconst L = $('Code: pick locale').first().json._i18n;\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\n\nconst checks = [...$('Code: check environment').first().json.checks];\nconst add = (area, check, status, detail, fix = '') => checks.push({ area, check, status, detail, fix });\n\nfunction answer(name) {\n  try { return $(name).first().json; } catch (e) { return null; }\n}\n// Never let a token reach the report: Telegram puts it into the URL path.\nconst mask = (s) => String(s).replace(/bot\\d+:[\\w-]+/g, 'bot***').replace(/\\bBearer\\s+\\S+/gi, 'Bearer ***');\n// The error of a call that failed, as text; null when it worked.\nfunction failure(j) {\n  if (!j) return 'the check did not run';\n  if (j.error === undefined) return null;\n  const e = j.error;\n  return mask(typeof e === 'string' ? e : (e && (e.message || e.description)) || JSON.stringify(e)).slice(0, 300);\n}\n// A credential not selected in the node (\"Bad credentials\" is a refusal, not this).\nconst CREDENTIAL = /(?:does not have any|no|missing) credentials|credentials? (?:not set|not found|are not set)/i;\nconst REFUSED = /\\b40[13]\\b|unauthori[sz]ed|forbidden|authorization failed|invalid (?:x-)?api.?key|bad credentials/i;\nconst OFFLINE = /EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|DNS|timed? ?out/i;\nconst TLS = /EPROTO|SSL|TLS|certificate|wrong version number/i;\nconst NETWORK_FIX = 'Check the internet connection and the DNS of Home Assistant, then run this check again.';\n\nlet haUrl = 'https://homeassistant:8123';\ntry { haUrl = String($env.HASS_UPDATES_HA_URL || '').trim() || haUrl; } catch (e) { /* reported by Code: check environment */ }\n\n// ── Data tables: created when missing, compared with the columns of their create node ──\nfor (const name of ['HassUpdates', 'HassVerdicts', 'HassAudits']) {\n  const node = `Table: create ${name}`;\n  const j = answer(node);\n  const err = failure(j);\n  if (err) {\n    add('Data tables', name, 'fail', `The table could not be created or read: ${err}.`,\n      'Check that your n8n user can create data tables (Overview > Data tables).');\n    continue;\n  }\n  const expected = ($(node).params.columns.column || []).map(c => `${c.name} (${c.type || 'string'})`);\n  const actual = [...(j.columns || [])].sort((a, b) => a.index - b.index).map(c => `${c.name} (${c.type})`);\n  const missing = expected.filter(c => !actual.includes(c));\n  const extra = actual.filter(c => !expected.includes(c));\n  const fresh = Date.parse(j.createdAt) > Date.now() - 10 * 60 * 1000;\n  if (missing.length) {\n    add('Data tables', name, 'fail', `Columns missing or of another type: ${missing.join(', ')}.`,\n      `Fix the columns of ${name} in n8n (Overview > Data tables), or delete the table if it is empty and run this check again.`);\n  } else if (extra.length) {\n    add('Data tables', name, 'warn', `${fresh ? 'Created now' : 'Exists'}; extra columns: ${extra.join(', ')}.`,\n      'Extra columns do no harm.');\n  } else add('Data tables', name, 'ok', `${fresh ? 'Created now' : 'Exists'} with ${expected.length} columns.`);\n}\n\n// ── Home Assistant: through the Supervisor proxy, as the agent calls it. Nothing asks the Supervisor about the\n// add-on itself: /addons/self/info returns its options — every secret of env_vars_list — and n8n would keep them\n// in the execution. ──\nconst conf = answer('HTTP GET: HA config');\nlet err = failure(conf);\nif (err) {\n  add('Home Assistant', 'Supervisor', 'fail', `n8n cannot reach Home Assistant through the Supervisor: ${err}.`,\n    REFUSED.test(err) ? 'The Supervisor refused the request: use the n8n add-on Rbillon59/hass-n8n, it asks for access to the Home Assistant API.'\n      : /supervisor/i.test(err) && OFFLINE.test(err) ? 'Run n8n as the add-on of Home Assistant OS (Rbillon59/hass-n8n).'\n        : 'Check that Home Assistant is running, then restart the n8n add-on.');\n  add('Home Assistant', 'Version', 'warn', 'Not checked: Home Assistant did not answer.');\n} else {\n  add('Home Assistant', 'Supervisor', 'ok', 'n8n reaches Home Assistant through the Supervisor.');\n  const v = String(conf.version || '');\n  const [y, m] = v.split('.').map(Number);\n  const recent = y > 2026 || (y === 2026 && m >= 9);\n  add('Home Assistant', 'Version', recent ? 'ok' : 'fail', `Home Assistant ${v}.`,\n    recent ? '' : 'Update Home Assistant to 2026.9 or later: installing updates needs it.');\n}\n\nconst pkg = answer('HTTP POST: HA setup template');\nerr = failure(pkg);\nlet missing = null;\nif (!err) {\n  try { missing = JSON.parse(pkg.data).missing; } catch (e) { err = 'unexpected answer from the template API'; }\n}\nif (err) {\n  add('Home Assistant', 'Package', 'fail', `The package could not be checked: ${err}.`,\n    'Check that Home Assistant is running, then run this check again.');\n} else if (missing.length) {\n  add('Home Assistant', 'Package', 'fail', `Missing: ${missing.join(', ')}.`,\n    'Install the package hass_update_agent.yaml (step 2 of the guide) and restart Home Assistant.');\n} else add('Home Assistant', 'Package', 'ok', 'The three helpers and the silence automation are installed.');\n\n// The access HASS Updates 4 needs for the add-on logs, tried on the log of Home Assistant itself: the same HA proxy,\n// administrator token and address, and no add-on slug to look up.\nconst log = answer('HTTP GET: HA core log');\nerr = failure(log);\nif (err) {\n  const fix = CREDENTIAL.test(err) ? 'Select the credential HA (local) in the node HTTP GET: HA core log here and in HASS Updates 4 → HTTP GET: HA addon log.'\n    : REFUSED.test(err) ? 'The token in HA (local) was refused: create a new long-lived access token of an administrator and paste it into the credential.'\n      : (TLS.test(err) || OFFLINE.test(err)) ? `Home Assistant does not answer at ${haUrl}. If it does not use HTTPS, add HASS_UPDATES_HA_URL: http://homeassistant:8123 in env_vars_list of the n8n add-on and restart the add-on.`\n        : 'Check the credential HA (local) and HASS_UPDATES_HA_URL.';\n  add('Home Assistant', 'Add-on logs (HA (local))', 'fail', `The log of Home Assistant could not be read: ${err}.`, fix);\n} else add('Home Assistant', 'Add-on logs (HA (local))', 'ok', `Readable at ${haUrl} with HA (local).`);\n\n// ── GitHub ──\nconst gh = answer('HTTP GET: GitHub rate limit');\nerr = failure(gh);\nif (err) {\n  add('GitHub', 'GitHub PAT', 'fail', `GitHub refused the request or did not answer: ${err}.`,\n    CREDENTIAL.test(err) ? 'Open the node HTTP GET: GitHub rate limit and select the credential GitHub PAT.'\n      : REFUSED.test(err) ? 'The token was refused or has expired: create a new fine-grained token on GitHub and paste it into the credential GitHub PAT.'\n        : NETWORK_FIX);\n} else {\n  const core = (gh.resources && gh.resources.core) || gh.rate || {};\n  const low = Number.isFinite(core.remaining) && core.remaining < 100;\n  add('GitHub', 'GitHub PAT', low ? 'warn' : 'ok', `Accepted; ${core.remaining} of ${core.limit} requests left this hour.`,\n    low ? 'Wait an hour before the first run.' : '');\n}\n\n// ── Anthropic: the models HASS Updates 2 and 5 call (tests/hass-updates-0 keeps the list in step) ──\nconst MODELS = ['claude-sonnet-5', 'claude-fable-5-1'];\nconst an = answer('HTTP GET: Anthropic models');\nerr = failure(an);\nif (err) {\n  add('Anthropic', 'Anthropic account', 'fail', `The model API refused the request or did not answer: ${err}.`,\n    CREDENTIAL.test(err) ? 'Open the node HTTP GET: Anthropic models and select the credential Anthropic account.'\n      : REFUSED.test(err) ? 'The API key was refused: create a new key in the Anthropic console and paste it into the credential Anthropic account.'\n        : NETWORK_FIX);\n} else {\n  const ids = (an.data || []).map(x => x.id);\n  const absent = MODELS.filter(m => !ids.some(id => id === m || id.startsWith(`${m}-`)));\n  add('Anthropic', 'Anthropic account', absent.length ? 'fail' : 'ok',\n    absent.length ? `Not available to this key: ${absent.join(', ')}.` : `Accepted; ${MODELS.join(' and ')} available.`,\n    absent.length ? 'Use a key of an Anthropic account with access to these models.' : '');\n}\n\n// ── Telegram ──\nconst me = answer('HTTP GET: Telegram get me');\nerr = failure(me);\nif (err) {\n  add('Telegram', 'Bot', 'fail', `Telegram did not accept the bot: ${err}.`,\n    (REFUSED.test(err) || /\\b404\\b|not found/i.test(err))\n      ? 'The bot token was refused: copy it from @BotFather into TELEGRAM_UPDATES_BOT_TOKEN in env_vars_list of the n8n add-on and restart the add-on.'\n      : OFFLINE.test(err) ? 'n8n cannot reach api.telegram.org. ' + NETWORK_FIX : '');\n} else add('Telegram', 'Bot', 'ok', `Bot @${(me.result && me.result.username) || '?'} answers.`);\n\nconst hook = answer('HTTP GET: Telegram webhook info');\nerr = failure(hook);\nif (err) {\n  add('Telegram', 'Button presses', 'fail', `The webhook could not be read: ${err}.`,\n    OFFLINE.test(err) ? 'n8n cannot reach api.telegram.org. ' + NETWORK_FIX : 'Fix the bot check above first.');\n} else {\n  const info = hook.result || {};\n  const errorAt = Number.isFinite(info.last_error_date) ? info.last_error_date * 1000 : null;\n  if (!info.url) {\n    add('Telegram', 'Button presses', 'warn', 'No webhook yet: HASS Updates 3 · Verdict buttons is not published.',\n      'Publish HASS Updates 3 · Verdict buttons, then run this check again.');\n  } else if (errorAt !== null && Date.now() - errorAt < 24 * 3600 * 1000) {\n    add('Telegram', 'Button presses', 'fail', `Telegram could not deliver a press: ${mask(info.last_error_message || 'unknown error')}.`,\n      'Check that WEBHOOK_URL is reachable from the internet (port forwarding, proxy, certificate).');\n  } else add('Telegram', 'Button presses', 'ok', 'The webhook is registered: presses reach n8n.');\n}\n\nconst failed = checks.filter(c => c.status === 'fail');\nconst text = [\n  t('setup.report.head', { passed: checks.length - failed.length, total: checks.length }),\n  failed.length ? t('setup.report.gaps', { count: failed.length }) : t('setup.report.ok'),\n  ...failed.map(c => `✗ ${c.area} · ${c.check}: ${c.detail}`),\n].join('\\n').slice(0, 4000);\n\nreturn [{ json: { checks, text } }];\n"
+      },
+      "name": "Code: build report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "5bbc5bc4-22b5-4d4f-92de-f94c09571c0a",
+      "position": [
+        2912,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Trigger: run by hand": {
+      "main": [
+        [
+          {
+            "node": "Code: pick locale",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: pick locale": {
+      "main": [
+        [
+          {
+            "node": "Code: check environment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: check environment": {
+      "main": [
+        [
+          {
+            "node": "Table: create HassUpdates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: create HassUpdates": {
+      "main": [
+        [
+          {
+            "node": "Table: create HassVerdicts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: create HassVerdicts": {
+      "main": [
+        [
+          {
+            "node": "Table: create HassAudits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA config": {
+      "main": [
+        [
+          {
+            "node": "HTTP POST: HA setup template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP POST: HA setup template": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: HA core log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: GitHub rate limit": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: Anthropic models",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: Anthropic models": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: Telegram get me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: Telegram get me": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: Telegram webhook info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: Telegram webhook info": {
+      "main": [
+        [
+          {
+            "node": "Code: build report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: build report": {
+      "main": [
+        [
+          {
+            "node": "Telegram: send report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: send report": {
+      "main": [
+        [
+          {
+            "node": "Telegram: send alert test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: send alert test": {
+      "main": [
+        [
+          {
+            "node": "Code: final report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: final report": {
+      "main": [
+        [
+          {
+            "node": "IF: all passed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: all passed": {
+      "main": [
+        [
+          {
+            "node": "Skip: setup complete",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail: setup gaps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: create HassAudits": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: HA config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: HA core log": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: GitHub rate limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "versionId": "e6fa435c-099b-48df-b679-3ff3766b434c",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [],
+  "id": "workflow-or-table-id-1",
+  "tags": []
+}

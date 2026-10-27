@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const { loadWorkflow, runCode, otherLocales } = require('../n8n-code-harness');
 const { press, ENV } = require('../hass-updates-3/fixtures');
 
+const WF0 = loadWorkflow('hass-updates-0.json');
 const WF2 = loadWorkflow('hass-updates-2.json');
 const WF3 = loadWorkflow('hass-updates-3.json');
 const WF4 = loadWorkflow('hass-updates-4.json');
@@ -116,7 +117,7 @@ const ALERTS = '={{ $env.HASS_UPDATES_ALERT_CHAT_ID }}';
 test('every message of the updates bot goes to the chat HASS Updates 3 accepts presses from', () => {
   assert.match(parsePressCode, /\$env\.HASS_UPDATES_CHAT_ID/, 'Code: parse press reads the owner chat');
   let checked = 0;
-  for (const wf of [WF2, WF3, WF4, WF5]) {
+  for (const wf of [WF0, WF2, WF3, WF4, WF5]) {
     for (const n of wf.nodes) {
       const cred = n.credentials && n.credentials.telegramApi;
       if (n.type !== 'n8n-nodes-base.telegram' || !cred || cred.name !== 'Updates Bot') continue;
@@ -125,20 +126,21 @@ test('every message of the updates bot goes to the chat HASS Updates 3 accepts p
       checked++;
     }
   }
-  assert.equal(checked, 5);   // send verdict, hardware alert, send result, send done, audit digest
+  assert.equal(checked, 6);   // setup report, send verdict, hardware alert, send result, send done, audit digest
 });
 
-test('the webhook alert of HASS Updates 2 goes where the Global Error Handler sends', () => {
+test('the webhook alert of HASS Updates 2 and the alert test of the setup check go where the Global Error Handler sends', () => {
   const geh = loadWorkflow('global-error-handler.json');
   const target = geh.nodes.find(n => n.type === 'n8n-nodes-base.telegram');
-  const alert = node(WF2, 'Telegram: webhook alert');
-  assert.equal(alert.parameters.chatId, ALERTS);
   assert.equal(target.parameters.chatId, ALERTS);
-  assert.deepEqual(alert.credentials, target.credentials);
+  for (const alert of [node(WF2, 'Telegram: webhook alert'), node(WF0, 'Telegram: send alert test')]) {
+    assert.equal(alert.parameters.chatId, ALERTS, alert.name);
+    assert.deepEqual(alert.credentials, target.credentials, alert.name);
+  }
 });
 
 test('no chat id is written into the workflows of the update agent and the error handler', () => {
-  const files = ['hass-updates-1.json', 'hass-updates-2.json', 'hass-updates-3.json', 'hass-updates-4.json',
+  const files = ['hass-updates-0.json', 'hass-updates-1.json', 'hass-updates-2.json', 'hass-updates-3.json', 'hass-updates-4.json',
     'hass-updates-5.json', 'global-error-handler.json'];
   const found = [];
   for (const f of files) {
