@@ -1,5 +1,5 @@
 # Local tests of the n8n Code nodes, the contracts between the HASS workflows and the static checks of the exports
-# (CLAUDE.md "Tests"; docs/hass-update-agent/history.md §8 item 49). No n8n, no network, no secrets needed.
+# (tests/README.md; docs/hass-update-agent/history.md §8 item 49). No n8n, no network, no secrets needed.
 name: tests
 
 on:
