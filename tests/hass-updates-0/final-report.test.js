@@ -39,6 +39,22 @@ test('a credential not selected in a Telegram node names the node and the creden
     'Open the node Telegram: send report and select the credential Updates Bot.');
 });
 
+test('the alert test without a credential points at the bot of Global Error Handler, whatever it is called', async () => {
+  // a bot of its own, or Updates Bot on an instance set up by the deployment guide
+  const rows = await finalReport({ 'Telegram: send alert test': httpError('Node does not have any credentials set') });
+  assert.equal(rows.find(r => r.Check === 'Message to HASS_UPDATES_ALERT_CHAT_ID').Fix,
+    'Open the node Telegram: send alert test and select the credential that Global Error Handler uses.');
+});
+
+test('a wrong bot token points at the credential selected in the node', async () => {
+  const unauthorized = httpError('401 - {"ok":false,"error_code":401,"description":"Unauthorized"}');
+  const rows = await finalReport({ 'Telegram: send report': unauthorized, 'Telegram: send alert test': unauthorized });
+  assert.deepEqual(rows.slice(-2).map(r => r.Fix), [
+    'The credential selected in Telegram: send report holds a wrong bot token: paste the token from @BotFather.',
+    'The credential selected in Telegram: send alert test holds a wrong bot token: paste the token from @BotFather.',
+  ]);
+});
+
 test('wiring: the run ends red on a gap, with the message of the report', () => {
   const node = name => WF.nodes.find(n => n.name === name);
   const next = name => (WF.connections[name].main || []).map(o => (o || []).map(t => t.node));
