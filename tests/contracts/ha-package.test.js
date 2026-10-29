@@ -64,6 +64,22 @@ test('each check names the workflow that stamps the helper and waits longer than
 
 test('the automation has an id, so Home Assistant lists it, and keeps one notification', () => {
   assert.match(PACKAGE, /^  - id: hass_update_agent_silent$/m);
-  assert.match(PACKAGE, /^          notification_id: hass_update_agent_silent$/m);
+  assert.equal([...PACKAGE.matchAll(/^\s+notification_id: (\S+)$/gm)].filter(m => m[1] !== 'hass_update_agent_silent').length, 0);
   assert.doesNotMatch(PACKAGE, /[\u0400-\u04FF]/, 'English only');
+});
+
+test('the notification goes away once every workflow has run again', () => {
+  const create = PACKAGE.indexOf('action: persistent_notification.create');
+  const orElse = PACKAGE.indexOf('\n        else:\n');
+  const dismiss = PACKAGE.indexOf('action: persistent_notification.dismiss');
+  assert.ok(create > 0 && orElse > create && dismiss > orElse, 'create when silent, dismiss otherwise');
+  assert.doesNotMatch(PACKAGE, /^    conditions:/m, 'a condition on silence would skip the dismiss');
+});
+
+test('the optional notify action is a helper kept across restarts, and a wrong one does not stop the automation', () => {
+  const helper = /^input_text:\n  hass_updates_notify:\n([\s\S]*?)(?=^\S)/m.exec(PACKAGE.replace(/^\s*#.*\n/gm, ''));
+  assert.ok(helper, 'input_text.hass_updates_notify');
+  assert.doesNotMatch(helper[1], /^    initial:/m, 'an initial value would clear the setting on every restart');
+  assert.match(PACKAGE, /states\('input_text\.hass_updates_notify'\)/);
+  assert.match(PACKAGE, /- action: "\{\{ notify_action \}\}"\n\s+continue_on_error: true\n/);
 });

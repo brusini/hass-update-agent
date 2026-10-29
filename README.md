@@ -1,0 +1,61 @@
+# HASS Update Agent
+
+An AI-assisted update manager for Home Assistant, built as n8n workflows. Every evening it looks at the pending
+updates of your Home Assistant, asks Claude whether each one is safe to install, and sends you a Telegram message
+with the verdict and three buttons: **Install**, **Skip**, or **+7 days**. Nothing is installed until you press
+**Install**. Then the agent installs the update during the day and checks that it came up well.
+
+> [!WARNING]
+> The agent installs updates on your live Home Assistant: add-on and Home Assistant Core updates, after your press,
+> between 10:00 and 19:59. Home Assistant OS, Supervisor and HACS updates it only analyses; you install them by hand.
+> The verdict is advice from a model. Read it before you press.
+
+## How it works
+
+| Workflow | What it does |
+|---|---|
+| HASS Updates 0 · Setup check | Run by hand: creates the data tables and checks every setting, key and connection, with a fix for each gap. |
+| HASS Updates 1 · Poll HA | Every evening: records the pending updates of Home Assistant in a table. |
+| HASS Updates 2 · AI verdict | Every evening: for each update that has been out for about a week, reads the release notes, bug reports and the Home Assistant blog, weighs them against your system and hardware, and sends the verdict to Telegram. |
+| HASS Updates 3 · Verdict buttons | Records your button presses. |
+| HASS Updates 4 · Install and verify | Every 20 minutes during the day: installs what you approved, one update at a time, then checks the add-on's log or, for Home Assistant Core, the loaded integrations. |
+| HASS Updates 5 · Monthly audit | On the first of each month: reviews last month's verdicts against what happened and sends a digest. |
+| Global Error Handler | Sends an alert to Telegram when a workflow fails. |
+
+A small Home Assistant package raises a notification, and optionally a push to your phone, when a workflow stops
+running.
+
+## What you need
+
+- Home Assistant OS 2026.9 or later, with the n8n add-on.
+- A Telegram account and a bot of your own.
+- An Anthropic API key. The model is paid per use: at most five updates are analysed per evening.
+- A GitHub account for a free token.
+- A public HTTPS address for your home, so that Telegram can deliver your button presses.
+
+## Get started
+
+Follow the [deployment guide](docs/hass-update-agent/deploy.md). It takes about an hour, and you don't need to write
+any code.
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [Deployment guide](docs/hass-update-agent/deploy.md) | Setup from scratch, updating to a new version, troubleshooting. |
+| [Architecture](docs/hass-update-agent/architecture.md) | The design: row lifecycle, aging, the verdict contract, installation and verification. |
+| `docs/hass-update-agent/wf1-poller.md` … `wf5-audit.md` | One document per workflow. |
+| [Decision records](docs/hass-update-agent/history.md) | Why it looks the way it does, open questions, and the changelog. |
+| [Languages](locales/README.md) | The message texts and how to add a language. |
+| [Tests](tests/README.md) | Local tests of the workflow code, without n8n or a model. |
+| [CLAUDE.md](CLAUDE.md) | Working rules for changing the workflows with Claude Code. |
+
+## Languages
+
+The messages are in English by default, and the model answers in the same language. Each language is one file in
+`locales/`; [`locales/README.md`](locales/README.md) shows how to add one, and the setting `HASS_UPDATES_LOCALE` in
+the n8n add-on picks it.
+
+## License
+
+Copyright 2026 Illia Brusin. Licensed under the [Apache License 2.0](LICENSE).

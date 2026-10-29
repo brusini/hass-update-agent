@@ -125,7 +125,8 @@ Not to be proposed again without new evidence.
    Decision: unlikely here or more complexity than value — a dropped connection while HA restarts during an install
    (handled for core since 30.09); a deleted verdict message breaking WF4's reply; the 5-row cap applied before the HA
    re-read (WF1 at 21:00 closes stale rows first); alerts from late or double presses; a forged press through the
-   webhook (the WF3 Telegram Trigger, v1.2, checks Telegram's secret token, so a public export does not open it); a Data Table write interleaved in the same millisecond; a full restore rewinding
+   webhook (reopened 28.10: the secret token of the Telegram Trigger is the workflow id and the node id, both in a
+   public export; §8 item 86); a Data Table write interleaved in the same millisecond; a full restore rewinding
    `HassUpdates`; a stricter test harness, explicit timeouts, re-running the mocks after every n8n update; an
    append-only `HassEvents` table; `update.skip` from the Telegram skip (an extra side effect).
 10. **Verdict audit as a local script, a raw API call or without the model.** `rejected` · 27.09.2026
@@ -573,13 +574,53 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     no `contextData`; the core row got `{ error }` without a call); the task runner
     source on the home instance (n8n 2.45.3: `getNativeVariables`, `EXPOSED_RPC_METHODS` with `helpers.httpRequest`);
     `/addons/core_mosquitto/info` with `options` and `/store/addons/core_mosquitto/info` without, called as n8n.
+86. **Public-readiness review.** `decided` · 28.10.2026
+    Context: four reviewers (solution architect, sceptical senior, n8n, security and clean install) read WF0–WF5,
+    Global Error Handler and the docs against the public repository, a deployment by hand on a clean instance and
+    unattended runs; a committee of three checked every finding against the repository: 33 findings, 18 after
+    merging, 15 confirmed.
+    Decision (owner, 28.10), gap → fix:
+    - (1) the guide put all of n8n on the internet → the proxy passes only `/webhook/` to the add-on's port 8081, the
+      editor stays inside HA (ingress), 2FA; WF0 warns about a public editor.
+    - (2) the Telegram Trigger's secret token is the workflow id and the node id, both in the export, and WF3 writes
+      before it answers → WF3 answers the press first and writes after: Telegram rejects a forged query id.
+    - (3) WF5 reads its documents from one fixed repository → `HASS_UPDATES_DOCS_REPO`, default
+      `brusini/hass-update-agent`;
+      WF0 checks the read.
+    - (4) the exports carry the ids of the instance they come from → exports without the ids of an
+      instance (`normalize-export.js --public`).
+    - (5) a group as the update chat lets every member press → WF0 fails a group chat id, the guide asks for a
+      personal chat (owner; the committee preferred checking `from.id` in WF3 as well).
+    - (6) the webhook checks do not match the URL to the instance → WF0 and WF2 require `WEBHOOK_URL` + `webhook/`,
+      WF0 compares the bot; the guide: one bot per instance.
+    - (7) through the Supervisor proxy a dropped install call answers 502 → WF4 `Code: install result` counts
+      502/503/504 as a dropped connection, every class.
+    - (8) nothing checks the time zone of n8n → WF0 compares it with HA's.
+    - (9) WF0 says presses arrive before any did → a Test button in the WF0 report, answered by WF3 without a write.
+    - (10) no upgrade procedure → a guide section: replace each workflow's content in place; §9 names new settings and
+      columns.
+    - (11) nothing tests the alert path of a new instance → WF0 fires a synthetic error into Global Error Handler
+      through an Execute Workflow Trigger.
+    - (12) the silence alarm shows only in the HA UI → an optional push through a notify action; an external
+      heartbeat later, with item 72.
+    - (13) the GitHub token expires after the default 30 days → the guide sets the longest expiry and lists
+      `Bad credentials`; WF0 warns before the expiry.
+    - (14) no README and LICENSE → both before the repository is public, Apache-2.0 (owner).
+    - (15) the silence notification was never dismissed → the automation dismisses it.
+    Not pursued (committee): Global Error Handler failing on trigger errors (with (11)), an n8n version line in the
+    guide (next guide edit), the HA state dump in executions (item 23).
+    Consequences: the first pull request does the files — (1), (5), (6) and (13) in the guide, (10), (12), (14), (15), and §6.9; the
+    workflow changes follow, one PR each. Untested then: the proxy recipe and the upgrade procedure.
+    Evidence: the add-on's `nginx.conf` (port 8081 passes only webhook and API paths; the UI is behind ingress) and
+    NPM's `advancedConfigHasDefaultLocation`, read 28.10; the package templates rendered on the home instance (`/api/template`).
 
 ---
 
 ## 9. Changelog
 
 Oldest first: every change that reached production, with the version the owner published, and the docs-only
-milestones (workflow "—"). The reasons are in the items cited.
+milestones (workflow "—"). The reasons are in the items cited. A change that brings a new setting, table column or
+package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update to a new version").
 
 | Date | Workflow | Change | Published version |
 | --- | --- | --- | --- |
@@ -632,3 +673,4 @@ milestones (workflow "—"). The reasons are in the items cited.
 | 27.10.2026 | — | Deployment guide: HASS Updates 0 · Setup check is the step that creates the data tables and checks the setup; the script and the manual way are fallbacks in Appendix A | — |
 | 28.10.2026 | WF0 | `Code: final report` names no credential of the home instance: the alert test fix names the credential Global Error Handler uses (a bot of its own or, by the guide, Updates Bot), a wrong token points at the credential selected in the node (mock run 8066; live run 8072 green, both messages delivered) | — (run by hand; `53663713`) |
 | 28.10.2026 | — | `CLAUDE.md` holds only the generic HASS Update Agent part; the facts of the home instance move out of it; `tests/README.md` for people who run the tests | — |
+| 28.10.2026 | — | Review of 28.10 (§8 item 86), the files: the guide passes only `/webhook/` to the add-on's port 8081 and keeps the editor inside HA with 2FA, asks for one bot per instance and a personal chat, sets the GitHub token expiry and adds "Update to a new version"; the HA package dismisses its notification and can push through a notify action (new helper `input_text.hass_updates_notify`: copy the package to HA); `README.md`, `LICENSE` (Apache-2.0) | — |

@@ -453,7 +453,7 @@ language of `HASS_UPDATES_LOCALE` ([`locales/README.md`](../../locales/README.md
 | Time zone | the time zone of n8n (`GENERIC_TIMEZONE`): schedules, the install window and `$now` follow it; no workflow pins its own (until 22.10 WF1–WF5 pinned one) |
 | Heartbeat | WF1 writes `input_datetime.hass_updates_last_poll` (survives restarts) and `sensor.hass_updates_poller` (REST API state with the run counters, lost on an HA restart until the next run). WF2 writes `input_datetime.hass_updates_last_evaluate` at the start of every run, WF4 `input_datetime.hass_updates_last_install_check` every 20 minutes. The three helpers come from the package `ha/packages/hass_update_agent.yaml` (below) |
 | Buttons liveness | WF3 has no schedule; WF2 reads Telegram `getWebhookInfo` of the updates bot every run and alerts into the error group (Updates Bot) when no webhook is registered or a delivery failed within 24 hours (since 26.09) |
-| Silence alert | HA automation "HASS updates workflows are silent" (package, below): hourly; WF1 or WF2 silent for more than 26 hours, WF4 for more than 1 hour. Until 26.09 "HASS updates poller is silent" watched WF1 only |
+| Silence alert | HA automation "HASS updates workflows are silent" (package, below): hourly; WF1 or WF2 silent for more than 26 hours, WF4 for more than 1 hour; a notification in HA, gone once all three ran again, and optionally a push through a notify action. Until 26.09 "HASS updates poller is silent" watched WF1 only |
 
 **GitHub PAT expiry is loud** (since 26.09; [`history.md`](history.md) §8 item 47). The token is
 fine-grained and expires. WF2 starts with `HTTP GET: GitHub rate limit` (`/rate_limit`, not counted against the quota):
@@ -466,15 +466,22 @@ automation "HASS updates workflows are silent" (`id: hass_update_agent_silent`).
 enabled, reloading *Input datetimes* and *Automations* (Developer tools → YAML) is enough. The automation runs
 hourly and builds the list of silent workflows as a string, so the check does not depend on HA's native-type
 rendering; WF4 runs at :00 / :20 / :40, so it alerts only after three missed runs. A helper that was never stamped
-counts as silent. It keeps one notification (`notification_id`), replaced every hour while the silence lasts.
+counts as silent. It keeps one notification (`notification_id`), replaced every hour while the silence lasts and
+dismissed in the first hourly run after all three helpers are fresh again, so a fresh installation clears the
+notification its unstamped helpers raised. A fourth helper, `input_text.hass_updates_notify` (no initial value, so
+it survives restarts and package updates), may name a notify action such as `notify.mobile_app_<phone>`: it gets
+the alarm when a workflow falls silent and once a day while the silence lasts (the hour since the limit passed,
+modulo a day), with `continue_on_error`, so a wrong action does not stop the automation. Empty, only the
+notification shows — which nobody sees on an unattended instance.
 `tests/contracts/ha-package.test.js` holds the package to the workflows: the helpers they stamp, a date and a time
-on each, the workflow names and limits longer than their schedules. Until 23.10 the helpers and the automation
-were made by hand in the HA UI (26.09), the automation with a new notification every hour
-([`history.md`](history.md) §8 item 83).
+on each, the workflow names and limits longer than their schedules, the dismiss and the notify helper. Until 23.10
+the helpers and the automation were made by hand in the HA UI (26.09), the automation with a new
+notification every hour ([`history.md`](history.md) §8 item 83).
 
 **The heartbeat does not cover a dead host.** HA and n8n run on the same machine; when it is down, nobody sends the
-alert. That needs an external uptime monitor, outside this pipeline. What the heartbeat does cover: n8n down, the
-workflow unpublished, a run that crashed or never started — cases the Error Workflow cannot see.
+alert. That needs an external uptime monitor, outside this pipeline (with the alert §8 item 72 asks for before OS
+installs). What the heartbeat does cover: n8n down, the workflow unpublished, a run that crashed or never started —
+cases the Error Workflow cannot see.
 
 **Add-on auto-update is left on** (decision of 07.09) — a deliberate deviation from phase 0. Some add-ons update
 outside the pipeline, their rows close as `resolved_externally`.

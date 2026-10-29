@@ -7,7 +7,8 @@
 #
 # It holds the three helpers the workflows stamp at the start of every run, and the automation that raises a
 # notification when one of them has gone quiet: n8n down, a workflow unpublished, a run that crashed or never
-# started. It cannot see a dead host: Home Assistant and n8n run on the same machine.
+# started. The notification goes away once every workflow has run again. A notify action named in the fourth helper
+# (optional) gets the alarm too. It cannot see a dead host: Home Assistant and n8n run on the same machine.
 # docs/hass-update-agent/architecture.md §10.
 
 input_datetime:
@@ -30,23 +31,32 @@ input_datetime:
     has_time: true
     icon: mdi:package-down
 
+input_text:
+  # Optional: a notify action that also gets the alarm, for example notify.mobile_app_my_phone. Set in the UI; no
+  # initial value, so Home Assistant keeps it across restarts and updates of this file. Empty: the notification only.
+  hass_updates_notify:
+    name: HASS updates notify action
+    max: 255
+    icon: mdi:bell-ring-outline
+
 automation:
   - id: hass_update_agent_silent
     alias: HASS updates workflows are silent
     description: >-
       HASS Updates 1 and 2 run once a day, HASS Updates 4 every 20 minutes. A stamp older than 26 hours (1 and 2) or
-      1 hour (4, three missed runs) means the workflow did not run.
+      1 hour (4, three missed runs) means the workflow did not run. The notification goes away once every workflow
+      has run again. The notify action, if set, gets the alarm when a workflow falls silent and once a day after.
     triggers:
       - trigger: time_pattern
         hours: /1
     variables:
+      # Workflow, helper, seconds without a stamp that count as silent.
+      checks:
+        - ['HASS Updates 1 · Poll HA', 'input_datetime.hass_updates_last_poll', 93600]
+        - ['HASS Updates 2 · AI verdict', 'input_datetime.hass_updates_last_evaluate', 93600]
+        - ['HASS Updates 4 · Install and verify', 'input_datetime.hass_updates_last_install_check', 3600]
       # Built as a string, so the check does not depend on how Home Assistant renders native types.
       silent: >-
-        {% set checks = [
-          ['HASS Updates 1 · Poll HA', 'input_datetime.hass_updates_last_poll', 93600],
-          ['HASS Updates 2 · AI verdict', 'input_datetime.hass_updates_last_evaluate', 93600],
-          ['HASS Updates 4 · Install and verify', 'input_datetime.hass_updates_last_install_check', 3600]
-        ] %}
         {% set ns = namespace(out=[]) %}
         {% for name, entity, limit in checks %}
           {% if now().timestamp() - (state_attr(entity, 'timestamp') | float(0)) > limit %}
@@ -54,14 +64,42 @@ automation:
           {% endif %}
         {% endfor %}
         {{ ns.out | join('; ') }}
-    conditions:
-      - condition: template
-        value_template: "{{ silent | length > 0 }}"
+      # The silent workflows whose silence began within the last hour or a whole number of days before: the
+      # automation runs hourly, so the notify action hears of each one once a day.
+      push: >-
+        {% set ns = namespace(out=[]) %}
+        {% for name, entity, limit in checks %}
+          {% set over = now().timestamp() - (state_attr(entity, 'timestamp') | float(0)) - limit %}
+          {% if over > 0 and over % 86400 < 3600 %}
+            {% set ns.out = ns.out + [name ~ ' (last stamp: ' ~ states(entity) ~ ')'] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.out | join('; ') }}
+      notify_action: "{{ states('input_text.hass_updates_notify') | trim }}"
     actions:
-      # One notification, replaced every hour while the silence lasts, instead of a new one each hour.
-      - action: persistent_notification.create
-        data:
-          notification_id: hass_update_agent_silent
-          title: HASS Update Agent
-          message: "Not stamped in time: {{ silent }}"
+      - if:
+          - condition: template
+            value_template: "{{ silent | length > 0 }}"
+        then:
+          # One notification, replaced every hour while the silence lasts, instead of a new one each hour.
+          - action: persistent_notification.create
+            data:
+              notification_id: hass_update_agent_silent
+              title: HASS Update Agent
+              message: "Not stamped in time: {{ silent }}"
+          - if:
+              - condition: template
+                value_template: "{{ push | length > 0 and notify_action.startswith('notify.') }}"
+            then:
+              # A wrong or removed notify action must not stop the automation.
+              - action: "{{ notify_action }}"
+                continue_on_error: true
+                data:
+                  title: HASS Update Agent
+                  message: "Not stamped in time: {{ push }}"
+        else:
+          # Every workflow has run again: no notification is left to tell of a silence that is over.
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: hass_update_agent_silent
     mode: single

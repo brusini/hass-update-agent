@@ -3,7 +3,7 @@
 // Creates the Data Tables of the HASS Update Agent in n8n through its public API, from deploy/data-tables.json.
 // No dependencies; Node.js 18 or later.
 //
-//   node scripts/create-tables.js --url https://<n8n address> --key <n8n API key> [--project <id>] [--check]
+//   node scripts/create-tables.js --url http://<Home Assistant address>:8081 --key <n8n API key> [--project <id>] [--check]
 //
 // A table that already exists is not touched: its columns are compared with the file and any difference is reported.
 // --check only compares and creates nothing. The key can also come from the N8N_API_KEY environment variable.
@@ -29,7 +29,7 @@ function parseArgs(argv, env = process.env) {
       opts[a.slice(2)] = argv[++i];
     } else throw new Error(`unknown argument: ${a}`);
   }
-  if (!opts.url) throw new Error('--url is missing: the address of n8n, for example https://myhome.duckdns.org:8443');
+  if (!opts.url) throw new Error('--url is missing: the address of n8n, for example http://192.168.1.10:8081');
   if (!opts.key) throw new Error('--key is missing: create an API key in n8n under Settings > n8n API');
   opts.url = opts.url.replace(/\/+$/, '');
   return opts;
@@ -121,7 +121,7 @@ if (require.main === module) {
     opts = parseArgs(process.argv.slice(2));
   } catch (e) {
     console.error(`Error: ${e.message}`);
-    console.error('Usage: node scripts/create-tables.js --url https://<n8n address> --key <n8n API key> [--project <id>] [--check]');
+    console.error('Usage: node scripts/create-tables.js --url http://<Home Assistant address>:8081 --key <n8n API key> [--project <id>] [--check]');
     process.exit(2);
   }
   run(opts).then(ok => {
