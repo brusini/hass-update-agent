@@ -122,6 +122,7 @@ test('every message of the updates bot goes to the chat HASS Updates 3 accepts p
       const cred = n.credentials && n.credentials.telegramApi;
       if (n.type !== 'n8n-nodes-base.telegram' || !cred || cred.name !== 'Updates Bot') continue;
       if (n.parameters.chatId === undefined) continue;   // answers to a callback query carry no chat
+      if (n.parameters.chatId === ALERTS) continue;      // the webhook alert, where an instance has one bot for both
       assert.equal(n.parameters.chatId, OWNER, `${wf.name} → ${n.name}`);
       checked++;
     }

@@ -103,8 +103,8 @@ install, like any busy row.
   read (`approved`). A write that matches nothing ends the run (`Skip: install lost race`), so a press or a WF1 close
   in between wins.
 - **`HTTP POST: HA update install`** — `POST /api/services/update/install` with `{entity_id, backup}`, timeout 30 s.
-  HA blocks until the update is done. **`Code: install result`**: an answer or a timeout → `verifying` (the call
-  went out, HA carries on); any other error → `failed`, `VerifyResult = failed`, `Error` = the error text (≤ 500).
+  HA blocks until the update is done. **`Code: install result`**: an answer, a timeout, or 502, 503 or 504 from the Supervisor proxy
+  → `verifying` (the call went out, HA carries on, or the proxy lost Core; the verify branch decides); any other error → `failed`, `VerifyResult = failed`, `Error` = the error text (≤ 500).
   Written by **`Table: write install result`**, compare-and-set from `installing`.
 - **Core.** The update restarts HA, so the call never answers normally: it times out, or the connection drops. For a
   core row a connection-level error (no HTTP status: `ECONNRESET`, `ECONNREFUSED`, …) therefore also means "went out"

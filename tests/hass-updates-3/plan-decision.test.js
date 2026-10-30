@@ -163,7 +163,7 @@ test('Table: write decision maps exactly the columns the plan returns', () => {
   assert.deepEqual(schema.filter(c => !c.removed).map(c => c.id).sort(), ['DecisionBy', 'SnoozeUntil', 'Status', 'VerifyResult']);
 });
 
-test('the plan carries no text: Code: build reply words the answer in the locale', async () => {
+test('the plan carries no text: Code: build answer words the answer in the locale', async () => {
   for (const action of ['install', 'skip', 'snooze7', 'cancel', 'problem']) {
     assert.ok(!('label' in await plan(row(), { action })), action);
   }

@@ -360,7 +360,7 @@ supported. **Published 22.09** by the owner. **Core added 30.09** (owner decisio
    - `POST /api/services/update/install` with `backup: true` where supported, timeout 30 s. HA blocks until the
      update is done (plex: 27 s); a timeout counts as "sent" → `verifying`, another error → `failed`. A core update
      restarts HA, so for core a dropped or refused connection also counts as "sent"; an HTTP error status stays a
-     refusal.
+     refusal, except 502, 503 and 504, which the Supervisor proxy answers when it loses Core: "sent", for every class.
 3. **Verify** every busy row:
    - success: `installed_version == TargetVersion`, not `in_progress`, the entity `off`; for an add-on also `started`
      → `done`, confirmation in Telegram;
@@ -426,12 +426,12 @@ language of `HASS_UPDATES_LOCALE` ([`locales/README.md`](../../locales/README.md
   `VerifyResult = problem` on the `done` row (§5, §12).
 - Operation *Send a text message*: the execution is not kept open.
 - A row can be closed by WF1 (`superseded`, `resolved_externally`, `skipped_externally`, `gone`) while its message
-  still shows buttons. WF3 writes compare-and-set from the status it read (`awaiting_approval` / `waiting`, `done` for
-  «💥»); if the row has moved on, it answers the press and removes the
-  buttons instead of acting.
+  still shows buttons. WF3 answers the press first, so a query id Telegram did not issue stops the run before any write
+  ([`wf3-buttons.md`](wf3-buttons.md) §5), then writes compare-and-set from the status it read (`awaiting_approval` /
+  `waiting`, `done` for «💥»); if the row has moved on, it removes the buttons instead of acting.
 - Button presses are handled by HASS Updates 3 · Verdict buttons ([`wf3-buttons.md`](wf3-buttons.md)); the answer comes as a popup and
   the buttons are removed, the message text stays.
-- Error alerts come from Global Error Handler with its own bot, `Updates Bot`. HASS Updates 0 · Setup check
+- Error alerts come from Global Error Handler, whose Telegram node may use a bot of its own. HASS Updates 0 · Setup check
   sends a test alert through it (`Execute: alert test` → its `Trigger: alert test`), so the check covers its node,
   credential and chat.
 
@@ -447,14 +447,14 @@ language of `HASS_UPDATES_LOCALE` ([`locales/README.md`](../../locales/README.md
 | HA auth | the proxy acts as the admin user Supervisor, so `update.install` (admin-only since HA 2026.9) passes. Credential `HA (local)` (Bearer Auth, long-lived token of an admin user; Header Auth did not work) is left only on WF4 `HTTP GET: HA addon log`: the proxy answers 403 for add-on logs (probe 27.10) |
 | Supervisor | `http://supervisor/...`, header `Authorization: Bearer {{ $env.SUPERVISOR_TOKEN }}`, Authentication = None. The n8n add-on has `hassio_role: default`: `/addons/{slug}/info` → 200, `/addons/{slug}/changelog` → 403, `/backups` → 403 (WF4, 22.09); `/addons/{slug}/logs` is outside the role too. `/core/info`, `/os/info` and `/resolution/info` → 200 (probe run 4416, 30.09) — and 401 through the HA core proxy, which passes only a few paths such as the add-on and core logs. The role opens every `/<something>/info`: `/host/info`, `/hardware/info`, `/network/info`, `/supervisor/info` → 200, `/mounts` → 403 (probe run 7137, 21.10); WF2 reads the hardware from four of them ([`wf2-evaluator.md`](wf2-evaluator.md) §4) |
 | HA core proxy to Supervisor | `<HASS_UPDATES_HA_URL>/api/hassio/...` with `HA (local)`: HA forwards its admin paths with its own Supervisor token. Add-on logs `GET /api/hassio/addons/{slug}/logs` → 200, `text/plain`, the last 100 journal entries by default; `?verbose` (each line prefixed with the journal time in UTC and the container, e.g. `app_core_mosquitto[700]`), `?no_colors`, `Range: entries=:-N:` and `Range: realtime=<since>::0:<N>` (seconds; `realtime=<since>:` alone → 400) pass through (probe runs 4291, 4292, 4297). The journal keeps about 5 days. Used by WF4 `HTTP GET: HA addon log` (§8) |
-| GitHub | credential `GitHub PAT`, Bearer Auth; fine-grained token, Contents: read (WF5 reads `architecture.md` and `history.md` from `main` of the repository in `HASS_UPDATES_DOCS_REPO`, default `brusini/hass-update-agent`). 5000 requests/hour, 30 searches/minute |
+| GitHub | credential `GitHub PAT`, Bearer Auth; fine-grained token, public repositories (WF5 reads `architecture.md` and `history.md` from `main` of the repository in `HASS_UPDATES_DOCS_REPO`, default `brusini/hass-update-agent`; a private one needs Contents: read). 5000 requests/hour, 30 searches/minute |
 | Claude | credential `Anthropic account` |
-| Telegram | credential `Updates Bot`; the owner's chat is `HASS_UPDATES_CHAT_ID` and the alert chat (the error group, Updates Bot) `HASS_UPDATES_ALERT_CHAT_ID`, both in the environment of the n8n add-on; no chat id is written into a workflow (`tests/contracts/buttons.test.js`) |
+| Telegram | credential `Updates Bot`; the owner's chat is `HASS_UPDATES_CHAT_ID` and the alert chat (the error group) `HASS_UPDATES_ALERT_CHAT_ID`, both in the environment of the n8n add-on; no chat id is written into a workflow (`tests/contracts/buttons.test.js`) |
 | Hardware note | `HASS_UPDATES_HARDWARE_NOTE` in the environment of the n8n add-on: the parts the Supervisor cannot see (HATs, adapters, network radios), read by WF2 into `system_hardware.not_visible_to_api`; what to write and when to update it — [`wf2-evaluator.md`](wf2-evaluator.md) §5, "The hardware note"; WF2 says in the owner chat when the hardware the Supervisor reports changes (§2 there) |
 | Error Workflow | Global Error Handler: assigned to WF1–WF5 |
 | Time zone | the time zone of n8n (`GENERIC_TIMEZONE`): schedules, the install window and `$now` follow it; no workflow pins its own (until 22.10 WF1–WF5 pinned one) |
 | Heartbeat | WF1 writes `input_datetime.hass_updates_last_poll` (survives restarts) and `sensor.hass_updates_poller` (REST API state with the run counters, lost on an HA restart until the next run). WF2 writes `input_datetime.hass_updates_last_evaluate` at the start of every run, WF4 `input_datetime.hass_updates_last_install_check` every 20 minutes. The three helpers come from the package `ha/packages/hass_update_agent.yaml` (below) |
-| Buttons liveness | WF3 has no schedule; WF2 reads Telegram `getWebhookInfo` of the updates bot every run and alerts into the error group (Updates Bot) when no webhook is registered, when it does not start with `WEBHOOK_URL` + `webhook/`, or when a delivery failed within 24 hours and presses are still waiting (since 26.09) |
+| Buttons liveness | WF3 has no schedule; WF2 reads Telegram `getWebhookInfo` of the updates bot every run and alerts into the error group when no webhook is registered, when it does not start with `WEBHOOK_URL` + `webhook/`, or when a delivery failed within 24 hours and presses are still waiting (since 26.09) |
 | Silence alert | HA automation "HASS updates workflows are silent" (package, below): hourly; WF1 or WF2 silent for more than 26 hours, WF4 for more than 1 hour; a notification in HA, gone once all three ran again, and optionally a push through a notify action. Until 26.09 "HASS updates poller is silent" watched WF1 only |
 
 **GitHub PAT expiry is loud** (since 26.09; [`history.md`](history.md) §8 item 47). The token is

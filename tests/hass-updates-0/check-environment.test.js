@@ -50,8 +50,8 @@ test('HASS_UPDATES_DOCS_REPO: optional, the public repository by default, owner/
   const docs = async (v) => (await environment({ ...ENV, ...(v === undefined ? {} : { HASS_UPDATES_DOCS_REPO: v }) }))
     .checks.find(c => c.check === 'HASS_UPDATES_DOCS_REPO');
   assert.equal((await docs()).detail, 'Not set: brusini/hass-update-agent (optional).');
-  assert.equal((await docs('brusini/hass-update-agent')).detail, 'Set: brusini/hass-update-agent.');
-  const bad = await docs('https://github.com/brusini/hass-update-agent');
+  assert.equal((await docs('someone/fork')).detail, 'Set: someone/fork.');
+  const bad = await docs('https://github.com/someone/fork');
   assert.equal(bad.status, 'fail');
   assert.match(bad.fix, /^Correct HASS_UPDATES_DOCS_REPO in env_vars_list/);
 });

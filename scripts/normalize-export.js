@@ -5,14 +5,17 @@
 // Usage:
 //   node scripts/normalize-export.js <raw.json> <out.json>          write out.json
 //   node scripts/normalize-export.js <raw.json> <out.json> --check  compare only, exit 1 on drift
+//   add --public to either: leave out what belongs to this instance (below)
 //
 // <raw.json> may be the whole MCP response ({ workflow: {...} }) or the workflow object itself.
 
 const fs = require('fs');
 
-const [rawPath, outPath, flag] = process.argv.slice(2);
-if (!rawPath || !outPath) {
-  console.error('usage: normalize-export.js <raw.json> <out.json> [--check]');
+const [rawPath, outPath, ...flags] = process.argv.slice(2);
+const check = flags.includes('--check');
+const isPublic = flags.includes('--public');
+if (!rawPath || !outPath || flags.some(f => !['--check', '--public'].includes(f))) {
+  console.error('usage: normalize-export.js <raw.json> <out.json> [--check] [--public]');
   process.exit(2);
 }
 
@@ -39,7 +42,33 @@ if (!Array.isArray(out.nodes) || !out.connections) {
   process.exit(2);
 }
 
-if (flag === '--check') {
+// --public: the file a deployer imports holds no id of the instance it came from. n8n gives an import new workflow and
+// webhook ids, and finds credentials by name; the deployer selects the error workflow and Execute: alert test (steps 5
+// of docs/hass-update-agent/deploy.md). Without the workflow id the secret token of the Telegram Trigger, the workflow
+// id and the node id together, cannot be derived.
+if (isPublic) {
+  delete out.id;
+  out.active = false;
+  out.meta = null;
+  const { errorWorkflow, ...settings } = out.settings || {};
+  out.settings = settings;
+  out.nodes = out.nodes.map((node) => {
+    const { webhookId, ...n } = node;
+    if (n.credentials) {
+      n.credentials = Object.fromEntries(Object.entries(n.credentials).map(([key, c]) => (
+        // The guide creates one Telegram credential, whatever an instance calls a second bot.
+        [key, { name: key === 'telegramApi' ? 'Updates Bot' : c.name }])));
+    }
+    const target = n.parameters && n.parameters.workflowId;
+    if (target && target.__rl) {
+      const { cachedResultUrl, ...kept } = target;
+      n.parameters = { ...n.parameters, workflowId: { ...kept, value: '' } };
+    }
+    return n;
+  });
+}
+
+if (check) {
   if (!fs.existsSync(outPath)) { console.log(`DRIFT: ${outPath} does not exist`); process.exit(1); }
   const cur = JSON.parse(fs.readFileSync(outPath, 'utf8'));
   // n8n reorders nodes and connection keys on MCP edits; that is not a change.

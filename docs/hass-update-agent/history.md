@@ -143,7 +143,7 @@ Not to be proposed again without new evidence.
     Decision: `resolution/info` as the rollback signal — an old undismissed issue would fail every later install, the
     restart time is enough; an earlier window end for core — the owner kept the add-on window; safe mode as `failed`
     — it is the owner's own restart; a class-independent "connection error → verifying" — it would change add-on
-    behaviour without need.
+    behaviour without need (502, 503 and 504 of the Supervisor proxy are class-independent since 30.10, §8 item 86).
 13. **Release notes: every crossed minor in one run, GraphQL, an agent tool.** `rejected` · 29.09.2026
     Decision: one blog post per verdict, the target's minor (owner, option B), not a run-level branch for every
     crossed minor — more crossed minors mark the notes incomplete; no GraphQL, no agent tool, no validator change (the
@@ -615,16 +615,18 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     (`Trigger: alert test`, an alert that survives a trigger error), WF5 (`HASS_UPDATES_DOCS_REPO`) and WF2 (`Code: check webhook`). Two findings of live run 8266 went in too: the contents listing of a
     private repository carries download links with a temporary token, kept in the execution, so WF0 reads the git tree
     of the folder instead; and a delivery error within 24 hours fails WF0 and alerts in WF2 only while presses wait,
-    since Telegram retries (with nothing pending: a warning in WF0, a log line in WF2). Left: (2) in WF3, (7) in WF4,
-    (4). Untested then: the proxy recipe and the
-    upgrade procedure.
-    Evidence: the add-on's `nginx.conf` (port 8081 passes only webhook and API paths; the UI is behind ingress) and
-    NPM's `advancedConfigHasDefaultLocation`, read 28.10; the package templates rendered on the home instance (`/api/template`);
+    since Telegram retries (with nothing pending: a warning in WF0, a log line in WF2). The third does (2) in WF3 and (7) in
+    WF4, and adds `normalize-export.js --public` (owner, 30.10:
+    no id of an instance in the public repository). The proxy recipe of the guide is tested live since 27.10 (run 8476: `Closed`). Untested then: the upgrade procedure.
+    Evidence: the add-on's `nginx.conf` (port 8081 passes only webhook and API paths; the UI is behind ingress) read
+    28.10; the package templates rendered on the home instance (`/api/template`);
     WF0 mock runs 8263 (26 rows, the editor warning, `$now.zoneName` in the task runner) and 8264 (five
     gaps with their fixes: time zone, documents 404, webhook-test, no workflow selected, two bots); published 29.10,
     live run 8266 and Global Error Handler run 8267; WF2 mock runs 8470 (an error with nothing waiting: no alert) and
     8471 (test address, presses waiting: the alert), WF0 mock runs 8472 (green with the tree and that warning) and 8473
-    (presses waiting, no `history.md`: two gaps).
+    (presses waiting, no `history.md`: two gaps); WF3 mock runs 8486 (press answered, then written), 8487 (not current:
+    answered, no write), 8488 (a real answerCallbackQuery with a made-up query id: Telegram refused it, the run stopped
+    before `Table: write decision`); WF4 mock runs 8489 (the proxy's 502: verifying), 8490 (500: failed).
 
 ---
 
@@ -688,3 +690,5 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 28.10.2026 | — | Review of 28.10 (§8 item 86), the files: the guide passes only `/webhook/` to the add-on's port 8081 and keeps the editor inside HA with 2FA, asks for one bot per instance and a personal chat, sets the GitHub token expiry and adds "Update to a new version"; the HA package dismisses its notification and can push through a notify action (new helper `input_text.hass_updates_notify`: copy the package to HA); `README.md`, `LICENSE` (Apache-2.0) | — |
 | 29.10.2026 | WF0, WF5, Global Error Handler | Review of 28.10 (§8 item 86), the workflows: WF0 fails a group as the update chat and checks the time zone, the expiry of the GitHub token, the audit documents, that the webhook points at `WEBHOOK_URL`, that the public address does not answer as the editor (a warning) and that one bot is behind the token and the credential; the button «Test the buttons»; the alert test runs Global Error Handler (`Execute: alert test`), whose alert text survives a trigger error; WF5 reads the documents from `HASS_UPDATES_DOCS_REPO`. New setting `HASS_UPDATES_DOCS_REPO` (default `brusini/hass-update-agent`); after an upgrade select Global Error Handler in WF0 → `Execute: alert test` (mock runs 8263, 8264; live run 8266: 25 of 26, red only on a delivery error of 28.10 22:18 inside the 24 hours of Button presses; the test button answered; Global Error Handler run 8267 delivered the test alert) | WF0 — (run by hand; `cbd21917`), WF5 `57210b39`, Global Error Handler `e821cd69` |
 | 30.10.2026 | WF0, WF2 | WF0 reads the audit documents from the git tree, without download links; a delivery error within 24 hours is a gap or an alert only while presses wait; WF2 `Code: check webhook` compares the webhook with `WEBHOOK_URL`; an unset `WEBHOOK_URL` no longer reads as `/` (§8 item 86; mock runs 8470–8473) | WF0 — (run by hand; `4ed3eeb0`), WF2 `36b40691` |
+| 30.10.2026 | WF3, WF4 | WF3 answers the press before it writes, so a query id Telegram did not issue stops the run before the write (`Code: build answer`, `Code: restore plan`; an expired press is not applied either); WF4 takes 502, 503 and 504 of the Supervisor proxy as a dropped connection, every class (§8 item 86; mock runs 8486–8490) | WF3 `099e62bf`, WF4 `4282a9de` |
+| 30.10.2026 | WF0 | Any HTTP status at the public address counts as closed, so a proxy that answers 502 for everything but `/webhook/` no longer reads as "Not checked"; the guide takes a recipe for the UI of Nginx Proxy Manager (§8 item 86; live run 8476, mock run 8493) | — (run by hand; `2f9ab3ea`) |

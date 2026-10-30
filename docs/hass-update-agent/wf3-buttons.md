@@ -29,10 +29,12 @@ Trigger: button press (Telegram Trigger, credential Updates Bot, updates: callba
  → IF: press valid ─ false → Telegram: answer unknown → Skip: press ignored
  → Table: get row                 (Always Output Data)
  → Code: plan decision
+ → Code: build answer
+ → Telegram: answer press         (a refusal stops the run: nothing is written)
+ → Code: restore plan
  → IF: row actionable ─┬─ true  → Table: write decision (Always Output Data) ─┐
                        └─ false ──────────────────────────────────────────────┤
  → Code: build reply ◄────────────────────────────────────────────────────────┘
- → Telegram: answer press
  → HTTP POST: Telegram remove buttons
  → Skip: press handled
 ```
@@ -62,7 +64,7 @@ its spinner, and nothing is read or written.
 ## 4. Decision
 
 **`Table: get row`** reads the row by `id`. **`Code: plan decision`** acts only on a row in the status the button is
-for (compared case-insensitively; owner decisions 25.09). The plan carries no text: `Code: build reply` words the
+for (compared case-insensitively; owner decisions 25.09). The plan carries no text: `Code: build answer` words the
 answer (§5).
 
 | Button | Acts on | `Status` | `DecisionBy` | `SnoozeUntil` | `VerifyResult` | Answer |
@@ -109,7 +111,15 @@ Filter: `id` **and** `Status` equal to the status just read — compare-and-set
 
 ## 5. Reply
 
-- **`Telegram: answer press`** — `answerCallbackQuery` with the text from `Code: build reply` (at most 200 characters).
+- **`Telegram: answer press`** — `answerCallbackQuery` with the text from `Code: build answer` (at most 200 characters),
+  **before anything is written**. Telegram refuses a query id it did not issue, so this is what proves a press is real:
+  the secret token of the Telegram Trigger is the workflow id and the node id, both in the export, and whoever knows
+  the host and the chat id could post a press to the webhook. A refusal fails the run (Global Error Handler) before
+  `Table: write decision`. A press Telegram delivers too late fails the same way: nothing is written, the buttons
+  stay, and the owner presses again. `Code: restore plan` then puts the plan back on the item, for
+  `IF: row actionable` and `Table: write decision`. The answer says what the press is about to do: if the status changes
+  between the read and the write, the write matches nothing, the message loses its buttons, and `Code: build reply`
+  logs `toast.stale_race`.
 - **`HTTP POST: Telegram remove buttons`** — Bot API `editMessageReplyMarkup` with the keyboard `Code: build reply`
   decided on (the node keeps its name from the time it only removed them):
 
@@ -128,7 +138,7 @@ Filter: `id` **and** `Status` equal to the status just read — compare-and-set
   `$env.TELEGRAM_UPDATES_BOT_TOKEN` (Telegram accepts it only in the URL path; the n8n Telegram node has no
   "edit reply markup" operation; owner decision 17.09).
 
-The answer goes first: Telegram expects it within seconds.
+The answer goes first also because Telegram expects it within seconds.
 
 ---
 
@@ -144,7 +154,7 @@ The answer goes first: Telegram expects it within seconds.
 
 ## 7. Tests
 
-- **Local:** `tests/hass-updates-3/` — `Code: parse press`, `Code: plan decision`, `Code: build reply`; the
+- **Local:** `tests/hass-updates-3/` — `Code: parse press`, `Code: plan decision`, `Code: build answer`, `Code: restore plan`, `Code: build reply`; the
   press fixture follows the verdict message of WF2 live run 3037. `Code: pick locale`: `tests/contracts/locales.test.js`.
 - **Mock run 3756** (25.09): «💥 Problem» on a `done` row — planned `VerifyResult = problem`, `DecisionBy`
   kept, answer «Problem after the install noted: Plex Media Server Update 4.1.1».

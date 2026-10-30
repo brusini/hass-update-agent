@@ -11,6 +11,8 @@ const COVERED = {
   'Code: pick locale': '../contracts/locales.test.js',
   'Code: parse press': 'parse-press.test.js',
   'Code: plan decision': 'plan-decision.test.js',
+  'Code: build answer': 'build-answer.test.js',
+  'Code: restore plan': 'build-answer.test.js',
   'Code: build reply': 'build-reply.test.js',
 };
 

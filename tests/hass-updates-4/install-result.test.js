@@ -64,6 +64,32 @@ test('core: an HTTP answer with an error status is still a refusal', async () =>
   }
 });
 
+// The call goes through the Supervisor proxy: a lost connection to Core comes back as its 502, 503 or 504, not as a
+// connection error, for every class (history §8 item 86).
+test('the gateway statuses of the Supervisor proxy mean a dropped connection: verifying, for every class', async () => {
+  const answers = [
+    { error: { message: '502 - "502: Bad Gateway"', name: 'AxiosError', code: 'ERR_BAD_RESPONSE', status: 502 } },
+    { error: { message: '503 - "Service Unavailable"', name: 'AxiosError', code: 'ERR_BAD_RESPONSE', status: 503 } },
+    httpError('504 - "Gateway Timeout"'),
+  ];
+  for (const e of answers) {
+    for (const planRow of [coreRow({ _action: 'install' }), row({ _action: 'install' })]) {
+      const out = await result(e, planRow);
+      assert.equal(out.Status, 'verifying', e.error.message);
+      assert.equal(out.VerifyResult, null);
+      assert.equal(out.Error, null);
+    }
+  }
+});
+
+test('an add-on: other HTTP errors stay a refusal', async () => {
+  for (const e of [HTTP_500, httpError('500 - "Internal Server Error"'), httpError('401 - "Unauthorized"')]) {
+    const out = await result(e);
+    assert.equal(out.Status, 'failed', e.error.message);
+    assert.match(out.Error, /^update\.install failed: \d{3} - /);
+  }
+});
+
 test('an add-on: a dropped or refused connection stays a failure', async () => {
   for (const e of [RESET, REFUSED]) {
     const out = await result(e);

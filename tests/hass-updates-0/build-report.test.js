@@ -180,7 +180,7 @@ test('the GitHub token: its expiry from the header, a warning in the last 30 day
   assert.equal(soon.status, 'warn');
   assert.equal(soon.detail, 'Accepted; 4990 of 5000 requests left this hour; expires on 2026-11-10, in 13 days.');
   assert.match(soon.fix, /^Create a new token before then \(step 4 of the guide\)/);
-  assert.equal((await pat({ expires: null })).detail, 'Accepted; 4990 of 5000 requests left this hour; no expiry date.');
+  assert.equal((await pat({ expires: null })).detail, 'Accepted; 4990 of 5000 requests left this hour; GitHub names no expiry date.');
   // the node returns the whole answer, so the header reaches the code
   assert.equal(WF.nodes.find(n => n.name === 'HTTP GET: GitHub rate limit').parameters.options.response.response.fullResponse, true);
 });
@@ -206,14 +206,18 @@ test('the audit documents: listed in the repository of HASS_UPDATES_DOCS_REPO, o
 test('the public address: only /webhook/ from the internet; an editor that answers is a warning', async () => {
   const pub = async (answer) => row(await report({ 'HTTP GET: n8n public editor': answer }), 'Telegram', 'Public address');
   assert.equal((await pub(httpError('The resource you are requesting could not be found', '404'))).detail,
-    'Closed: rest/settings answers 404 at WEBHOOK_URL, only /webhook/ gets through.');
+    'Closed: rest/settings answers 404 at WEBHOOK_URL, the n8n editor does not answer there.');
+  // a proxy that forwards everything but /webhook/ to a closed port (live run 8476, 30.10)
+  const proxy = await pub(httpError('Bad gateway - the service failed to handle your request', '502'));
+  assert.equal(proxy.status, 'ok');
+  assert.equal(proxy.detail, 'Closed: rest/settings answers 502 at WEBHOOK_URL, the n8n editor does not answer there.');
   const open = await pub(editorSettings());
   assert.equal(open.status, 'warn');
   assert.equal(open.detail, 'The n8n editor answers at WEBHOOK_URL: its sign-in is reachable from the internet.');
   assert.match(open.fix, /^Let only \/webhook\/ through the proxy/);
   const loop = await pub(httpError('connect ECONNREFUSED 203.0.113.7:8443'));
   assert.equal(loop.status, 'warn');
-  assert.match(loop.fix, /^Open https:\/\/ha\.example:8443\/rest\/settings on a phone without Wi-Fi: it must say 404 Not Found/);
+  assert.match(loop.fix, /^Open https:\/\/ha\.example:8443\/rest\/settings on a phone without Wi-Fi: it must not show the settings of n8n/);
   assert.equal((await pub({ data: '<html>Congratulations</html>' })).status, 'ok');
   // a warning only: the run stays green
   assert.equal((await report({ 'HTTP GET: n8n public editor': editorSettings() })).checks.filter(c => c.status === 'fail').length, 0);

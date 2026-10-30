@@ -95,9 +95,8 @@ sidebar. Only one thing must reach n8n from the internet: Telegram, when it deli
 sends them to an address that starts with `https://`, uses port **443**, **80**, **88**, or **8443**, and has a valid
 certificate, for example `https://myhome.duckdns.org:8443/`.
 
-The n8n add-on has a port for this, **8081**. It passes on only what webhooks and the n8n API need and answers
-everything else with *404 Not Found*. The proxy below passes on even less: only the addresses that start with
-`/webhook/`.
+The n8n add-on has a port for this, **8081**. It passes on only what webhooks and the n8n API need. The proxy below
+passes on even less: only the addresses that start with `/webhook/`.
 
 > [!WARNING]
 > Don't make the n8n editor or port 5678 reachable from the internet. Whoever signs in to n8n controls your Home
@@ -114,26 +113,16 @@ Here is the setup with Duck DNS and Nginx Proxy Manager, both add-ons in the add
    **Documentation** tab tells you how to sign in the first time.
 4. Go to **Hosts** > **Proxy Hosts** and select **Add Proxy Host**:
    - **Details**: in **Domain Names**, enter your name, for example `myhome.duckdns.org`. Set **Scheme** to `http`,
-     **Forward Hostname / IP** to the address of your Home Assistant, and **Forward Port** to `8081`. Turn on
-     **Block Common Exploits**.
+     **Forward Hostname / IP** to `127.0.0.1`, and **Forward Port** to `9`. Nothing answers there, and that is the
+     point: this is where everything goes that isn't a button press. Turn on **Block Common Exploits**.
+   - **Custom locations**: select **Add location**. Set **Location** to `/webhook/`, **Scheme** to `http`,
+     **Forward Hostname / IP** to the address of your Home Assistant, and **Forward Port** to `8081`.
    - **SSL**: select **Request a new SSL Certificate** and turn on **Force SSL**. Turn on **Use a DNS Challenge**,
      select **DuckDNS** as the provider, and in the credentials box replace `your-duckdns-token` with your Duck DNS
      token.
-   - **Advanced**: paste these lines. They pass on the addresses that start with `/webhook/` and answer everything
-     else with *404 Not Found*.
-
-     ```nginx
-     location /webhook/ {
-       include conf.d/include/proxy.conf;
-     }
-     location / {
-       return 404;
-     }
-     ```
-
    Select **Save**.
-5. On your phone, turn off Wi-Fi and open `https://myhome.duckdns.org:8443/`. The page says **404 Not Found**: the
-   address works, and nothing but `/webhook/` gets through. The setup check (step 6) tests the whole way.
+5. On your phone, turn off Wi-Fi and open `https://myhome.duckdns.org:8443/`. The page says **502 Bad Gateway**: the
+   address works, and only `/webhook/` gets through. The setup check (step 6) tests the whole way.
 
 > [!TIP]
 > If Nginx Proxy Manager already makes Home Assistant reachable under your name on port 443 or 8443, don't add a
