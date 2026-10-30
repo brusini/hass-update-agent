@@ -129,14 +129,34 @@ test('every message of the updates bot goes to the chat HASS Updates 3 accepts p
   assert.equal(checked, 6);   // setup report, send verdict, hardware alert, send result, send done, audit digest
 });
 
-test('the webhook alert of HASS Updates 2 and the alert test of the setup check go where the Global Error Handler sends', () => {
+test('the webhook alert of HASS Updates 2 goes where the Global Error Handler sends, and the setup check tests that very node', () => {
   const geh = loadWorkflow('global-error-handler.json');
   const target = geh.nodes.find(n => n.type === 'n8n-nodes-base.telegram');
   assert.equal(target.parameters.chatId, ALERTS);
-  for (const alert of [node(WF2, 'Telegram: webhook alert'), node(WF0, 'Telegram: send alert test')]) {
-    assert.equal(alert.parameters.chatId, ALERTS, alert.name);
-    assert.deepEqual(alert.credentials, target.credentials, alert.name);
-  }
+  const alert = node(WF2, 'Telegram: webhook alert');
+  assert.equal(alert.parameters.chatId, ALERTS, alert.name);
+  assert.deepEqual(alert.credentials, target.credentials, alert.name);
+  // HASS Updates 0 · Setup check → Execute: alert test runs Global Error Handler through its second trigger
+  assert.equal(node(WF0, 'Execute: alert test').parameters.workflowId.cachedResultName, geh.name);
+  const trigger = geh.nodes.find(n => n.type === 'n8n-nodes-base.executeWorkflowTrigger');
+  assert.equal(trigger.parameters.inputSource, 'passthrough');
+  assert.deepEqual(geh.connections[trigger.name].main, [[{ node: target.name, type: 'main', index: 0 }]]);
+  assert.equal(WF0.nodes.some(n => n.type === 'n8n-nodes-base.telegram' && n.parameters.chatId === ALERTS), false,
+    'no Telegram node of its own for the alert test');
+});
+
+// The button under the report of HASS Updates 0 · Setup check tests that presses arrive: HASS Updates 3 knows no such
+// action, answers it with the toast for unknown buttons and writes nothing (history §8 item 86 (9)).
+test('the test button of the setup check is answered by HASS Updates 3 as unknown, without a write', async () => {
+  const [b] = buttons(node(WF0, 'Telegram: send report'));
+  assert.equal(b.additionalFields.callback_data, 'setup:test');
+  const out = await parse(b.additionalFields.callback_data);
+  assert.equal(out._valid, false);
+  assert.match(out._problem, /^unknown button data/);
+  assert.equal(out.queryId != null, true, 'the press is still answered');
+  const next = n => WF3.connections[n].main.map(o => (o || []).map(t => t.node));
+  assert.deepEqual(next('IF: press valid')[1], ['Telegram: answer unknown']);
+  assert.deepEqual(next('Telegram: answer unknown'), [['Skip: press ignored']]);
 });
 
 test('no chat id is written into the workflows of the update agent and the error handler', () => {

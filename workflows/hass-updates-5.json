@@ -83,7 +83,7 @@
     },
     {
       "parameters": {
-        "url": "https://api.github.com/repos/brusini/hass-update-agent/contents/docs/hass-update-agent/architecture.md?ref=main",
+        "url": "={{ 'https://api.github.com/repos/' + (String($env.HASS_UPDATES_DOCS_REPO || '').trim() || 'brusini/hass-update-agent') + '/contents/docs/hass-update-agent/architecture.md?ref=main' }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpBearerAuth",
         "sendHeaders": true,
@@ -128,7 +128,7 @@
     },
     {
       "parameters": {
-        "url": "https://api.github.com/repos/brusini/hass-update-agent/contents/docs/hass-update-agent/history.md?ref=main",
+        "url": "={{ 'https://api.github.com/repos/' + (String($env.HASS_UPDATES_DOCS_REPO || '').trim() || 'brusini/hass-update-agent') + '/contents/docs/hass-update-agent/history.md?ref=main' }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpBearerAuth",
         "sendHeaders": true,
@@ -724,7 +724,7 @@
     "errorWorkflow": "workflow-or-table-id-7",
     "binaryMode": "separate"
   },
-  "versionId": "780e2ac7-4e66-4f9a-926a-de7284e047b3",
+  "versionId": "57210b39-81ec-4e2c-adfd-2d6c1b0aaa54",
   "meta": {
     "aiBuilderAssisted": true,
     "builderVariant": "mcp"

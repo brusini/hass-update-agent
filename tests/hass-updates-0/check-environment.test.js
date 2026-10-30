@@ -10,8 +10,8 @@ test('a complete environment: every setting passes, and no secret is shown', asy
   const { checks } = await environment();
   assert.deepEqual(status(checks), {
     HASS_UPDATES_CHAT_ID: 'ok', HASS_UPDATES_ALERT_CHAT_ID: 'ok', TELEGRAM_UPDATES_BOT_TOKEN: 'ok',
-    HASS_UPDATES_LOCALE: 'ok', HASS_UPDATES_HARDWARE_NOTE: 'ok', HASS_UPDATES_HA_URL: 'ok', WEBHOOK_URL: 'ok',
-    SUPERVISOR_TOKEN: 'ok',
+    HASS_UPDATES_LOCALE: 'ok', HASS_UPDATES_HARDWARE_NOTE: 'ok', HASS_UPDATES_HA_URL: 'ok',
+    HASS_UPDATES_DOCS_REPO: 'ok', WEBHOOK_URL: 'ok', SUPERVISOR_TOKEN: 'ok',
   });
   const text = JSON.stringify(checks);
   assert.equal(text.includes(TOKEN), false);
@@ -35,6 +35,25 @@ test('missing or malformed required settings fail with a fix', async () => {
     'TELEGRAM_UPDATES_BOT_TOKEN', 'WEBHOOK_URL', 'SUPERVISOR_TOKEN']);
   assert.ok(failed.every(c => c.fix), 'every failure says what to do');
   assert.match(failed[0].fix, /^Add HASS_UPDATES_CHAT_ID: <chat ID> in env_vars_list of the n8n add-on/);
+});
+
+test('the update chat must be a private chat; the alert chat may be a group', async () => {
+  const { checks } = await environment({ ...ENV, HASS_UPDATES_CHAT_ID: '-100000003' });
+  const owner = checks.find(c => c.check === 'HASS_UPDATES_CHAT_ID');
+  assert.equal(owner.status, 'fail');
+  assert.equal(owner.detail, 'A group: everyone in it could press the buttons and install or skip updates.');
+  assert.match(owner.fix, /^Use your own chat with the bot \(step 1 of the guide\) and correct HASS_UPDATES_CHAT_ID/);
+  assert.equal(checks.find(c => c.check === 'HASS_UPDATES_ALERT_CHAT_ID').status, 'ok');
+});
+
+test('HASS_UPDATES_DOCS_REPO: optional, the public repository by default, owner/name when set', async () => {
+  const docs = async (v) => (await environment({ ...ENV, ...(v === undefined ? {} : { HASS_UPDATES_DOCS_REPO: v }) }))
+    .checks.find(c => c.check === 'HASS_UPDATES_DOCS_REPO');
+  assert.equal((await docs()).detail, 'Not set: brusini/hass-update-agent (optional).');
+  assert.equal((await docs('brusini/hass-update-agent')).detail, 'Set: brusini/hass-update-agent.');
+  const bad = await docs('https://github.com/brusini/hass-update-agent');
+  assert.equal(bad.status, 'fail');
+  assert.match(bad.fix, /^Correct HASS_UPDATES_DOCS_REPO in env_vars_list/);
 });
 
 test('WEBHOOK_URL: Telegram delivers only to https on ports 443, 80, 88 and 8443', async () => {

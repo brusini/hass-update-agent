@@ -3,15 +3,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadWorkflow } = require('../n8n-code-harness');
-const { WF, TOKEN, TABLES, table, httpError, report } = require('./fixtures');
+const { WF, TOKEN, TABLES, ENV, table, httpError, rateLimit, docsListing, editorSettings, report } = require('./fixtures');
 
 const row = (out, area, check) => out.checks.find(c => c.area === area && c.check === check);
 
-test('a healthy instance: 19 checks pass and the summary says so', async () => {
+test('a healthy instance: 23 checks pass and the summary says so, with the test of the button below it', async () => {
   const out = await report();
-  assert.equal(out.checks.length, 19);
+  assert.equal(out.checks.length, 23);
   assert.deepEqual(out.checks.filter(c => c.status !== 'ok'), []);
-  assert.equal(out.text, 'HASS Updates setup check: 19 of 19 checks passed.\nEverything is ready.');
+  assert.equal(out.text, 'HASS Updates setup check: 23 of 23 checks passed.\nEverything is ready.\n\n' +
+    'Press "Test the buttons": when Telegram shows "Button not recognised", your presses reach n8n.');
   assert.equal(row(out, 'Data tables', 'HassVerdicts').detail, 'Exists with 40 columns.');
   assert.equal(row(out, 'Telegram', 'Bot').detail, 'Bot @example_updates_bot answers.');
 });
@@ -24,7 +25,7 @@ test('Telegram unreachable: the bot and the presses fail with a network fix', as
     assert.equal(r.status, 'fail');
     assert.match(r.fix, /^n8n cannot reach api\.telegram\.org\. Check the internet connection and the DNS/);
   }
-  assert.match(out.text, /^HASS Updates setup check: 17 of 19 checks passed\.\n2 checks failed; the run in n8n shows what to fix:\n✗ Telegram · Bot:/);
+  assert.match(out.text, /^HASS Updates setup check: 21 of 23 checks passed\.\n2 checks failed; the run in n8n shows what to fix:\n✗ Telegram · Bot:/);
 });
 
 test('a refused bot token: the fix points at BotFather, and the token never appears', async () => {
@@ -76,7 +77,8 @@ test('the Supervisor: checked through the HA proxy, never asked about the add-on
   const fix = async (message) => {
     const out = await report({ 'HTTP GET: HA config': httpError(message) });
     assert.equal(row(out, 'Home Assistant', 'Version').status, 'warn');
-    assert.equal(out.checks.length, 19);
+    assert.equal(out.checks.length, 23);
+    assert.equal(row(out, 'Home Assistant', 'Time zone').status, 'warn');
     return row(out, 'Home Assistant', 'Supervisor');
   };
   assert.match((await fix('getaddrinfo ENOTFOUND supervisor')).fix, /^Run n8n as the add-on of Home Assistant OS/);
@@ -88,7 +90,7 @@ test('the Supervisor: checked through the HA proxy, never asked about the add-on
 
 test('GitHub and Anthropic: refused keys, a missing model, few requests left', async () => {
   const out = await report({
-    'HTTP GET: GitHub rate limit': { resources: { core: { limit: 5000, remaining: 12 } } },
+    'HTTP GET: GitHub rate limit': rateLimit({ remaining: 12 }),
     'HTTP GET: Anthropic models': { data: [{ id: 'claude-sonnet-5-20261001' }] },
   });
   assert.equal(row(out, 'GitHub', 'GitHub PAT').status, 'warn');
@@ -102,14 +104,29 @@ test('GitHub and Anthropic: refused keys, a missing model, few requests left', a
   assert.match(row(refused, 'Anthropic', 'Anthropic account').fix, /create a new key in the Anthropic console/);
 });
 
-test('button presses: no webhook yet is a warning, a recent delivery error fails', async () => {
+test('button presses: no webhook yet is a warning; a recent delivery error fails while presses wait', async () => {
   const none = await report({ 'HTTP GET: Telegram webhook info': { ok: true, result: { url: '' } } });
   assert.equal(row(none, 'Telegram', 'Button presses').status, 'warn');
-  const broken = await report({ 'HTTP GET: Telegram webhook info': { ok: true, result: { url: 'https://ha.example:8443/w',
-    last_error_date: Math.floor(Date.parse('2026-10-27T12:00:00Z') / 1000), last_error_message: 'Connection timed out' } } });
-  const r = row(broken, 'Telegram', 'Button presses');
+  const at = (pending) => report({ 'HTTP GET: Telegram webhook info': { ok: true, result: { url: 'https://ha.example:8443/webhook/abc/webhook',
+    last_error_date: Math.floor(Date.parse('2026-10-27T12:00:00Z') / 1000), last_error_message: 'Connection timed out',
+    pending_update_count: pending } } });
+  const r = row(await at(1), 'Telegram', 'Button presses');
   assert.equal(r.status, 'fail');
+  assert.equal(r.detail, 'Telegram could not deliver a press (2026-10-27 12:00 UTC: Connection timed out); 1 waiting.');
   assert.match(r.fix, /WEBHOOK_URL is reachable from the internet/);
+  // Telegram retries an undelivered press: nothing waiting means it got through later (live run 8266, 29.10)
+  const later = row(await at(0), 'Telegram', 'Button presses');
+  assert.equal(later.status, 'warn');
+  assert.match(later.detail, /^Telegram could not deliver a press at 2026-10-27 12:00 UTC \(Connection timed out\), and delivered it later: nothing is waiting\./);
+  assert.match(later.fix, /^If it comes back: Check that WEBHOOK_URL is reachable/);
+});
+
+test('button presses: without WEBHOOK_URL the address is not compared (the setting itself fails)', async () => {
+  const env = { ...ENV };
+  delete env.WEBHOOK_URL;
+  const out = await report({}, env);
+  assert.equal(row(out, 'Telegram', 'Button presses').status, 'ok');
+  assert.equal(out.checks.find(c => c.check === 'WEBHOOK_URL').status, 'fail');
 });
 
 test('the models checked are the ones HASS Updates 2 and 5 call', () => {
@@ -126,4 +143,93 @@ test('the create nodes hold the columns of deploy/data-tables.json', () => {
     assert.deepEqual(node.parameters.columns.column, columns.map(c => ({ name: c.name, type: c.type })));
     assert.equal(node.parameters.options.createIfNotExists, true);
   }
+});
+
+// A webhook of the bot points at this instance only if it starts with WEBHOOK_URL + webhook/ (history §8 item 86 (6)).
+test('button presses: the webhook must point at WEBHOOK_URL, not at the test address or another installation', async () => {
+  const at = async (url) => row(await report({ 'HTTP GET: Telegram webhook info': { ok: true, result: { url } } }),
+    'Telegram', 'Button presses');
+  const ok = await at('https://HA.example:8443/webhook/abc/webhook');
+  assert.equal(ok.status, 'ok');
+  assert.equal(ok.detail, 'Telegram sends the presses to WEBHOOK_URL. The button under the report tests the whole way.');
+  const testRun = await at('https://ha.example:8443/webhook-test/abc/webhook');
+  assert.equal(testRun.status, 'fail');
+  assert.equal(testRun.fix, 'Unpublish HASS Updates 3 · Verdict buttons and publish it again.');
+  const other = await at('https://other.example/webhook/xyz/webhook');
+  assert.equal(other.status, 'fail');
+  assert.match(other.detail, /^Telegram sends the presses to other\.example, not to WEBHOOK_URL/);
+  assert.match(other.fix, /^Give every installation a bot of its own/);
+  // port 443 written out or left away is the same address
+  const plain = await report({ 'HTTP GET: Telegram webhook info': { ok: true, result: { url: 'https://ha.example:443/webhook/a/webhook' } } },
+    { ...ENV, WEBHOOK_URL: 'https://ha.example' });
+  assert.equal(row(plain, 'Telegram', 'Button presses').status, 'ok');
+});
+
+test('time zone: Home Assistant and n8n on one clock, or the fix names the zone for the add-on', async () => {
+  assert.equal(row(await report(), 'Home Assistant', 'Time zone').detail, 'Europe/Berlin in Home Assistant and in n8n.');
+  const apart = row(await report({}, ENV, 'America/New_York'), 'Home Assistant', 'Time zone');
+  assert.equal(apart.status, 'fail');
+  assert.match(apart.detail, /^Home Assistant runs in Europe\/Berlin, n8n in America\/New_York/);
+  assert.equal(apart.fix, 'Set timezone to Europe/Berlin in the Configuration tab of the n8n add-on and restart the add-on.');
+});
+
+test('the GitHub token: its expiry from the header, a warning in the last 30 days', async () => {
+  const pat = async (o) => row(await report({ 'HTTP GET: GitHub rate limit': rateLimit(o) }), 'GitHub', 'GitHub PAT');
+  assert.equal((await pat()).detail, 'Accepted; 4990 of 5000 requests left this hour; expires on 2027-10-27.');
+  const soon = await pat({ expires: '2026-11-10 09:00:00 +0100' });
+  assert.equal(soon.status, 'warn');
+  assert.equal(soon.detail, 'Accepted; 4990 of 5000 requests left this hour; expires on 2026-11-10, in 13 days.');
+  assert.match(soon.fix, /^Create a new token before then \(step 4 of the guide\)/);
+  assert.equal((await pat({ expires: null })).detail, 'Accepted; 4990 of 5000 requests left this hour; no expiry date.');
+  // the node returns the whole answer, so the header reaches the code
+  assert.equal(WF.nodes.find(n => n.name === 'HTTP GET: GitHub rate limit').parameters.options.response.response.fullResponse, true);
+});
+
+test('the audit documents: listed in the repository of HASS_UPDATES_DOCS_REPO, or a fix for a fork or a private copy', async () => {
+  assert.equal(row(await report(), 'GitHub', 'Audit documents').detail,
+    'architecture.md and history.md readable in brusini/hass-update-agent.');
+  const fork = await report({ 'HTTP GET: GitHub docs': httpError('The resource you are requesting could not be found', '404') },
+    { ...ENV, HASS_UPDATES_DOCS_REPO: 'someone/fork' });
+  const r = row(fork, 'GitHub', 'Audit documents');
+  assert.equal(r.status, 'fail');
+  assert.match(r.detail, /^HASS Updates 5 · Monthly audit cannot read its documents in someone\/fork:/);
+  assert.match(r.fix, /set HASS_UPDATES_DOCS_REPO: <owner>\/<name>.*give the token in GitHub PAT read access/);
+  const half = row(await report({ 'HTTP GET: GitHub docs': docsListing(['architecture.md']) }), 'GitHub', 'Audit documents');
+  assert.equal(half.detail, 'brusini/hass-update-agent has no history.md in docs/hass-update-agent.');
+  // the node asks for the git tree of the folder, as text: one item, names only. The contents API would list download
+  // links that carry a temporary token for a private repository, kept in the execution (live run 8266, 29.10).
+  const node = WF.nodes.find(n => n.name === 'HTTP GET: GitHub docs');
+  assert.equal(node.parameters.options.response.response.responseFormat, 'text');
+  assert.match(node.parameters.url, /\/git\/trees\/main:docs\/hass-update-agent' \}\}$/);
+});
+
+test('the public address: only /webhook/ from the internet; an editor that answers is a warning', async () => {
+  const pub = async (answer) => row(await report({ 'HTTP GET: n8n public editor': answer }), 'Telegram', 'Public address');
+  assert.equal((await pub(httpError('The resource you are requesting could not be found', '404'))).detail,
+    'Closed: rest/settings answers 404 at WEBHOOK_URL, only /webhook/ gets through.');
+  const open = await pub(editorSettings());
+  assert.equal(open.status, 'warn');
+  assert.equal(open.detail, 'The n8n editor answers at WEBHOOK_URL: its sign-in is reachable from the internet.');
+  assert.match(open.fix, /^Let only \/webhook\/ through the proxy/);
+  const loop = await pub(httpError('connect ECONNREFUSED 203.0.113.7:8443'));
+  assert.equal(loop.status, 'warn');
+  assert.match(loop.fix, /^Open https:\/\/ha\.example:8443\/rest\/settings on a phone without Wi-Fi: it must say 404 Not Found/);
+  assert.equal((await pub({ data: '<html>Congratulations</html>' })).status, 'ok');
+  // a warning only: the run stays green
+  assert.equal((await report({ 'HTTP GET: n8n public editor': editorSettings() })).checks.filter(c => c.status === 'fail').length, 0);
+});
+
+test('the setup check reads the documents where HASS Updates 5 · Monthly audit does: one setting, one default', () => {
+  const urls = [
+    WF.nodes.find(n => n.name === 'HTTP GET: GitHub docs').parameters.url,
+    ...['HTTP GET: GitHub architecture doc', 'HTTP GET: GitHub history doc']
+      .map(name => loadWorkflow('hass-updates-5.json').nodes.find(n => n.name === name).parameters.url),
+  ];
+  const repoOf = (url) => /\(String\(\$env\.HASS_UPDATES_DOCS_REPO \|\| ''\)\.trim\(\) \|\| '([^']+)'\)/.exec(url);
+  for (const url of urls) assert.equal((repoOf(url) || [])[1], 'brusini/hass-update-agent', url);
+  for (const node of ['Code: check environment', 'Code: build report']) {
+    assert.match(WF.nodes.find(n => n.name === node).parameters.jsCode, /'brusini\/hass-update-agent'/, node);
+  }
+  assert.match(urls[1], /\/contents\/docs\/hass-update-agent\/architecture\.md\?ref=main' \}\}$/);
+  assert.match(urls[2], /\/contents\/docs\/hass-update-agent\/history\.md\?ref=main' \}\}$/);
 });

@@ -14,8 +14,21 @@
     },
     {
       "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        224
+      ],
+      "id": "54b5220d-6591-4af4-bb32-bdec449547cf",
+      "name": "Trigger: alert test"
+    },
+    {
+      "parameters": {
         "chatId": "={{ $env.HASS_UPDATES_ALERT_CHAT_ID }}",
-        "text": "=🚨 <b>n8n Workflow Error</b>\n\n<b>Workflow:</b> <code>{{ String($json.workflow.name || 'Unknown').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}</code> \n<b>Failed node:</b> <code>{{ String($json.execution.lastNodeExecuted || 'Unknown').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}</code> \n<b>Execution ID:</b> <code>{{ $json.execution.id }}</code>\n\n<b>Error:</b> <code>{{ String($json.execution.error.message || 'Unknown error').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}</code>\n\n<b>Description:</b>\n{{ String($json.execution.error.description || $json.execution.error.cause?.message || 'No additional details available.').slice(0, 800).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\n\n<b>Stack Trace:</b>\n<blockquote expandable>{{ String($json.execution.error.stack || 'No stack trace available.').slice(0, 2000).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}</blockquote>\n\n\n\n",
+        "text": "=🚨 <b>n8n Workflow Error</b>\n\n<b>Workflow:</b> <code>{{ String($json.workflow?.name || 'Unknown').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}</code> \n<b>Failed node:</b> <code>{{ String($json.execution?.lastNodeExecuted || $json.trigger?.error?.node?.name || 'Unknown').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}</code> \n<b>Execution ID:</b> <code>{{ $json.execution?.id || '—' }}</code>\n\n<b>Error:</b> <code>{{ String(($json.execution?.error || $json.trigger?.error || {}).message || 'Unknown error').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}</code>\n\n<b>Description:</b>\n{{ String(($json.execution?.error || $json.trigger?.error || {}).description || ($json.execution?.error || $json.trigger?.error || {}).cause?.message || 'No additional details available.').slice(0, 800).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\n\n<b>Stack Trace:</b>\n<blockquote expandable>{{ String(($json.execution?.error || $json.trigger?.error || {}).stack || 'No stack trace available.').slice(0, 2000).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}</blockquote>\n\n\n\n",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML"
@@ -53,6 +66,17 @@
           }
         ]
       ]
+    },
+    "Trigger: alert test": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -63,7 +87,7 @@
     "timeSavedMode": "fixed",
     "callerPolicy": "workflowsFromSameOwner"
   },
-  "versionId": "96722ba0-c670-4dad-9178-494395e33996",
+  "versionId": "e821cd69-3361-4096-abe4-c39a36792c4b",
   "meta": {
     "templateCredsSetupCompleted": true,
     "aiBuilderAssisted": true,

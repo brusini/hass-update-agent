@@ -24,7 +24,21 @@ function table(name, { createdAt = '2026-09-01T10:00:00.000Z', columns = TABLES[
 }
 
 /** Item of an HTTP node with continueRegularOutput after a failed call. */
-const httpError = (message) => ({ error: { message, name: 'NodeApiError' } });
+const httpError = (message, httpCode) => ({ error: { message, name: 'NodeApiError', ...(httpCode ? { httpCode } : {}) } });
+
+/** The answer of HTTP GET: GitHub rate limit, which returns the whole response: body, headers, status. */
+const rateLimit = ({ remaining = 4990, expires = '2027-10-27 13:00:00 UTC' } = {}) => ({
+  body: { resources: { core: { limit: 5000, used: 5000 - remaining, remaining } } },
+  headers: { 'content-type': 'application/json; charset=utf-8',
+    ...(expires ? { 'github-authentication-token-expiration': expires } : {}) },
+  statusCode: 200, statusMessage: 'OK',
+});
+/** HTTP GET: GitHub docs: the git tree of docs/hass-update-agent (names, no download links), as text. */
+const docsListing = (names = ['architecture.md', 'deploy.md', 'history.md', 'wf1-poller.md']) => ({
+  data: JSON.stringify({ sha: 'c320e8e', truncated: false,
+    tree: names.map(path => ({ path, mode: '100644', type: 'blob', sha: 'b06be1c', size: 1000 })) }) });
+/** HTTP GET: n8n public editor when n8n answers from the internet: the public settings of the editor. */
+const editorSettings = () => ({ data: JSON.stringify({ data: { settingsMode: 'public', versionCli: '2.45.3', userManagement: {} } }) });
 
 /** The answers of every check node on a healthy instance; `over` replaces some of them. */
 function answers(over = {}) {
@@ -35,12 +49,17 @@ function answers(over = {}) {
     'HTTP GET: HA config': { version: '2026.10.1', time_zone: 'Europe/Berlin' },
     'HTTP POST: HA setup template': { data: '{"missing": []}' },
     'HTTP GET: HA core log': { data: '2026-10-27 13:00:00.000 INFO (MainThread) [homeassistant.core] Starting' },
-    'HTTP GET: GitHub rate limit': { resources: { core: { limit: 5000, used: 10, remaining: 4990 } } },
+    'HTTP GET: GitHub rate limit': rateLimit(),
+    'HTTP GET: GitHub docs': docsListing(),
     'HTTP GET: Anthropic models': { data: [{ id: 'claude-fable-5-1' }, { id: 'claude-sonnet-5' }, { id: 'claude-haiku-5-5' }] },
     'HTTP GET: Telegram get me': { ok: true, result: { id: 1, is_bot: true, username: 'example_updates_bot' } },
     'HTTP GET: Telegram webhook info': { ok: true, result: { url: 'https://ha.example:8443/webhook/abc/webhook', pending_update_count: 0 } },
-    'Telegram: send report': { message_id: 11, chat: { id: 100000001 } },
-    'Telegram: send alert test': { message_id: 12, chat: { id: -100000002 } },
+    // what NPM answers with the recipe of the guide: only /webhook/ gets through
+    'HTTP GET: n8n public editor': httpError('The resource you are requesting could not be found', '404'),
+    'Telegram: send report': { ok: true, result: { message_id: 11, from: { id: 1, is_bot: true, username: 'example_updates_bot' },
+      chat: { id: 100000001 } } },
+    // the answer of Send a text message in Global Error Handler, passed back by the sub-workflow
+    'Execute: alert test': { ok: true, result: { message_id: 12, chat: { id: -100000002 } } },
     ...over,
   };
 }
@@ -51,9 +70,9 @@ async function environment(env = ENV, locale) {
   return (await runCode({ workflow: WF, node: 'Code: check environment', input: [{}], env, now: NOW, locale })).items[0];
 }
 
-async function report(over = {}, env = ENV) {
+async function report(over = {}, env = ENV, timezone = 'Europe/Berlin') {
   const checks = (await environment(env)).checks;
-  return (await runCode({ workflow: WF, node: 'Code: build report', input: [{}], env, now: NOW,
+  return (await runCode({ workflow: WF, node: 'Code: build report', input: [{}], env, now: NOW, timezone,
     refs: { 'Code: check environment': [{ checks }], ...refsOf(answers(over)) } })).items[0];
 }
 
@@ -63,4 +82,5 @@ async function finalReport(over = {}, env = ENV) {
     refs: { 'Code: build report': [built], ...refsOf(answers(over)) } })).items;
 }
 
-module.exports = { WF, NOW, TOKEN, ENV, TABLES, table, httpError, answers, environment, report, finalReport };
+module.exports = { WF, NOW, TOKEN, ENV, TABLES, table, httpError, rateLimit, docsListing, editorSettings, answers,
+  environment, report, finalReport };

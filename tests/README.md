@@ -88,7 +88,8 @@ The harness emulates the parts of the Code node API that the workflows use:
 
 | File | What it checks |
 |---|---|
-| `buttons.test.js` | The buttons that HASS Updates 2 and 4 send, and the keyboards HASS Updates 3 redraws, parse in HASS Updates 3 → `Code: parse press`, fit Telegram's 64 bytes, and come from the one chat HASS Updates 3 accepts. |
+| `buttons.test.js` | The buttons that HASS Updates 2 and 4 send, and the keyboards HASS Updates 3 redraws, parse in HASS Updates 3 → `Code: parse press`, fit Telegram's 64 bytes, and come from the one chat HASS Updates 3 accepts. The test button of HASS Updates 0 is answered as unknown, without a write. |
+| `error-handler.test.js` | The alert text of Global Error Handler renders for an error of a run, an error of a trigger, and the test alert of HASS Updates 0. |
 | `statuses.test.js` | One table of how each workflow treats each `HassUpdates` status, measured by running the real Code nodes. A new status or a changed status list means updating the table. |
 | `classes.test.js` | «Install» in HASS Updates 3 approves exactly the update classes HASS Updates 4 installs. |
 | `lint.test.js` | The exports: `$('<node>')` references, expression syntax, raw `{{` only in the WF1 classify template, the `HassUpdates` write nodes, Switch rules against the actions the code emits, no secrets, no table or project IDs, HA calls through the Supervisor proxy, no sandbox-missing globals in Code nodes, no HTTP Request node asking the Supervisor about an add-on. |

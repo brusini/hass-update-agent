@@ -529,6 +529,11 @@
           ]
         },
         "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          },
           "timeout": 15000
         }
       },
@@ -578,7 +583,7 @@
       },
       "id": "2ec86625-47e4-4eb2-8bb6-c3b8626ccafd",
       "position": [
-        2240,
+        2464,
         0
       ]
     },
@@ -595,7 +600,7 @@
       "onError": "continueRegularOutput",
       "id": "b47c824f-d789-4c76-bc7c-729fc88b6f61",
       "position": [
-        2464,
+        2688,
         0
       ]
     },
@@ -612,7 +617,7 @@
       "onError": "continueRegularOutput",
       "id": "c3d7c31f-f2e2-455a-93f2-aff9dadf1aae",
       "position": [
-        2688,
+        2912,
         0
       ]
     },
@@ -620,6 +625,23 @@
       "parameters": {
         "chatId": "={{ $env.HASS_UPDATES_CHAT_ID }}",
         "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Test the buttons",
+                    "additionalFields": {
+                      "callback_data": "setup:test"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
         "additionalFields": {
           "appendAttribution": false
         }
@@ -637,32 +659,7 @@
       },
       "id": "45d5bf7d-5454-4dc2-9b9f-8c26abea45e2",
       "position": [
-        3136,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "chatId": "={{ $env.HASS_UPDATES_ALERT_CHAT_ID }}",
-        "text": "={{ $('Code: pick locale').first().json._i18n.strings['setup.alert.test'] }}",
-        "additionalFields": {
-          "appendAttribution": false
-        }
-      },
-      "name": "Telegram: send alert test",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "onError": "continueRegularOutput",
-      "webhookId": "00000000-0000-4000-8000-000000000024",
-      "credentials": {
-        "telegramApi": {
-          "id": "credential-id-5",
-          "name": "Updates Bot"
-        }
-      },
-      "id": "55b7346a-91c3-4846-a2b2-5b4e9eb4cea9",
-      "position": [
-        3360,
+        3584,
         0
       ]
     },
@@ -697,7 +694,7 @@
       "executeOnce": true,
       "id": "bec7021e-c015-47ed-9156-a67a902401e1",
       "position": [
-        3808,
+        4480,
         0
       ]
     },
@@ -708,7 +705,7 @@
       "typeVersion": 1,
       "id": "57f32f88-68a9-4319-b22c-4f8144ce632c",
       "position": [
-        4032,
+        4704,
         -112
       ]
     },
@@ -721,7 +718,7 @@
       "typeVersion": 1,
       "id": "cd8d8e9d-f5b6-43a7-a5e6-71a672e304a7",
       "position": [
-        4032,
+        4704,
         112
       ]
     },
@@ -740,7 +737,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// ── WF0 · Code: check environment ────────────────────────────────────────────\n// The settings the agent reads from the n8n add-on (env_vars_list): whether each is present and looks right.\n// Secrets are never shown. One item: { checks: [{ area, check, status, detail, fix }] }, read by\n// Code: build report. status: ok, warn (works, but worth a look) or fail (the agent will not work).\n\nconst checks = [];\nconst add = (check, status, detail, fix = '') => checks.push({ area: 'Settings', check, status, detail, fix });\nconst ADDON = 'in env_vars_list of the n8n add-on, then restart the add-on';\n\nlet env;\ntry {\n  env = $env;\n  void env.HASS_UPDATES_CHAT_ID;   // throws when n8n blocks access to the environment\n} catch (e) {\n  add('Read the settings', 'fail', 'n8n blocks access to environment variables.',\n    `Add N8N_BLOCK_ENV_ACCESS_IN_NODE: false ${ADDON}.`);\n  return [{ json: { checks } }];\n}\nconst get = (k) => String(env[k] ?? '').trim();\n\nconst chatId = (key, what) => {\n  const v = get(key);\n  if (!v) add(key, 'fail', `Not set: ${what}.`, `Add ${key}: <chat ID> ${ADDON}.`);\n  else if (!/^-?\\d+$/.test(v)) add(key, 'fail', 'Not a chat ID: a chat ID is a number.', `Correct ${key} ${ADDON}.`);\n  else add(key, 'ok', `Set (${v.startsWith('-') ? 'a group' : 'a private chat'}).`);\n};\nchatId('HASS_UPDATES_CHAT_ID', 'the chat that gets the update messages');\nchatId('HASS_UPDATES_ALERT_CHAT_ID', 'the chat that gets the error messages');\n\nconst token = get('TELEGRAM_UPDATES_BOT_TOKEN');\nif (!token) add('TELEGRAM_UPDATES_BOT_TOKEN', 'fail', 'Not set.', `Add TELEGRAM_UPDATES_BOT_TOKEN: <bot token> ${ADDON}.`);\nelse if (!/^\\d+:[A-Za-z0-9_-]{30,}$/.test(token)) {\n  add('TELEGRAM_UPDATES_BOT_TOKEN', 'fail', 'Does not look like a bot token (digits, a colon, then letters).',\n    `Copy the token from @BotFather again ${ADDON}.`);\n} else add('TELEGRAM_UPDATES_BOT_TOKEN', 'ok', 'Set.');\n\nconst i18n = $('Code: pick locale').first().json._i18n;\nif (!i18n.requested) add('HASS_UPDATES_LOCALE', 'ok', `Not set: messages in ${i18n.language_name}.`);\nelse if (i18n.locale.split('-')[0] !== i18n.requested.toLowerCase().split(/[-_]/)[0]) {\n  add('HASS_UPDATES_LOCALE', 'warn', `No texts for \"${i18n.requested}\": messages in ${i18n.language_name}.`,\n    'Use a language that has a file in the locales folder, or leave the setting out.');\n} else add('HASS_UPDATES_LOCALE', 'ok', `Messages in ${i18n.language_name}.`);\n\nconst note = get('HASS_UPDATES_HARDWARE_NOTE');\nif (!note) add('HASS_UPDATES_HARDWARE_NOTE', 'ok', 'Not set (optional).');\nelse if (note.length > 500) {\n  add('HASS_UPDATES_HARDWARE_NOTE', 'warn', `${note.length} characters: only the first 500 are used.`, 'Shorten the note.');\n} else add('HASS_UPDATES_HARDWARE_NOTE', 'ok', `Set, ${note.length} characters.`);\n\nconst haUrl = get('HASS_UPDATES_HA_URL');\nif (!haUrl) add('HASS_UPDATES_HA_URL', 'ok', 'Not set: https://homeassistant:8123 (optional).');\nelse if (!/^https?:\\/\\/[^\\s/:]+(:\\d+)?\\/?$/.test(haUrl)) {\n  add('HASS_UPDATES_HA_URL', 'fail', 'Not an address like http://homeassistant:8123.', `Correct HASS_UPDATES_HA_URL ${ADDON}.`);\n} else add('HASS_UPDATES_HA_URL', 'ok', `Set: ${haUrl}.`);\n\n// Telegram delivers button presses only to HTTPS on ports 443, 80, 88 and 8443. Parsed by hand: the Code node\n// has no URL class.\nconst hook = get('WEBHOOK_URL');\nconst parts = /^([a-z][a-z0-9+.-]*):\\/\\/([^\\s/?#:@]+)(?::(\\d+))?(?:[/?#]\\S*)?$/i.exec(hook);\nconst scheme = parts ? parts[1].toLowerCase() : null;\nconst port = parts ? (parts[3] || (scheme === 'https' ? '443' : '80')) : null;\nif (!hook) {\n  add('WEBHOOK_URL', 'fail', 'Not set: Telegram cannot deliver the button presses.',\n    `Add WEBHOOK_URL: <public https address of n8n> ${ADDON}.`);\n} else if (scheme !== 'https') {\n  add('WEBHOOK_URL', 'fail', 'Not an https:// address: Telegram delivers button presses only over HTTPS.',\n    `Correct WEBHOOK_URL ${ADDON}.`);\n} else if (!['443', '80', '88', '8443'].includes(port)) {\n  add('WEBHOOK_URL', 'fail', `Port ${port}: Telegram delivers button presses only to ports 443, 80, 88 and 8443.`,\n    `Publish n8n on one of these ports and correct WEBHOOK_URL ${ADDON}.`);\n} else add('WEBHOOK_URL', 'ok', `Set: https://${parts[2].toLowerCase()}${parts[3] ? `:${parts[3]}` : ''}.`);\n\nif (!get('SUPERVISOR_TOKEN')) {\n  add('SUPERVISOR_TOKEN', 'fail', 'Missing: n8n does not run as a Home Assistant add-on.',\n    'Run n8n as the add-on of Home Assistant OS (Rbillon59/hass-n8n).');\n} else add('SUPERVISOR_TOKEN', 'ok', 'Provided by the add-on.');\n\nreturn [{ json: { checks } }];\n"
+        "jsCode": "// ── WF0 · Code: check environment ────────────────────────────────────────────\n// The settings the agent reads from the n8n add-on (env_vars_list): whether each is present and looks right.\n// Secrets are never shown. One item: { checks: [{ area, check, status, detail, fix }] }, read by\n// Code: build report. status: ok, warn (works, but worth a look) or fail (the agent will not work).\n\nconst checks = [];\nconst add = (check, status, detail, fix = '') => checks.push({ area: 'Settings', check, status, detail, fix });\nconst ADDON = 'in env_vars_list of the n8n add-on, then restart the add-on';\n\nlet env;\ntry {\n  env = $env;\n  void env.HASS_UPDATES_CHAT_ID;   // throws when n8n blocks access to the environment\n} catch (e) {\n  add('Read the settings', 'fail', 'n8n blocks access to environment variables.',\n    `Add N8N_BLOCK_ENV_ACCESS_IN_NODE: false ${ADDON}.`);\n  return [{ json: { checks } }];\n}\nconst get = (k) => String(env[k] ?? '').trim();\n\n// Whoever can press the buttons in the update chat installs and skips updates, so it must be a private chat; the\n// alert chat may be a group.\nconst chatId = (key, what, groupOk) => {\n  const v = get(key);\n  if (!v) add(key, 'fail', `Not set: ${what}.`, `Add ${key}: <chat ID> ${ADDON}.`);\n  else if (!/^-?\\d+$/.test(v)) add(key, 'fail', 'Not a chat ID: a chat ID is a number.', `Correct ${key} ${ADDON}.`);\n  else if (v.startsWith('-') && !groupOk) {\n    add(key, 'fail', 'A group: everyone in it could press the buttons and install or skip updates.',\n      `Use your own chat with the bot (step 1 of the guide) and correct ${key} ${ADDON}.`);\n  } else add(key, 'ok', `Set (${v.startsWith('-') ? 'a group' : 'a private chat'}).`);\n};\nchatId('HASS_UPDATES_CHAT_ID', 'the chat that gets the update messages', false);\nchatId('HASS_UPDATES_ALERT_CHAT_ID', 'the chat that gets the error messages', true);\n\nconst token = get('TELEGRAM_UPDATES_BOT_TOKEN');\nif (!token) add('TELEGRAM_UPDATES_BOT_TOKEN', 'fail', 'Not set.', `Add TELEGRAM_UPDATES_BOT_TOKEN: <bot token> ${ADDON}.`);\nelse if (!/^\\d+:[A-Za-z0-9_-]{30,}$/.test(token)) {\n  add('TELEGRAM_UPDATES_BOT_TOKEN', 'fail', 'Does not look like a bot token (digits, a colon, then letters).',\n    `Copy the token from @BotFather again ${ADDON}.`);\n} else add('TELEGRAM_UPDATES_BOT_TOKEN', 'ok', 'Set.');\n\nconst i18n = $('Code: pick locale').first().json._i18n;\nif (!i18n.requested) add('HASS_UPDATES_LOCALE', 'ok', `Not set: messages in ${i18n.language_name}.`);\nelse if (i18n.locale.split('-')[0] !== i18n.requested.toLowerCase().split(/[-_]/)[0]) {\n  add('HASS_UPDATES_LOCALE', 'warn', `No texts for \"${i18n.requested}\": messages in ${i18n.language_name}.`,\n    'Use a language that has a file in the locales folder, or leave the setting out.');\n} else add('HASS_UPDATES_LOCALE', 'ok', `Messages in ${i18n.language_name}.`);\n\nconst note = get('HASS_UPDATES_HARDWARE_NOTE');\nif (!note) add('HASS_UPDATES_HARDWARE_NOTE', 'ok', 'Not set (optional).');\nelse if (note.length > 500) {\n  add('HASS_UPDATES_HARDWARE_NOTE', 'warn', `${note.length} characters: only the first 500 are used.`, 'Shorten the note.');\n} else add('HASS_UPDATES_HARDWARE_NOTE', 'ok', `Set, ${note.length} characters.`);\n\nconst haUrl = get('HASS_UPDATES_HA_URL');\nif (!haUrl) add('HASS_UPDATES_HA_URL', 'ok', 'Not set: https://homeassistant:8123 (optional).');\nelse if (!/^https?:\\/\\/[^\\s/:]+(:\\d+)?\\/?$/.test(haUrl)) {\n  add('HASS_UPDATES_HA_URL', 'fail', 'Not an address like http://homeassistant:8123.', `Correct HASS_UPDATES_HA_URL ${ADDON}.`);\n} else add('HASS_UPDATES_HA_URL', 'ok', `Set: ${haUrl}.`);\n\n// The repository HASS Updates 5 · Monthly audit reads its documents from (HTTP GET: GitHub docs checks the read).\nconst DOCS_DEFAULT = 'brusini/hass-update-agent';\nconst docsRepo = get('HASS_UPDATES_DOCS_REPO');\nif (!docsRepo) add('HASS_UPDATES_DOCS_REPO', 'ok', `Not set: ${DOCS_DEFAULT} (optional).`);\nelse if (!/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(docsRepo)) {\n  add('HASS_UPDATES_DOCS_REPO', 'fail', 'Not a repository like owner/name.', `Correct HASS_UPDATES_DOCS_REPO ${ADDON}.`);\n} else add('HASS_UPDATES_DOCS_REPO', 'ok', `Set: ${docsRepo}.`);\n\n// Telegram delivers button presses only to HTTPS on ports 443, 80, 88 and 8443. Parsed by hand: the Code node\n// has no URL class.\nconst hook = get('WEBHOOK_URL');\nconst parts = /^([a-z][a-z0-9+.-]*):\\/\\/([^\\s/?#:@]+)(?::(\\d+))?(?:[/?#]\\S*)?$/i.exec(hook);\nconst scheme = parts ? parts[1].toLowerCase() : null;\nconst port = parts ? (parts[3] || (scheme === 'https' ? '443' : '80')) : null;\nif (!hook) {\n  add('WEBHOOK_URL', 'fail', 'Not set: Telegram cannot deliver the button presses.',\n    `Add WEBHOOK_URL: <public https address of n8n> ${ADDON}.`);\n} else if (scheme !== 'https') {\n  add('WEBHOOK_URL', 'fail', 'Not an https:// address: Telegram delivers button presses only over HTTPS.',\n    `Correct WEBHOOK_URL ${ADDON}.`);\n} else if (!['443', '80', '88', '8443'].includes(port)) {\n  add('WEBHOOK_URL', 'fail', `Port ${port}: Telegram delivers button presses only to ports 443, 80, 88 and 8443.`,\n    `Publish n8n on one of these ports and correct WEBHOOK_URL ${ADDON}.`);\n} else add('WEBHOOK_URL', 'ok', `Set: https://${parts[2].toLowerCase()}${parts[3] ? `:${parts[3]}` : ''}.`);\n\nif (!get('SUPERVISOR_TOKEN')) {\n  add('SUPERVISOR_TOKEN', 'fail', 'Missing: n8n does not run as a Home Assistant add-on.',\n    'Run n8n as the add-on of Home Assistant OS (Rbillon59/hass-n8n).');\n} else add('SUPERVISOR_TOKEN', 'ok', 'Provided by the add-on.');\n\nreturn [{ json: { checks } }];\n"
       },
       "name": "Code: check environment",
       "type": "n8n-nodes-base.code",
@@ -753,29 +750,128 @@
     },
     {
       "parameters": {
-        "jsCode": "// ── WF0 · Code: final report ─────────────────────────────────────────────────\n// Adds the delivery of the two test messages to the report and lays it out for the table view of n8n: one item\n// per check (Area, Check, Status, Detail, Fix). Every item also carries _allPassed and _message, read by\n// IF: all passed and Fail: setup gaps — so a gap turns the run red with a message that says what to fix, even\n// when Telegram is unreachable.\n\nconst checks = [...$('Code: build report').first().json.checks];\nconst add = (area, check, status, detail, fix = '') => checks.push({ area, check, status, detail, fix });\n\nfunction answer(name) {\n  try { return $(name).first().json; } catch (e) { return null; }\n}\nconst mask = (s) => String(s).replace(/bot\\d+:[\\w-]+/g, 'bot***').replace(/\\bBearer\\s+\\S+/gi, 'Bearer ***');\nfunction failure(j) {\n  if (!j) return 'the message was not sent';\n  if (j.error === undefined) return null;\n  const e = j.error;\n  return mask(typeof e === 'string' ? e : (e && (e.message || e.description)) || JSON.stringify(e)).slice(0, 300);\n}\n\n// A message that did not arrive: what Telegram said, and the likely fix. `credential` says which credential to select.\nfunction delivery(node, setting, credential) {\n  const err = failure(answer(node));\n  const check = `Message to ${setting}`;\n  if (!err) return add('Telegram', check, 'ok', 'Delivered.');\n  const fix = /(?:does not have any|no|missing) credentials|credentials? (?:not set|not found|are not set)/i.test(err) ? `Open the node ${node} and select ${credential}.`\n    : /chat not found/i.test(err) ? `The chat ID in ${setting} is wrong, or the bot never got a message there: open the chat with the bot and press Start (for a group, add the bot to it), then check ${setting}.`\n      : /blocked|kicked|not a member|forbidden|\\b403\\b/i.test(err) ? 'The bot was blocked or removed from that chat: unblock it or add it again.'\n        : /\\b401\\b|unauthori[sz]ed|\\b404\\b|not found/i.test(err) ? `The credential selected in ${node} holds a wrong bot token: paste the token from @BotFather.`\n          : /EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|DNS|timed? ?out/i.test(err)\n            ? 'n8n cannot reach api.telegram.org: check the internet connection and the DNS of Home Assistant.'\n            : '';\n  return add('Telegram', check, 'fail', `Not delivered: ${err}.`, fix);\n}\ndelivery('Telegram: send report', 'HASS_UPDATES_CHAT_ID', 'the credential Updates Bot');\n// The alert test stands in for Global Error Handler: the same bot, whatever its credential is called here.\ndelivery('Telegram: send alert test', 'HASS_UPDATES_ALERT_CHAT_ID', 'the credential that Global Error Handler uses');\n\nconst failed = checks.filter(c => c.status === 'fail');\nconst message = failed.length\n  ? `${failed.length} check${failed.length > 1 ? 's' : ''} failed:\\n` +\n    failed.map(c => `• ${c.area} · ${c.check}: ${c.detail}${c.fix ? ` Fix: ${c.fix}` : ''}`).join('\\n')\n  : `All ${checks.length} checks passed.`;\nconst ICON = { ok: '✓ ok', warn: '! check', fail: '✗ failed' };\n\nconsole.log(`Setup check: ${checks.length - failed.length} of ${checks.length} passed`);\nreturn checks.map(c => ({ json: {\n  Area: c.area, Check: c.check, Status: ICON[c.status] || c.status, Detail: c.detail, Fix: c.fix,\n  _allPassed: failed.length === 0, _message: message,\n} }));"
+        "jsCode": "// ── WF0 · Code: final report ─────────────────────────────────────────────────\n// Adds the delivery of the two test messages and the check that one bot answers both ways to the report, and lays\n// it out for the table view of n8n: one item per check (Area, Check, Status, Detail, Fix). Every item also carries\n// _allPassed and _message, read by IF: all passed and Fail: setup gaps — so a gap turns the run red with a message\n// that says what to fix, even when Telegram is unreachable.\n\nconst checks = [...$('Code: build report').first().json.checks];\nconst add = (area, check, status, detail, fix = '') => checks.push({ area, check, status, detail, fix });\n\nfunction answer(name) {\n  try { return $(name).first().json; } catch (e) { return null; }\n}\nconst mask = (s) => String(s).replace(/bot\\d+:[\\w-]+/g, 'bot***').replace(/\\bBearer\\s+\\S+/gi, 'Bearer ***');\nfunction failure(j) {\n  if (!j) return 'the message was not sent';\n  if (j.error === undefined) return null;\n  const e = j.error;\n  return mask(typeof e === 'string' ? e : (e && (e.message || e.description)) || JSON.stringify(e)).slice(0, 300);\n}\n\n// A message that did not arrive: what Telegram said, and the likely fix. `sender` names the node that holds the\n// credential; `extra` is a fix tried before the others.\nfunction delivery(node, setting, sender, ok, extra = null) {\n  const err = failure(answer(node));\n  const check = `Message to ${setting}`;\n  if (!err) return add('Telegram', check, 'ok', ok);\n  const fix = (extra && extra(err))\n    || (/(?:does not have any|no|missing) credentials|credentials? (?:not set|not found|are not set)/i.test(err) ? `Open the node ${sender} and select the credential Updates Bot.`\n      : /chat not found/i.test(err) ? `The chat ID in ${setting} is wrong, or the bot never got a message there: open the chat with the bot and press Start (for a group, add the bot to it), then check ${setting}.`\n        : /blocked|kicked|not a member|forbidden|\\b403\\b/i.test(err) ? 'The bot was blocked or removed from that chat: unblock it or add it again.'\n          : /\\b401\\b|unauthori[sz]ed|\\b404\\b|not found/i.test(err) ? `The credential selected in ${sender} holds a wrong bot token: paste the token from @BotFather.`\n            : /EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|DNS|timed? ?out/i.test(err)\n              ? 'n8n cannot reach api.telegram.org: check the internet connection and the DNS of Home Assistant.'\n              : '');\n  return add('Telegram', check, 'fail', `Not delivered: ${err}.`, fix);\n}\ndelivery('Telegram: send report', 'HASS_UPDATES_CHAT_ID', 'Telegram: send report', 'Delivered.');\n// The alert test runs Global Error Handler itself (Execute: alert test → its Trigger: alert test): its node, its\n// credential and the alert chat. An unselected or missing workflow fails before Telegram is called.\ndelivery('Execute: alert test', 'HASS_UPDATES_ALERT_CHAT_ID', 'Global Error Handler → Send a text message',\n  'Delivered by Global Error Handler.',\n  (err) => /workflow (?:with id \\S+ )?(?:does not exist|could not be found|not found)|workflow to execute|select a workflow|not allowed to (?:call|run)/i.test(err)\n    ? 'Open the node Execute: alert test and select the workflow Global Error Handler. Then check that Global Error Handler is the error workflow of HASS Updates 1 to 5 (step 5 of the guide).'\n    : null);\n\n// TELEGRAM_UPDATES_BOT_TOKEN (HTTP GET: Telegram get me, and the HTTP calls of the workflows) and the credential\n// Updates Bot (Telegram: send report, and the Telegram nodes) must be one bot: the buttons a message carries are\n// handled by the bot that sent it.\nconst me = answer('HTTP GET: Telegram get me');\nconst sent = answer('Telegram: send report');\nconst envBot = me && me.result;\nconst credBot = sent && sent.result && sent.result.from;\nif (!envBot || !credBot || !envBot.id || !credBot.id) {\n  add('Telegram', 'One bot', 'warn', 'Not checked: the bot or the report message did not answer.');\n} else if (envBot.id === credBot.id) {\n  add('Telegram', 'One bot', 'ok', `TELEGRAM_UPDATES_BOT_TOKEN and the credential Updates Bot are the same bot, @${envBot.username}.`);\n} else {\n  add('Telegram', 'One bot', 'fail', `TELEGRAM_UPDATES_BOT_TOKEN is the bot @${envBot.username}, the credential Updates Bot is @${credBot.username}: the workflows would talk to two bots.`,\n    'Paste the token of one bot into TELEGRAM_UPDATES_BOT_TOKEN in env_vars_list of the n8n add-on and into the credential Updates Bot, then restart the add-on.');\n}\n\nconst failed = checks.filter(c => c.status === 'fail');\nconst message = failed.length\n  ? `${failed.length} check${failed.length > 1 ? 's' : ''} failed:\\n` +\n    failed.map(c => `• ${c.area} · ${c.check}: ${c.detail}${c.fix ? ` Fix: ${c.fix}` : ''}`).join('\\n')\n  : `All ${checks.length} checks passed.`;\nconst ICON = { ok: '✓ ok', warn: '! check', fail: '✗ failed' };\n\nconsole.log(`Setup check: ${checks.length - failed.length} of ${checks.length} passed`);\nreturn checks.map(c => ({ json: {\n  Area: c.area, Check: c.check, Status: ICON[c.status] || c.status, Detail: c.detail, Fix: c.fix,\n  _allPassed: failed.length === 0, _message: message,\n} }));"
       },
       "name": "Code: final report",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "id": "e91385ad-1198-41c3-825b-4deb92d8dcd7",
       "position": [
-        3584,
+        4256,
         0
       ]
     },
     {
       "parameters": {
-        "jsCode": "// ── WF0 · Code: build report ─────────────────────────────────────────────────\n// Turns the answers of the checks before it into report rows and the Telegram summary. Every check node continues\n// on error, so a failed call arrives here as an item with `error`; its text picks the hint. One item:\n// { checks: [{ area, check, status, detail, fix }], text }. The rows stay in English, as in the log; the summary\n// lines come from Code: pick locale.\n\nconst L = $('Code: pick locale').first().json._i18n;\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\n\nconst checks = [...$('Code: check environment').first().json.checks];\nconst add = (area, check, status, detail, fix = '') => checks.push({ area, check, status, detail, fix });\n\nfunction answer(name) {\n  try { return $(name).first().json; } catch (e) { return null; }\n}\n// Never let a token reach the report: Telegram puts it into the URL path.\nconst mask = (s) => String(s).replace(/bot\\d+:[\\w-]+/g, 'bot***').replace(/\\bBearer\\s+\\S+/gi, 'Bearer ***');\n// The error of a call that failed, as text; null when it worked.\nfunction failure(j) {\n  if (!j) return 'the check did not run';\n  if (j.error === undefined) return null;\n  const e = j.error;\n  return mask(typeof e === 'string' ? e : (e && (e.message || e.description)) || JSON.stringify(e)).slice(0, 300);\n}\n// A credential not selected in the node (\"Bad credentials\" is a refusal, not this).\nconst CREDENTIAL = /(?:does not have any|no|missing) credentials|credentials? (?:not set|not found|are not set)/i;\nconst REFUSED = /\\b40[13]\\b|unauthori[sz]ed|forbidden|authorization failed|invalid (?:x-)?api.?key|bad credentials/i;\nconst OFFLINE = /EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|DNS|timed? ?out/i;\nconst TLS = /EPROTO|SSL|TLS|certificate|wrong version number/i;\nconst NETWORK_FIX = 'Check the internet connection and the DNS of Home Assistant, then run this check again.';\n\nlet haUrl = 'https://homeassistant:8123';\ntry { haUrl = String($env.HASS_UPDATES_HA_URL || '').trim() || haUrl; } catch (e) { /* reported by Code: check environment */ }\n\n// ── Data tables: created when missing, compared with the columns of their create node ──\nfor (const name of ['HassUpdates', 'HassVerdicts', 'HassAudits']) {\n  const node = `Table: create ${name}`;\n  const j = answer(node);\n  const err = failure(j);\n  if (err) {\n    add('Data tables', name, 'fail', `The table could not be created or read: ${err}.`,\n      'Check that your n8n user can create data tables (Overview > Data tables).');\n    continue;\n  }\n  const expected = ($(node).params.columns.column || []).map(c => `${c.name} (${c.type || 'string'})`);\n  const actual = [...(j.columns || [])].sort((a, b) => a.index - b.index).map(c => `${c.name} (${c.type})`);\n  const missing = expected.filter(c => !actual.includes(c));\n  const extra = actual.filter(c => !expected.includes(c));\n  const fresh = Date.parse(j.createdAt) > Date.now() - 10 * 60 * 1000;\n  if (missing.length) {\n    add('Data tables', name, 'fail', `Columns missing or of another type: ${missing.join(', ')}.`,\n      `Fix the columns of ${name} in n8n (Overview > Data tables), or delete the table if it is empty and run this check again.`);\n  } else if (extra.length) {\n    add('Data tables', name, 'warn', `${fresh ? 'Created now' : 'Exists'}; extra columns: ${extra.join(', ')}.`,\n      'Extra columns do no harm.');\n  } else add('Data tables', name, 'ok', `${fresh ? 'Created now' : 'Exists'} with ${expected.length} columns.`);\n}\n\n// ── Home Assistant: through the Supervisor proxy, as the agent calls it. Nothing asks the Supervisor about the\n// add-on itself: /addons/self/info returns its options — every secret of env_vars_list — and n8n would keep them\n// in the execution. ──\nconst conf = answer('HTTP GET: HA config');\nlet err = failure(conf);\nif (err) {\n  add('Home Assistant', 'Supervisor', 'fail', `n8n cannot reach Home Assistant through the Supervisor: ${err}.`,\n    REFUSED.test(err) ? 'The Supervisor refused the request: use the n8n add-on Rbillon59/hass-n8n, it asks for access to the Home Assistant API.'\n      : /supervisor/i.test(err) && OFFLINE.test(err) ? 'Run n8n as the add-on of Home Assistant OS (Rbillon59/hass-n8n).'\n        : 'Check that Home Assistant is running, then restart the n8n add-on.');\n  add('Home Assistant', 'Version', 'warn', 'Not checked: Home Assistant did not answer.');\n} else {\n  add('Home Assistant', 'Supervisor', 'ok', 'n8n reaches Home Assistant through the Supervisor.');\n  const v = String(conf.version || '');\n  const [y, m] = v.split('.').map(Number);\n  const recent = y > 2026 || (y === 2026 && m >= 9);\n  add('Home Assistant', 'Version', recent ? 'ok' : 'fail', `Home Assistant ${v}.`,\n    recent ? '' : 'Update Home Assistant to 2026.9 or later: installing updates needs it.');\n}\n\nconst pkg = answer('HTTP POST: HA setup template');\nerr = failure(pkg);\nlet missing = null;\nif (!err) {\n  try { missing = JSON.parse(pkg.data).missing; } catch (e) { err = 'unexpected answer from the template API'; }\n}\nif (err) {\n  add('Home Assistant', 'Package', 'fail', `The package could not be checked: ${err}.`,\n    'Check that Home Assistant is running, then run this check again.');\n} else if (missing.length) {\n  add('Home Assistant', 'Package', 'fail', `Missing: ${missing.join(', ')}.`,\n    'Install the package hass_update_agent.yaml (step 2 of the guide) and restart Home Assistant.');\n} else add('Home Assistant', 'Package', 'ok', 'The three helpers and the silence automation are installed.');\n\n// The access HASS Updates 4 needs for the add-on logs, tried on the log of Home Assistant itself: the same HA proxy,\n// administrator token and address, and no add-on slug to look up.\nconst log = answer('HTTP GET: HA core log');\nerr = failure(log);\nif (err) {\n  const fix = CREDENTIAL.test(err) ? 'Select the credential HA (local) in the node HTTP GET: HA core log here and in HASS Updates 4 → HTTP GET: HA addon log.'\n    : REFUSED.test(err) ? 'The token in HA (local) was refused: create a new long-lived access token of an administrator and paste it into the credential.'\n      : (TLS.test(err) || OFFLINE.test(err)) ? `Home Assistant does not answer at ${haUrl}. If it does not use HTTPS, add HASS_UPDATES_HA_URL: http://homeassistant:8123 in env_vars_list of the n8n add-on and restart the add-on.`\n        : 'Check the credential HA (local) and HASS_UPDATES_HA_URL.';\n  add('Home Assistant', 'Add-on logs (HA (local))', 'fail', `The log of Home Assistant could not be read: ${err}.`, fix);\n} else add('Home Assistant', 'Add-on logs (HA (local))', 'ok', `Readable at ${haUrl} with HA (local).`);\n\n// ── GitHub ──\nconst gh = answer('HTTP GET: GitHub rate limit');\nerr = failure(gh);\nif (err) {\n  add('GitHub', 'GitHub PAT', 'fail', `GitHub refused the request or did not answer: ${err}.`,\n    CREDENTIAL.test(err) ? 'Open the node HTTP GET: GitHub rate limit and select the credential GitHub PAT.'\n      : REFUSED.test(err) ? 'The token was refused or has expired: create a new fine-grained token on GitHub and paste it into the credential GitHub PAT.'\n        : NETWORK_FIX);\n} else {\n  const core = (gh.resources && gh.resources.core) || gh.rate || {};\n  const low = Number.isFinite(core.remaining) && core.remaining < 100;\n  add('GitHub', 'GitHub PAT', low ? 'warn' : 'ok', `Accepted; ${core.remaining} of ${core.limit} requests left this hour.`,\n    low ? 'Wait an hour before the first run.' : '');\n}\n\n// ── Anthropic: the models HASS Updates 2 and 5 call (tests/hass-updates-0 keeps the list in step) ──\nconst MODELS = ['claude-sonnet-5', 'claude-fable-5-1'];\nconst an = answer('HTTP GET: Anthropic models');\nerr = failure(an);\nif (err) {\n  add('Anthropic', 'Anthropic account', 'fail', `The model API refused the request or did not answer: ${err}.`,\n    CREDENTIAL.test(err) ? 'Open the node HTTP GET: Anthropic models and select the credential Anthropic account.'\n      : REFUSED.test(err) ? 'The API key was refused: create a new key in the Anthropic console and paste it into the credential Anthropic account.'\n        : NETWORK_FIX);\n} else {\n  const ids = (an.data || []).map(x => x.id);\n  const absent = MODELS.filter(m => !ids.some(id => id === m || id.startsWith(`${m}-`)));\n  add('Anthropic', 'Anthropic account', absent.length ? 'fail' : 'ok',\n    absent.length ? `Not available to this key: ${absent.join(', ')}.` : `Accepted; ${MODELS.join(' and ')} available.`,\n    absent.length ? 'Use a key of an Anthropic account with access to these models.' : '');\n}\n\n// ── Telegram ──\nconst me = answer('HTTP GET: Telegram get me');\nerr = failure(me);\nif (err) {\n  add('Telegram', 'Bot', 'fail', `Telegram did not accept the bot: ${err}.`,\n    (REFUSED.test(err) || /\\b404\\b|not found/i.test(err))\n      ? 'The bot token was refused: copy it from @BotFather into TELEGRAM_UPDATES_BOT_TOKEN in env_vars_list of the n8n add-on and restart the add-on.'\n      : OFFLINE.test(err) ? 'n8n cannot reach api.telegram.org. ' + NETWORK_FIX : '');\n} else add('Telegram', 'Bot', 'ok', `Bot @${(me.result && me.result.username) || '?'} answers.`);\n\nconst hook = answer('HTTP GET: Telegram webhook info');\nerr = failure(hook);\nif (err) {\n  add('Telegram', 'Button presses', 'fail', `The webhook could not be read: ${err}.`,\n    OFFLINE.test(err) ? 'n8n cannot reach api.telegram.org. ' + NETWORK_FIX : 'Fix the bot check above first.');\n} else {\n  const info = hook.result || {};\n  const errorAt = Number.isFinite(info.last_error_date) ? info.last_error_date * 1000 : null;\n  if (!info.url) {\n    add('Telegram', 'Button presses', 'warn', 'No webhook yet: HASS Updates 3 · Verdict buttons is not published.',\n      'Publish HASS Updates 3 · Verdict buttons, then run this check again.');\n  } else if (errorAt !== null && Date.now() - errorAt < 24 * 3600 * 1000) {\n    add('Telegram', 'Button presses', 'fail', `Telegram could not deliver a press: ${mask(info.last_error_message || 'unknown error')}.`,\n      'Check that WEBHOOK_URL is reachable from the internet (port forwarding, proxy, certificate).');\n  } else add('Telegram', 'Button presses', 'ok', 'The webhook is registered: presses reach n8n.');\n}\n\nconst failed = checks.filter(c => c.status === 'fail');\nconst text = [\n  t('setup.report.head', { passed: checks.length - failed.length, total: checks.length }),\n  failed.length ? t('setup.report.gaps', { count: failed.length }) : t('setup.report.ok'),\n  ...failed.map(c => `✗ ${c.area} · ${c.check}: ${c.detail}`),\n].join('\\n').slice(0, 4000);\n\nreturn [{ json: { checks, text } }];\n"
+        "jsCode": "// ── WF0 · Code: build report ─────────────────────────────────────────────────\n// Turns the answers of the checks before it into report rows and the Telegram summary. Every check node continues\n// on error, so a failed call arrives here as an item with `error`; its text picks the hint. One item:\n// { checks: [{ area, check, status, detail, fix }], text }. The rows stay in English, as in the log; the summary\n// lines come from Code: pick locale.\n\nconst L = $('Code: pick locale').first().json._i18n;\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\n\nconst checks = [...$('Code: check environment').first().json.checks];\nconst add = (area, check, status, detail, fix = '') => checks.push({ area, check, status, detail, fix });\n\nfunction answer(name) {\n  try { return $(name).first().json; } catch (e) { return null; }\n}\n// Never let a token reach the report: Telegram puts it into the URL path.\nconst mask = (s) => String(s).replace(/bot\\d+:[\\w-]+/g, 'bot***').replace(/\\bBearer\\s+\\S+/gi, 'Bearer ***');\n// The error of a call that failed, as text; null when it worked.\nfunction failure(j) {\n  if (!j) return 'the check did not run';\n  if (j.error === undefined) return null;\n  const e = j.error;\n  return mask(typeof e === 'string' ? e : (e && (e.message || e.description)) || JSON.stringify(e)).slice(0, 300);\n}\n// A credential not selected in the node (\"Bad credentials\" is a refusal, not this).\nconst CREDENTIAL = /(?:does not have any|no|missing) credentials|credentials? (?:not set|not found|are not set)/i;\nconst REFUSED = /\\b40[13]\\b|unauthori[sz]ed|forbidden|authorization failed|invalid (?:x-)?api.?key|bad credentials/i;\nconst OFFLINE = /EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|DNS|timed? ?out/i;\nconst TLS = /EPROTO|SSL|TLS|certificate|wrong version number/i;\nconst NETWORK_FIX = 'Check the internet connection and the DNS of Home Assistant, then run this check again.';\nconst ADDON = 'in env_vars_list of the n8n add-on, then restart the add-on';\n// The HTTP status of a failed call: n8n gives it as a field, or only in the text (\"404 - …\", \"could not be found\").\nfunction httpStatus(j) {\n  const e = (j && j.error) || {};\n  const code = Number(e.httpCode || e.statusCode || e.status || (/^(\\d{3})\\b/.exec(String(e.message || '')) || [])[1]);\n  if (Number.isFinite(code) && code >= 100) return code;\n  return /could not be found|not found/i.test(String(e.message || '')) ? 404 : null;\n}\n// The expiry GitHub names in the header github-authentication-token-expiration (\"2026-11-27 10:00:00 UTC\" or\n// \"… +0100\"), in ms; null without one. Fine-grained tokens expire, by default after 30 days.\nfunction expiry(headers) {\n  const h = headers ? headers['github-authentication-token-expiration'] : null;\n  const m = /^(\\d{4})-(\\d\\d)-(\\d\\d)[ T](\\d\\d):(\\d\\d):(\\d\\d)\\s*(UTC|Z|[+-]\\d\\d:?\\d\\d)?$/.exec(String(h || '').trim());\n  if (!m) return null;\n  let t = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]);\n  const z = /^([+-])(\\d\\d):?(\\d\\d)$/.exec(m[7] || '');\n  if (z) t -= (z[1] === '-' ? -1 : 1) * (z[2] * 60 + Number(z[3])) * 60000;\n  return t;\n}\n\nlet haUrl = 'https://homeassistant:8123';\nlet hookBase = '';\nlet docsRepo = 'brusini/hass-update-agent';\ntry {\n  haUrl = String($env.HASS_UPDATES_HA_URL || '').trim() || haUrl;\n  const url = String($env.WEBHOOK_URL || '').trim();\n  hookBase = url ? url.replace(/\\/*$/, '/') : '';\n  docsRepo = String($env.HASS_UPDATES_DOCS_REPO || '').trim() || docsRepo;\n} catch (e) { /* reported by Code: check environment */ }\n\n// ── Data tables: created when missing, compared with the columns of their create node ──\nfor (const name of ['HassUpdates', 'HassVerdicts', 'HassAudits']) {\n  const node = `Table: create ${name}`;\n  const j = answer(node);\n  const err = failure(j);\n  if (err) {\n    add('Data tables', name, 'fail', `The table could not be created or read: ${err}.`,\n      'Check that your n8n user can create data tables (Overview > Data tables).');\n    continue;\n  }\n  const expected = ($(node).params.columns.column || []).map(c => `${c.name} (${c.type || 'string'})`);\n  const actual = [...(j.columns || [])].sort((a, b) => a.index - b.index).map(c => `${c.name} (${c.type})`);\n  const missing = expected.filter(c => !actual.includes(c));\n  const extra = actual.filter(c => !expected.includes(c));\n  const fresh = Date.parse(j.createdAt) > Date.now() - 10 * 60 * 1000;\n  if (missing.length) {\n    add('Data tables', name, 'fail', `Columns missing or of another type: ${missing.join(', ')}.`,\n      `Fix the columns of ${name} in n8n (Overview > Data tables), or delete the table if it is empty and run this check again.`);\n  } else if (extra.length) {\n    add('Data tables', name, 'warn', `${fresh ? 'Created now' : 'Exists'}; extra columns: ${extra.join(', ')}.`,\n      'Extra columns do no harm.');\n  } else add('Data tables', name, 'ok', `${fresh ? 'Created now' : 'Exists'} with ${expected.length} columns.`);\n}\n\n// ── Home Assistant: through the Supervisor proxy, as the agent calls it. Nothing asks the Supervisor about the\n// add-on itself: /addons/self/info returns its options — every secret of env_vars_list — and n8n would keep them\n// in the execution. ──\nconst conf = answer('HTTP GET: HA config');\nlet err = failure(conf);\nif (err) {\n  add('Home Assistant', 'Supervisor', 'fail', `n8n cannot reach Home Assistant through the Supervisor: ${err}.`,\n    REFUSED.test(err) ? 'The Supervisor refused the request: use the n8n add-on Rbillon59/hass-n8n, it asks for access to the Home Assistant API.'\n      : /supervisor/i.test(err) && OFFLINE.test(err) ? 'Run n8n as the add-on of Home Assistant OS (Rbillon59/hass-n8n).'\n        : 'Check that Home Assistant is running, then restart the n8n add-on.');\n  add('Home Assistant', 'Version', 'warn', 'Not checked: Home Assistant did not answer.');\n  add('Home Assistant', 'Time zone', 'warn', 'Not checked: Home Assistant did not answer.');\n} else {\n  add('Home Assistant', 'Supervisor', 'ok', 'n8n reaches Home Assistant through the Supervisor.');\n  const v = String(conf.version || '');\n  const [y, m] = v.split('.').map(Number);\n  const recent = y > 2026 || (y === 2026 && m >= 9);\n  add('Home Assistant', 'Version', recent ? 'ok' : 'fail', `Home Assistant ${v}.`,\n    recent ? '' : 'Update Home Assistant to 2026.9 or later: installing updates needs it.');\n  // The schedules and the install window of HASS Updates 4 follow the clock of n8n, which the add-on sets.\n  const haZone = String(conf.time_zone || '');\n  const n8nZone = $now.zoneName;\n  if (!haZone) add('Home Assistant', 'Time zone', 'warn', 'Not checked: Home Assistant did not name its time zone.');\n  else if (haZone === n8nZone) add('Home Assistant', 'Time zone', 'ok', `${haZone} in Home Assistant and in n8n.`);\n  else {\n    add('Home Assistant', 'Time zone', 'fail', `Home Assistant runs in ${haZone}, n8n in ${n8nZone}: the installs between 10:00 and 19:59 and the evening runs would follow the clock of n8n.`,\n      `Set timezone to ${haZone} in the Configuration tab of the n8n add-on and restart the add-on.`);\n  }\n}\n\nconst pkg = answer('HTTP POST: HA setup template');\nerr = failure(pkg);\nlet missing = null;\nif (!err) {\n  try { missing = JSON.parse(pkg.data).missing; } catch (e) { err = 'unexpected answer from the template API'; }\n}\nif (err) {\n  add('Home Assistant', 'Package', 'fail', `The package could not be checked: ${err}.`,\n    'Check that Home Assistant is running, then run this check again.');\n} else if (missing.length) {\n  add('Home Assistant', 'Package', 'fail', `Missing: ${missing.join(', ')}.`,\n    'Install the package hass_update_agent.yaml (step 2 of the guide) and restart Home Assistant.');\n} else add('Home Assistant', 'Package', 'ok', 'The three helpers and the silence automation are installed.');\n\n// The access HASS Updates 4 needs for the add-on logs, tried on the log of Home Assistant itself: the same HA proxy,\n// administrator token and address, and no add-on slug to look up.\nconst log = answer('HTTP GET: HA core log');\nerr = failure(log);\nif (err) {\n  const fix = CREDENTIAL.test(err) ? 'Select the credential HA (local) in the node HTTP GET: HA core log here and in HASS Updates 4 → HTTP GET: HA addon log.'\n    : REFUSED.test(err) ? 'The token in HA (local) was refused: create a new long-lived access token of an administrator and paste it into the credential.'\n      : (TLS.test(err) || OFFLINE.test(err)) ? `Home Assistant does not answer at ${haUrl}. If it does not use HTTPS, add HASS_UPDATES_HA_URL: http://homeassistant:8123 in env_vars_list of the n8n add-on and restart the add-on.`\n        : 'Check the credential HA (local) and HASS_UPDATES_HA_URL.';\n  add('Home Assistant', 'Add-on logs (HA (local))', 'fail', `The log of Home Assistant could not be read: ${err}.`, fix);\n} else add('Home Assistant', 'Add-on logs (HA (local))', 'ok', `Readable at ${haUrl} with HA (local).`);\n\n// ── GitHub ──\nconst gh = answer('HTTP GET: GitHub rate limit');\nerr = failure(gh);\nif (err) {\n  add('GitHub', 'GitHub PAT', 'fail', `GitHub refused the request or did not answer: ${err}.`,\n    CREDENTIAL.test(err) ? 'Open the node HTTP GET: GitHub rate limit and select the credential GitHub PAT.'\n      : REFUSED.test(err) ? 'The token was refused or has expired: create a new fine-grained token on GitHub and paste it into the credential GitHub PAT.'\n        : NETWORK_FIX);\n} else {\n  // The node returns the whole answer: GitHub names the expiry of the token in a header of every answer.\n  const body = gh.body || gh;\n  const core = (body.resources && body.resources.core) || body.rate || {};\n  const low = Number.isFinite(core.remaining) && core.remaining < 100;\n  const expires = expiry(gh.headers);\n  const days = expires === null ? null : Math.floor((expires - Date.now()) / 86400000);\n  const soon = days !== null && days < 30;\n  const when = expires === null ? 'no expiry date'\n    : `expires on ${new Date(expires).toISOString().slice(0, 10)}${soon ? `, in ${Math.max(days, 0)} days` : ''}`;\n  add('GitHub', 'GitHub PAT', low || soon ? 'warn' : 'ok', `Accepted; ${core.remaining} of ${core.limit} requests left this hour; ${when}.`,\n    [low ? 'Wait an hour before the first run.' : '',\n      soon ? 'Create a new token before then (step 4 of the guide) and paste it into the credential GitHub PAT.' : ''].filter(Boolean).join(' '));\n}\n\n// The documents HASS Updates 5 · Monthly audit sends to its model, listed by HTTP GET: GitHub docs.\nconst DOCS = ['architecture.md', 'history.md'];\nconst docs = answer('HTTP GET: GitHub docs');\nerr = failure(docs);\nif (err) {\n  add('GitHub', 'Audit documents', 'fail', `HASS Updates 5 · Monthly audit cannot read its documents in ${docsRepo}: ${err}.`,\n    CREDENTIAL.test(err) ? 'Open the node HTTP GET: GitHub docs and select the credential GitHub PAT.'\n      : httpStatus(docs) === 404 ? `If the agent comes from another repository, such as a fork, set HASS_UPDATES_DOCS_REPO: <owner>/<name> ${ADDON}. For a private repository, give the token in GitHub PAT read access to its contents.`\n        : REFUSED.test(err) ? 'The token was refused or has expired: create a new fine-grained token on GitHub and paste it into the credential GitHub PAT.'\n          : NETWORK_FIX);\n} else {\n  // The git tree of the folder: names only. The contents API would list download links that carry a temporary\n  // token for a private repository, and n8n would keep them in the execution.\n  let names = [];\n  try { names = (JSON.parse(docs.data).tree || []).map(f => f.path); } catch (e) { /* not a tree */ }\n  const lacking = DOCS.filter(f => !names.includes(f));\n  add('GitHub', 'Audit documents', lacking.length ? 'fail' : 'ok',\n    lacking.length ? `${docsRepo} has no ${lacking.join(' or ')} in docs/hass-update-agent.` : `${DOCS.join(' and ')} readable in ${docsRepo}.`,\n    lacking.length ? `Set HASS_UPDATES_DOCS_REPO to the repository the agent comes from ${ADDON}.` : '');\n}\n\n// ── Anthropic: the models HASS Updates 2 and 5 call (tests/hass-updates-0 keeps the list in step) ──\nconst MODELS = ['claude-sonnet-5', 'claude-fable-5-1'];\nconst an = answer('HTTP GET: Anthropic models');\nerr = failure(an);\nif (err) {\n  add('Anthropic', 'Anthropic account', 'fail', `The model API refused the request or did not answer: ${err}.`,\n    CREDENTIAL.test(err) ? 'Open the node HTTP GET: Anthropic models and select the credential Anthropic account.'\n      : REFUSED.test(err) ? 'The API key was refused: create a new key in the Anthropic console and paste it into the credential Anthropic account.'\n        : NETWORK_FIX);\n} else {\n  const ids = (an.data || []).map(x => x.id);\n  const absent = MODELS.filter(m => !ids.some(id => id === m || id.startsWith(`${m}-`)));\n  add('Anthropic', 'Anthropic account', absent.length ? 'fail' : 'ok',\n    absent.length ? `Not available to this key: ${absent.join(', ')}.` : `Accepted; ${MODELS.join(' and ')} available.`,\n    absent.length ? 'Use a key of an Anthropic account with access to these models.' : '');\n}\n\n// ── Telegram ──\nconst me = answer('HTTP GET: Telegram get me');\nerr = failure(me);\nif (err) {\n  add('Telegram', 'Bot', 'fail', `Telegram did not accept the bot: ${err}.`,\n    (REFUSED.test(err) || /\\b404\\b|not found/i.test(err))\n      ? 'The bot token was refused: copy it from @BotFather into TELEGRAM_UPDATES_BOT_TOKEN in env_vars_list of the n8n add-on and restart the add-on.'\n      : OFFLINE.test(err) ? 'n8n cannot reach api.telegram.org. ' + NETWORK_FIX : '');\n} else add('Telegram', 'Bot', 'ok', `Bot @${(me.result && me.result.username) || '?'} answers.`);\n\nconst hook = answer('HTTP GET: Telegram webhook info');\nerr = failure(hook);\nif (err) {\n  add('Telegram', 'Button presses', 'fail', `The webhook could not be read: ${err}.`,\n    OFFLINE.test(err) ? 'n8n cannot reach api.telegram.org. ' + NETWORK_FIX : 'Fix the bot check above first.');\n} else {\n  const info = hook.result || {};\n  const errorAt = Number.isFinite(info.last_error_date) ? info.last_error_date * 1000 : null;\n  // n8n registers <WEBHOOK_URL>webhook/<id>/webhook; a test run of HASS Updates 3 registers webhook-test instead.\n  const norm = (u) => String(u).replace(/^https?:\\/\\/[^/]+/i, (m) => m.toLowerCase()).replace(/^(https:\\/\\/[^/:]+):443\\//, '$1/');\n  const url = norm(info.url || '');\n  const host = (/^https?:\\/\\/([^/]+)/i.exec(info.url || '') || [])[1] || '?';\n  const REPUBLISH = 'Unpublish HASS Updates 3 · Verdict buttons and publish it again.';\n  if (!info.url) {\n    add('Telegram', 'Button presses', 'warn', 'No webhook yet: HASS Updates 3 · Verdict buttons is not published.',\n      'Publish HASS Updates 3 · Verdict buttons, then run this check again.');\n  } else if (hookBase && url.startsWith(`${norm(hookBase)}webhook-test/`)) {\n    add('Telegram', 'Button presses', 'fail', 'Telegram sends the presses to the test address: a test run of HASS Updates 3 · Verdict buttons took the bot.',\n      REPUBLISH);\n  } else if (hookBase && !url.startsWith(`${norm(hookBase)}webhook/`)) {\n    add('Telegram', 'Button presses', 'fail', `Telegram sends the presses to ${host}, not to WEBHOOK_URL: another installation uses this bot, or WEBHOOK_URL changed.`,\n      `Give every installation a bot of its own (step 1 of the guide). After a change of WEBHOOK_URL: ${REPUBLISH}`);\n  } else if (errorAt !== null && Date.now() - errorAt < 24 * 3600 * 1000) {\n    // Telegram keeps an undelivered press and tries again: nothing waiting means it got through later.\n    const when = `${new Date(errorAt).toISOString().slice(0, 16).replace('T', ' ')} UTC`;\n    const why = mask(info.last_error_message || 'unknown error');\n    const waiting = Number.isFinite(info.pending_update_count) ? info.pending_update_count : 0;\n    const REACH = 'Check that WEBHOOK_URL is reachable from the internet (port forwarding, proxy, certificate).';\n    if (waiting > 0) {\n      add('Telegram', 'Button presses', 'fail', `Telegram could not deliver a press (${when}: ${why}); ${waiting} waiting.`, REACH);\n    } else {\n      add('Telegram', 'Button presses', 'warn', `Telegram could not deliver a press at ${when} (${why}), and delivered it later: nothing is waiting. The button under the report tests the whole way.`,\n        `If it comes back: ${REACH}`);\n    }\n  } else add('Telegram', 'Button presses', 'ok', 'Telegram sends the presses to WEBHOOK_URL. The button under the report tests the whole way.');\n}\n\n// From the internet only /webhook/ should reach n8n: HTTP GET: n8n public editor asks the public address for\n// rest/settings, which the n8n editor answers without a sign-in. A warning, not a gap: the agent works either way.\nconst editor = answer('HTTP GET: n8n public editor');\nconst CLOSE = 'Let only /webhook/ through the proxy and open the editor inside Home Assistant (step 3 of the guide).';\nif (editor && editor.error === undefined) {\n  let n8n = false;\n  try {\n    const d = JSON.parse(editor.data).data;\n    n8n = !!d && ['versionCli', 'userManagement', 'instanceId', 'authCookie'].some(k => k in d);\n  } catch (e) { /* not JSON: not the n8n editor */ }\n  add('Telegram', 'Public address', n8n ? 'warn' : 'ok',\n    n8n ? 'The n8n editor answers at WEBHOOK_URL: its sign-in is reachable from the internet.' : 'Answers, but not as the n8n editor.',\n    n8n ? CLOSE : '');\n} else {\n  const code = httpStatus(editor);\n  if ([401, 403, 404].includes(code)) {\n    add('Telegram', 'Public address', 'ok', `Closed: rest/settings answers ${code} at WEBHOOK_URL, only /webhook/ gets through.`);\n  } else {\n    add('Telegram', 'Public address', 'warn', `Not checked: n8n could not open its own public address (${failure(editor)}).`,\n      `Open ${hookBase || 'WEBHOOK_URL/'}rest/settings on a phone without Wi-Fi: it must say 404 Not Found. If it shows a page of n8n: ${CLOSE}`);\n  }\n}\n\nconst failed = checks.filter(c => c.status === 'fail');\n// The button under the report (Telegram: send report, data setup:test) is no known action: HASS Updates 3 answers it\n// with its toast for unknown buttons and writes nothing. That toast is the proof that presses arrive.\nconst text = [\n  t('setup.report.head', { passed: checks.length - failed.length, total: checks.length }),\n  failed.length ? t('setup.report.gaps', { count: failed.length }) : t('setup.report.ok'),\n  ...failed.map(c => `✗ ${c.area} · ${c.check}: ${c.detail}`),\n  '',\n  `Press \"Test the buttons\": when Telegram shows \"${L.strings['toast.unknown']}\", your presses reach n8n.`,\n].join('\\n').slice(0, 4000);\n\nreturn [{ json: { checks, text } }];\n"
       },
       "name": "Code: build report",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "id": "5bbc5bc4-22b5-4d4f-92de-f94c09571c0a",
       "position": [
-        2912,
+        3360,
         0
       ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://api.github.com/repos/' + (String($env.HASS_UPDATES_DOCS_REPO || '').trim() || 'brusini/hass-update-agent') + '/git/trees/main:docs/hass-update-agent' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2240,
+        0
+      ],
+      "id": "865930d7-078b-4268-8afc-082df2ab356f",
+      "name": "HTTP GET: GitHub docs",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "credential-id-2",
+          "name": "GitHub PAT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ String($env.WEBHOOK_URL || '').trim().replace(/\\/*$/, '/') + 'rest/settings' }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3136,
+        0
+      ],
+      "id": "5a3ed472-c076-4fa5-a0a9-7184cda728a5",
+      "name": "HTTP GET: n8n public editor",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── WF0 · Code: build alert test ─────────────────────────────────────────────\n// The test alert, shaped like what the Error Trigger of Global Error Handler passes on for a failed run:\n// Execute: alert test hands it to Trigger: alert test there, and Send a text message renders it as every alert.\n// The message names it a test.\n\nconst L = $('Code: pick locale').first().json._i18n;\n\nreturn [{ json: {\n  execution: {\n    id: $execution.id,\n    mode: 'manual',\n    lastNodeExecuted: 'Execute: alert test',\n    error: {\n      message: L.strings['setup.alert.test'],\n      description: 'A test of HASS Updates 0 · Setup check, not an error: the alerts of the agent reach this chat.',\n    },\n  },\n  workflow: { name: 'HASS Updates 0 · Setup check' },\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3808,
+        0
+      ],
+      "id": "0ec12ad8-1a5b-4d21-94e8-3bf7b43efab8",
+      "name": "Code: build alert test"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "workflow-or-table-id-7",
+          "mode": "list",
+          "cachedResultName": "Global Error Handler",
+          "cachedResultUrl": "/workflow/workflow-or-table-id-7"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        4032,
+        0
+      ],
+      "id": "d0051d75-978b-4fba-88bb-526342260497",
+      "name": "Execute: alert test",
+      "onError": "continueRegularOutput"
     }
   ],
   "pinData": {},
@@ -835,6 +931,17 @@
         ]
       ]
     },
+    "Table: create HassAudits": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: HA config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "HTTP GET: HA config": {
       "main": [
         [
@@ -857,7 +964,29 @@
         ]
       ]
     },
+    "HTTP GET: HA core log": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: GitHub rate limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "HTTP GET: GitHub rate limit": {
+      "main": [
+        [
+          {
+            "node": "HTTP GET: GitHub docs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: GitHub docs": {
       "main": [
         [
           {
@@ -894,6 +1023,17 @@
       "main": [
         [
           {
+            "node": "HTTP GET: n8n public editor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP GET: n8n public editor": {
+      "main": [
+        [
+          {
             "node": "Code: build report",
             "type": "main",
             "index": 0
@@ -916,14 +1056,25 @@
       "main": [
         [
           {
-            "node": "Telegram: send alert test",
+            "node": "Code: build alert test",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Telegram: send alert test": {
+    "Code: build alert test": {
+      "main": [
+        [
+          {
+            "node": "Execute: alert test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute: alert test": {
       "main": [
         [
           {
@@ -962,28 +1113,6 @@
           }
         ]
       ]
-    },
-    "Table: create HassAudits": {
-      "main": [
-        [
-          {
-            "node": "HTTP GET: HA config",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "HTTP GET: HA core log": {
-      "main": [
-        [
-          {
-            "node": "HTTP GET: GitHub rate limit",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
     }
   },
   "active": false,
@@ -991,7 +1120,7 @@
     "executionOrder": "v1",
     "availableInMCP": true
   },
-  "versionId": "53663713-f27c-488c-a035-6003bc824abf",
+  "versionId": "4ed3eeb0-0228-4cc0-90d1-fe8404e2d329",
   "meta": {
     "aiBuilderAssisted": true,
     "builderVariant": "mcp"

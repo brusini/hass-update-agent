@@ -610,9 +610,21 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     Not pursued (committee): Global Error Handler failing on trigger errors (with (11)), an n8n version line in the
     guide (next guide edit), the HA state dump in executions (item 23).
     Consequences: the first pull request does the files — (1), (5), (6) and (13) in the guide, (10), (12), (14), (15), and §6.9; the
-    workflow changes follow, one PR each. Untested then: the proxy recipe and the upgrade procedure.
+    home runs the new package since 29.10.
+    The second does the workflows of (1), (3), (5), (6), (8), (9), (11) and (13): WF0 (26 checks), Global Error Handler
+    (`Trigger: alert test`, an alert that survives a trigger error), WF5 (`HASS_UPDATES_DOCS_REPO`) and WF2 (`Code: check webhook`). Two findings of live run 8266 went in too: the contents listing of a
+    private repository carries download links with a temporary token, kept in the execution, so WF0 reads the git tree
+    of the folder instead; and a delivery error within 24 hours fails WF0 and alerts in WF2 only while presses wait,
+    since Telegram retries (with nothing pending: a warning in WF0, a log line in WF2). Left: (2) in WF3, (7) in WF4,
+    (4). Untested then: the proxy recipe and the
+    upgrade procedure.
     Evidence: the add-on's `nginx.conf` (port 8081 passes only webhook and API paths; the UI is behind ingress) and
-    NPM's `advancedConfigHasDefaultLocation`, read 28.10; the package templates rendered on the home instance (`/api/template`).
+    NPM's `advancedConfigHasDefaultLocation`, read 28.10; the package templates rendered on the home instance (`/api/template`);
+    WF0 mock runs 8263 (26 rows, the editor warning, `$now.zoneName` in the task runner) and 8264 (five
+    gaps with their fixes: time zone, documents 404, webhook-test, no workflow selected, two bots); published 29.10,
+    live run 8266 and Global Error Handler run 8267; WF2 mock runs 8470 (an error with nothing waiting: no alert) and
+    8471 (test address, presses waiting: the alert), WF0 mock runs 8472 (green with the tree and that warning) and 8473
+    (presses waiting, no `history.md`: two gaps).
 
 ---
 
@@ -674,3 +686,5 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 28.10.2026 | WF0 | `Code: final report` names no credential of the home instance: the alert test fix names the credential Global Error Handler uses (a bot of its own or, by the guide, Updates Bot), a wrong token points at the credential selected in the node (mock run 8066; live run 8072 green, both messages delivered) | — (run by hand; `53663713`) |
 | 28.10.2026 | — | `CLAUDE.md` holds only the generic HASS Update Agent part; the facts of the home instance move out of it; `tests/README.md` for people who run the tests | — |
 | 28.10.2026 | — | Review of 28.10 (§8 item 86), the files: the guide passes only `/webhook/` to the add-on's port 8081 and keeps the editor inside HA with 2FA, asks for one bot per instance and a personal chat, sets the GitHub token expiry and adds "Update to a new version"; the HA package dismisses its notification and can push through a notify action (new helper `input_text.hass_updates_notify`: copy the package to HA); `README.md`, `LICENSE` (Apache-2.0) | — |
+| 29.10.2026 | WF0, WF5, Global Error Handler | Review of 28.10 (§8 item 86), the workflows: WF0 fails a group as the update chat and checks the time zone, the expiry of the GitHub token, the audit documents, that the webhook points at `WEBHOOK_URL`, that the public address does not answer as the editor (a warning) and that one bot is behind the token and the credential; the button «Test the buttons»; the alert test runs Global Error Handler (`Execute: alert test`), whose alert text survives a trigger error; WF5 reads the documents from `HASS_UPDATES_DOCS_REPO`. New setting `HASS_UPDATES_DOCS_REPO` (default `brusini/hass-update-agent`); after an upgrade select Global Error Handler in WF0 → `Execute: alert test` (mock runs 8263, 8264; live run 8266: 25 of 26, red only on a delivery error of 28.10 22:18 inside the 24 hours of Button presses; the test button answered; Global Error Handler run 8267 delivered the test alert) | WF0 — (run by hand; `cbd21917`), WF5 `57210b39`, Global Error Handler `e821cd69` |
+| 30.10.2026 | WF0, WF2 | WF0 reads the audit documents from the git tree, without download links; a delivery error within 24 hours is a gap or an alert only while presses wait; WF2 `Code: check webhook` compares the webhook with `WEBHOOK_URL`; an unset `WEBHOOK_URL` no longer reads as `/` (§8 item 86; mock runs 8470–8473) | WF0 — (run by hand; `4ed3eeb0`), WF2 `36b40691` |

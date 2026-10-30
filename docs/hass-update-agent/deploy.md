@@ -172,6 +172,7 @@ Here is the setup with Duck DNS and Nginx Proxy Manager, both add-ons in the add
    |---|---|
    | `HASS_UPDATES_LOCALE` | The language of the messages, for example `de`. English if you leave it out. |
    | `HASS_UPDATES_HARDWARE_NOTE` | A short description of hardware Home Assistant can't detect, such as a UPS board or an NVMe adapter. See [The hardware note](wf2-evaluator.md#the-hardware-note). |
+   | `HASS_UPDATES_DOCS_REPO` | The GitHub repository the monthly audit reads its documents from, as `owner/name`. Leave it out unless you run your own copy of the agent, such as a fork. |
 
    > [!IMPORTANT]
    > Don't use apostrophes (`'`), quotation marks (`"`), or backslashes (`\`) in a value. The add-on cuts the
@@ -225,7 +226,9 @@ error handler.
    - **Updates Bot** for every Telegram node.
    - **Anthropic account** for the `Model` nodes and for `HTTP GET: Anthropic models` in
      **HASS Updates 0 · Setup check**.
-5. In each of the five workflows **HASS Updates 1** to **HASS Updates 5**, open the menu (⋯), select **Settings**,
+5. In **HASS Updates 0 · Setup check**, open the node `Execute: alert test` and select **Global Error Handler** under
+   **Workflow**. The setup check sends its test alert through that workflow.
+6. In each of the five workflows **HASS Updates 1** to **HASS Updates 5**, open the menu (⋯), select **Settings**,
    set **Error workflow** to **Global Error Handler**, and save. **HASS Updates 0 · Setup check** doesn't need one:
    it shows its own errors.
 
@@ -236,8 +239,8 @@ agent needs. It changes nothing else, so you can run it as often as you like.
 
 1. Open **HASS Updates 0 · Setup check** and select **Execute workflow**. It takes a few seconds.
 2. Look at where the run ends:
-   - **Skip: setup complete** (green): everything is ready. You get two Telegram messages: a summary in your chat
-     and a test message in the alert chat.
+   - **Skip: setup complete** (green): everything is ready. You get two Telegram messages: a summary in your chat,
+     with the button **Test the buttons**, and a test alert from **Global Error Handler** in the alert chat.
    - **Fail: setup gaps** (red): the error message lists each check that failed and how to fix it. Fix what it
      says, and then run the setup check again.
 3. To see every check, select the node **Code: final report** and switch to the **Table** view. Each row has a
@@ -257,12 +260,12 @@ agent needs. It changes nothing else, so you can run it as often as you like.
 
 | Area | What it checks |
 |---|---|
-| Settings | The values in **env_vars_list**: the chat IDs are numbers, the bot token looks right, `WEBHOOK_URL` starts with `https://` and uses a port Telegram accepts, and n8n runs as a Home Assistant add-on. It never shows a secret. |
+| Settings | The values in **env_vars_list**: the chat IDs are numbers and the update chat is your own chat, not a group; the bot token looks right; `WEBHOOK_URL` starts with `https://` and uses a port Telegram accepts; `HASS_UPDATES_DOCS_REPO`, if set, names a repository; and n8n runs as a Home Assistant add-on. It never shows a secret. |
 | Data tables | The three tables exist and have all their columns with the right types. A missing table is created. |
-| Home Assistant | n8n reaches Home Assistant, Home Assistant is version 2026.9 or later, the package from step 2 is installed, and the `HA (local)` token can read logs. |
-| GitHub | The `GitHub PAT` token is accepted and has requests left. |
+| Home Assistant | n8n reaches Home Assistant, Home Assistant is version 2026.9 or later, Home Assistant and n8n use the same time zone, the package from step 2 is installed, and the `HA (local)` token can read logs. |
+| GitHub | The `GitHub PAT` token is accepted, has requests left, and doesn't expire within 30 days. The monthly audit can read its documents. |
 | Anthropic | The API key is accepted, and the two AI models the agent uses are available to it. |
-| Telegram | The bot answers, Telegram can deliver your button presses, and the test messages reach your chat and the alert chat. |
+| Telegram | The bot answers, and Telegram sends your button presses to `WEBHOOK_URL`. From the internet, only `/webhook/` reaches n8n; if the editor answers there, the check warns. `TELEGRAM_UPDATES_BOT_TOKEN` and the credential `Updates Bot` are the same bot. The summary reaches your chat, and Global Error Handler delivers the test alert to the alert chat. |
 
 ## Step 7: Turn on the workflows
 
@@ -278,6 +281,10 @@ Publishing a workflow turns it on. Publish them in this order:
 
 You don't publish **HASS Updates 0 · Setup check**: you run it by hand. Run it once more now. This time
 **Button presses** shows **✓ ok** too.
+
+Then press **Test the buttons** under the summary in Telegram. Telegram briefly shows **Button not recognised** (in
+the language of the messages): your presses reach n8n. If nothing appears, see
+[Troubleshooting](#troubleshooting).
 
 > [!IMPORTANT]
 > Don't select **Execute workflow** in **HASS Updates 3 · Verdict buttons**. A test run takes the bot's address away
@@ -329,7 +336,8 @@ and the new workflow side by side, and every update would get two messages.
    1. Open it and unpublish it if it's published.
    2. Select all its nodes (**Ctrl+A**) and delete them (**Delete**).
    3. Select the menu (⋯) in the upper-right corner, select **Import from file**, and select the new file.
-   4. Open every node that shows a warning and select its credential, as in step 5.
+   4. Open every node that shows a warning and select its credential, as in step 5. In
+      **HASS Updates 0 · Setup check**, select **Global Error Handler** in `Execute: alert test` again.
    5. Save the workflow.
 5. Run **HASS Updates 0 · Setup check** (step 6).
 6. Publish the workflows you unpublished, in the order of step 7.

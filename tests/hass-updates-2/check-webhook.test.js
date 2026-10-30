@@ -58,3 +58,26 @@ test('an answer with ok: false', async () => {
   const { items } = await check({ ok: false, error_code: 404, description: 'Not Found' });
   assert.deepEqual(items[0].problems, ['getWebhookInfo failed: Not Found']);
 });
+
+// Telegram retries an undelivered press: an error with nothing waiting got through later (live run 8266 of the
+// setup check, 29.10: a timeout at 22:18 the evening before, nothing pending).
+test('a delivery error within a day, nothing waiting: no alert, only logged', async () => {
+  const { items, logs } = await check(healthy({ last_error_date: unix('2026-09-26T08:15:00Z'),
+    last_error_message: 'Connection timed out' }));
+  assert.deepEqual(items, []);
+  assert.ok(logs.some(l => l === 'Check webhook: ok, 0 pending; delivery error at 2026-09-26T08:15:00.000Z: Connection timed out, delivered later'),
+    logs.join('\n'));
+});
+
+// The webhook must point at this instance: <WEBHOOK_URL>webhook/... (history §8 item 86 (6)).
+test('the webhook must start with WEBHOOK_URL + webhook/: the test address and another host alert', async () => {
+  const at = (url, WEBHOOK_URL = 'https://ha.example/') =>
+    runCode({ workflow: WF, node: 'Code: check webhook', input: [healthy({ url })], now: NOW, env: { WEBHOOK_URL } });
+  assert.deepEqual((await at('https://HA.example:443/webhook/abc/webhook')).items, []);
+  const testRun = (await at('https://ha.example/webhook-test/abc/webhook')).items;
+  assert.match(testRun[0].problems[0], /^the webhook is the test address: a test run of HASS Updates 3 · Verdict buttons took the bot/);
+  const other = (await at('https://other.example/webhook/xyz/webhook')).items;
+  assert.equal(other[0].problems[0], 'the webhook points at other.example, not at WEBHOOK_URL: another installation uses this bot');
+  // without the setting nothing is compared
+  assert.deepEqual((await at('https://other.example/webhook/xyz/webhook', '')).items, []);
+});

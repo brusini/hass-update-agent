@@ -178,8 +178,9 @@ Data Table `HassAudits`, one row per run, written before the digest is sent:
 
 ## 8. n8n lessons
 
-- **`GitHub PAT` needs Contents: read on this repository.** Without it GitHub answers 404 for a private repository
-  (run 4003, 27.09).
+- **`GitHub PAT` needs Contents: read on a private repository.** The documents come from the repository in
+  `HASS_UPDATES_DOCS_REPO` (default `brusini/hass-update-agent`); for a private one GitHub answers 404 without that
+  access (run 4003, 27.09). HASS Updates 0 · Setup check lists the folder with the same token and setting.
 - **Creating a workflow through MCP drops node settings** (Execute Once, Always Output Data, retries, `onError`):
   they were set right after creation and every node was compared with the local draft before the export.
 - **The UI strips parameters equal to their defaults** on save: `triggerAtDayOfMonth: 1` of the trigger and the
