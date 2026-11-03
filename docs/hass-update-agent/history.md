@@ -651,6 +651,8 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     `alert.press_lost`, more direct than `toast.stale_race` (owner, 03.11), so `Code: pick locale` changes in WF0 and
     WF2–WF5. An error delivering a press within a day is an alert in
     WF2 and a warning in WF0 that the press may be lost: it happens only when a press was in flight, so it stays rare.
+    `history.md` keeps its name
+    (owner, 03.11): WF5 and WF0 read it by path.
     Evidence: the labels are the frontend strings of HA 2026.10.4 (`hass_frontend/static/translations`), not a screen;
     no "add-on" is left in the settings strings. A check on a clean install is open.
 
