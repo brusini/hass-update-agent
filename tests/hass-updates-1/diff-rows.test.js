@@ -154,6 +154,16 @@ test('rows of entities that left HA are closed as gone, guarded per class', asyn
   assert.equal(hb.orphan_held, 1);   // no hacs entity in this run: the integration may have failed to load
 });
 
+test('the orphan check closes only the open rows of entities that left HA', async () => {
+  const rows = [
+    tableRow({ id: 10, Status: 'waiting' }),                                   // open, its entity is live
+    tableRow({ id: 11, EntityId: 'update.removed_done', Status: 'done' }),     // left HA, already closed
+    tableRow({ id: 12, EntityId: 'update.removed_open', Status: 'waiting' }),  // left HA, still open
+  ];
+  const out = await diff([current(), ...quiet(9)], rows);
+  assert.deepEqual(actions(out).map(a => [a._action, a._rowId]), [['orphan', 12]]);
+});
+
 test('no orphan check on a short state list (fewer than 10 tracked)', async () => {
   const out = await diff(quiet(9), [tableRow({ EntityId: 'update.removed_addon', Status: 'waiting' })]);
   assert.deepEqual(actions(out), []);

@@ -628,6 +628,32 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     answered, no write), 8488 (a real answerCallbackQuery with a made-up query id: Telegram refused it, the run stopped
     before `Table: write decision`); WF4 mock runs 8489 (the proxy's 502: verifying), 8490 (500: failed).
 
+87. **Second review of the public readiness.** `decided` · 30.10.2026
+    Context: three reviewers read main after these changes (the workflows, the guide, the tests); their main claims
+    were checked by hand and 11 mutations run again. All of it worked; 30 findings remained, in five groups:
+    - WF3: a press that lost the compare-and-set kept its success answer, and a second press took the buttons away.
+    - WF0, WF2: "delivered later" was inferred from nothing waiting, though Telegram gives up after some attempts.
+    - WF4: `timedOut` outranked a real HTTP answer, so `500 - …timed out…` went to `verifying` for an hour.
+    - The guide: the labels of HA before 2026.2, no `HASS_UPDATES_HA_URL` for a new installation, a split table. Renaming this
+      file breaks WF5.
+    - The tests: what lies between the nodes is mostly unchecked: 25 of 26 changes to an IF node, 12 of 12 to a Switch
+      and 121 of 143 to an edge went unnoticed.
+    Decision (owner, 02.11 and 03.11): first the guide, the key parameters, the orphan check and the fixes of WF0, WF2,
+    WF3 and WF4; the rest of the tests in a separate pull request.
+    WF3 keeps its answer before the write (item 86 (2)): the toast stays optimistic and a message corrects it.
+    n8n offers two-factor authentication only on its paid plans (owner, 03.11, who stays on Community), so the 2FA of
+    item 86 (1) is not possible: the guide asks for multi-factor authentication on the Home Assistant sign-in
+    instead, which the editor sits behind. A separate n8n user for the MCP token was not pursued: the Community
+    licence has no sharing and no team projects, so such a user would see none of the workflows.
+    Consequences: `Code: build reply` draws the keyboard from the status the row has now, read again by `Table: reread
+    row` after a write, so the keyboard no longer depends on which press it follows. A write lost to something else
+    than the same press gets a reply in the chat (`IF: press lost`, `Telegram: press lost`) with the new text
+    `alert.press_lost`, more direct than `toast.stale_race` (owner, 03.11), so `Code: pick locale` changes in WF0 and
+    WF2–WF5. An error delivering a press within a day is an alert in
+    WF2 and a warning in WF0 that the press may be lost: it happens only when a press was in flight, so it stays rare.
+    Evidence: the labels are the frontend strings of HA 2026.10.4 (`hass_frontend/static/translations`), not a screen;
+    no "add-on" is left in the settings strings. A check on a clean install is open.
+
 ---
 
 ## 9. Changelog
@@ -692,3 +718,4 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 30.10.2026 | WF0, WF2 | WF0 reads the audit documents from the git tree, without download links; a delivery error within 24 hours is a gap or an alert only while presses wait; WF2 `Code: check webhook` compares the webhook with `WEBHOOK_URL`; an unset `WEBHOOK_URL` no longer reads as `/` (§8 item 86; mock runs 8470–8473) | WF0 — (run by hand; `4ed3eeb0`), WF2 `36b40691` |
 | 30.10.2026 | WF3, WF4 | WF3 answers the press before it writes, so a query id Telegram did not issue stops the run before the write (`Code: build answer`, `Code: restore plan`; an expired press is not applied either); WF4 takes 502, 503 and 504 of the Supervisor proxy as a dropped connection, every class (§8 item 86; mock runs 8486–8490) | WF3 `099e62bf`, WF4 `4282a9de` |
 | 30.10.2026 | WF0 | Any HTTP status at the public address counts as closed, so a proxy that answers 502 for everything but `/webhook/` no longer reads as "Not checked"; the guide takes a recipe for the UI of Nginx Proxy Manager (§8 item 86; live run 8476, mock run 8493) | — (run by hand; `2f9ab3ea`) |
+| 03.11.2026 | WF0, WF2–WF5 | Review of 30.10 (§8 item 87): WF3 draws the keyboard from the status the row has now (`Table: reread row`) and corrects a press that lost its write in the chat (`IF: press lost`, `Telegram: press lost`, new text `alert.press_lost`, so `Code: pick locale` changes in WF0 and WF2–WF5); after a delivery error with nothing waiting WF2 alerts and WF0 warns that the press may be lost; WF4 takes a timeout only when no HTTP answer came. The guide takes the labels of HA 2026.2 and later, `HASS_UPDATES_HA_URL` in step 3, a whole settings table and multi-factor authentication on the HA sign-in instead of 2FA in n8n, which needs a paid plan; tests of key parameters and of the orphan check of WF1 (mock runs 9360–9364) | WF0 — (run by hand; `08a26ee0`), WF2 `f090096a`, WF3 `714a6c61`, WF4 `48474330`, WF5 `4383dfea` |

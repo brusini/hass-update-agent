@@ -82,8 +82,12 @@ test('wiring: nothing is written before Telegram accepted the answer, and a refu
   assert.deepEqual(next('Telegram: answer press'), [['Code: restore plan']]);
   assert.deepEqual(next('Code: restore plan'), [['IF: row actionable']]);
   assert.deepEqual(next('IF: row actionable'), [['Table: write decision'], ['Code: build reply']]);
-  assert.deepEqual(next('Table: write decision'), [['Code: build reply']]);
+  assert.deepEqual(next('Table: write decision'), [['Table: reread row']]);
+  assert.deepEqual(next('Table: reread row'), [['Code: build reply']]);
   assert.deepEqual(next('Code: build reply'), [['HTTP POST: Telegram remove buttons']]);
+  assert.deepEqual(next('HTTP POST: Telegram remove buttons'), [['IF: press lost']]);
+  assert.deepEqual(next('IF: press lost'), [['Telegram: press lost'], ['Skip: press handled']]);
+  assert.deepEqual(next('Telegram: press lost'), [['Skip: press handled']]);
   const press = WF.nodes.find(n => n.name === 'Telegram: answer press');
   assert.equal(press.onError, undefined, 'a refused answer must stop the run before the write');
   assert.equal(press.parameters.queryId, '={{ $json.queryId }}');

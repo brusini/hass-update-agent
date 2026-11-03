@@ -465,7 +465,7 @@ Before, the GitHub nodes failed softly and every verdict silently degraded to `w
 **The Home Assistant package** `ha/packages/hass_update_agent.yaml` holds the HA side: the three helpers and the
 automation "HASS updates workflows are silent" (`id: hass_update_agent_silent`). Copy it to `/config/packages/`
 (`configuration.yaml`: `homeassistant: packages: !include_dir_named packages`) and restart HA; with packages already
-enabled, reloading *Input datetimes* and *Automations* (Developer tools → YAML) is enough. The automation runs
+enabled, reloading *Input datetimes* and *Automations* (Settings → Tools → YAML) is enough. The automation runs
 hourly and builds the list of silent workflows as a string, so the check does not depend on HA's native-type
 rendering; WF4 runs at :00 / :20 / :40, so it alerts only after three missed runs. A helper that was never stamped
 counts as silent. It keeps one notification (`notification_id`), replaced every hour while the silence lasts and

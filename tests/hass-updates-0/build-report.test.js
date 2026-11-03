@@ -114,10 +114,10 @@ test('button presses: no webhook yet is a warning; a recent delivery error fails
   assert.equal(r.status, 'fail');
   assert.equal(r.detail, 'Telegram could not deliver a press (2026-10-27 12:00 UTC: Connection timed out); 1 waiting.');
   assert.match(r.fix, /WEBHOOK_URL is reachable from the internet/);
-  // Telegram retries an undelivered press: nothing waiting means it got through later (live run 8266, 29.10)
+  // Telegram retries an undelivered press but gives up after some attempts: nothing waiting proves nothing (item 87)
   const later = row(await at(0), 'Telegram', 'Button presses');
   assert.equal(later.status, 'warn');
-  assert.match(later.detail, /^Telegram could not deliver a press at 2026-10-27 12:00 UTC \(Connection timed out\), and delivered it later: nothing is waiting\./);
+  assert.match(later.detail, /^Telegram could not deliver a press at 2026-10-27 12:00 UTC \(Connection timed out\)\. Nothing is waiting now, but that press may be lost: check that its message changed\./);
   assert.match(later.fix, /^If it comes back: Check that WEBHOOK_URL is reachable/);
 });
 

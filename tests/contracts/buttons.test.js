@@ -57,19 +57,21 @@ const f2 = require('../hass-updates-2/fixtures');
 const f3 = require('../hass-updates-3/fixtures');
 const LOCALES = ['en', ...otherLocales()];   // every language that has a file here, local-only ones too
 const planOut = (over = {}) => ({
-  _actionable: true, _manual: false, _action: 'install', _rowId: 2925, _expectedStatus: 'awaiting_approval',
-  _currentStatus: 'awaiting_approval', Status: 'approved', name: 'Plex', targetVersion: '4.1.1', ...over,
+  _actionable: true, _manual: false, _installable: true, _action: 'install', _rowId: 2925,
+  _expectedStatus: 'awaiting_approval', _currentStatus: 'awaiting_approval', Status: 'approved', name: 'Plex',
+  targetVersion: '4.1.1', ...over,
 });
 async function redrawn(planOver, written, locale) {
   const plan = planOut(planOver);
-  const { items } = await runCode({ workflow: WF3, node: 'Code: build reply', locale, input: [written ? f3.row() : plan],
-    refs: { 'Code: parse press': [f3.parsed()], 'Code: plan decision': [plan] } });
+  const { items } = await runCode({ workflow: WF3, node: 'Code: build reply', locale, input: [written ? f3.row({ Status: plan.Status }) : plan],
+    refs: { 'Code: parse press': [f3.parsed()], 'Code: plan decision': [plan],
+      ...(written ? { 'Table: write decision': [f3.row()] } : {}) } });
   return items[0].telegramBody.reply_markup.inline_keyboard.flat();
 }
 const REDRAWN = [
   { name: 'after Install', plan: {}, written: true, actions: ['cancel'] },
-  { name: 'after Cancel', plan: { _action: 'cancel' }, written: true, actions: ['install', 'skip', 'snooze7'] },
-  { name: 'manual class', plan: { _actionable: false, _manual: true }, written: false, actions: ['skip', 'snooze7'] },
+  { name: 'after Cancel', plan: { _action: 'cancel', Status: 'awaiting_approval' }, written: true, actions: ['install', 'skip', 'snooze7'] },
+  { name: 'manual class', plan: { _actionable: false, _manual: true, _installable: false, _currentStatus: 'awaiting_approval' }, written: false, actions: ['skip', 'snooze7'] },
 ];
 
 // What HASS Updates 2 sends: Code: format telegram labels the buttons, Telegram: send verdict renders them.
@@ -127,7 +129,7 @@ test('every message of the updates bot goes to the chat HASS Updates 3 accepts p
       checked++;
     }
   }
-  assert.equal(checked, 6);   // setup report, send verdict, hardware alert, send result, send done, audit digest
+  assert.equal(checked, 7);   // setup report, send verdict, hardware alert, press lost, send result, send done, audit digest
 });
 
 test('the webhook alert of HASS Updates 2 goes where the Global Error Handler sends, and the setup check tests that very node', () => {

@@ -30,8 +30,8 @@ execution order v1 runs them top to bottom by canvas position, so the liveness b
   `$env.TELEGRAM_UPDATES_BOT_TOKEN`). `Code: check webhook` returns an alert item when no webhook is registered
   (HASS Updates 3 · Verdict buttons not active), when the webhook does not start with `WEBHOOK_URL` + `webhook/` (a
   test run took the bot, or another installation uses it), when a delivery failed within 24 hours and presses are
-  still waiting, or when the call failed; an error Telegram got past later (nothing waiting) is only logged, since it
-  retries an undelivered press; the undelivered press count is added; the text is `alert.webhook.*`, the problems stay in English. `Telegram: webhook
+  still waiting, or when the call failed; with nothing waiting that press may still be lost, since Telegram gives up
+  after some attempts, so the alert says to check that its message changed; the undelivered press count is added; the text is `alert.webhook.*`, the problems stay in English. `Telegram: webhook
   alert` sends it to the alert chat (`HASS_UPDATES_ALERT_CHAT_ID`, the error group).
 - Every node of the branch continues on error: it never blocks the verdicts.
 - `HTTP GET: GitHub rate limit` (`/rate_limit`, GitHub PAT, 3 tries) comes before `HTTP GET: HA config`: a rejected

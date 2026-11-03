@@ -83,6 +83,7 @@ test('Install on core is approved like an add-on', async () => {
   const out = await plan(row({ UpdateClass: 'core', EntityId: 'update.home_assistant_core_update' }));
   assert.equal(out._actionable, true);
   assert.equal(out._manual, false);
+  assert.equal(out._installable, true);
   assert.equal(out.Status, 'approved');
 });
 
@@ -92,6 +93,7 @@ test('Install on os, supervisor or hacs writes nothing and is marked manual', as
       const out = await plan(row({ UpdateClass, Status }));
       assert.equal(out._actionable, false, `${UpdateClass} ${Status}`);
       assert.equal(out._manual, true, `${UpdateClass} ${Status}`);
+      assert.equal(out._installable, false, `${UpdateClass} ${Status}`);
       assert.equal(out._currentStatus, Status);
     }
   }

@@ -190,7 +190,7 @@ test('every Data Table node picks its table by name; no export carries a table o
     }
     assert.doesNotMatch(JSON.stringify(wf), /\/(?:projects|datatables)\//, wf.name);
   }
-  assert.deepEqual(count, { HassUpdates: 14, HassVerdicts: 2, HassAudits: 2 });
+  assert.deepEqual(count, { HassUpdates: 15, HassVerdicts: 2, HassAudits: 2 });
 });
 
 test('each Switch routes exactly the _action values its Code node emits', () => {

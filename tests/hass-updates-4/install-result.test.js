@@ -90,6 +90,17 @@ test('an add-on: other HTTP errors stay a refusal', async () => {
   }
 });
 
+test('the words of a timeout in the text of an answer are still that answer: failed, for every class', async () => {
+  for (const UpdateClass of ['addon', 'core']) {
+    for (const error of [{ message: '500 - {"message":"upstream request timed out"}' },
+      { message: 'Bad response', description: 'timeout of the integration', status: 500 }]) {
+      const out = await result({ error }, { UpdateClass });
+      assert.equal(out.Status, 'failed', `${UpdateClass}: ${error.message}`);
+      assert.equal(out.VerifyResult, 'failed');
+    }
+  }
+});
+
 test('an add-on: a dropped or refused connection stays a failure', async () => {
   for (const e of [RESET, REFUSED]) {
     const out = await result(e);

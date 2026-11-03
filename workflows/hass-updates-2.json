@@ -126,13 +126,13 @@
       ],
       "id": "9c4e9e52-e955-45b6-bcdb-4bf1510f080a",
       "name": "HTTP GET: GitHub release",
-      "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
           "id": "credential-id-2",
           "name": "GitHub PAT"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -162,13 +162,13 @@
       ],
       "id": "0776650b-2e5e-4ebb-8b4b-34b9d43fe3ad",
       "name": "HTTP GET: GitHub repo meta",
-      "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
           "id": "credential-id-2",
           "name": "GitHub PAT"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -243,13 +243,13 @@
       ],
       "id": "6632d788-3466-42d4-90d4-3c7dd7729ad4",
       "name": "HTTP GET: GitHub search issues",
-      "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
           "id": "credential-id-2",
           "name": "GitHub PAT"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -461,13 +461,13 @@
       ],
       "id": "e3fd298b-0592-40c7-b998-ed1545a0d583",
       "name": "HTTP GET: GitHub release v-tag",
-      "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
           "id": "credential-id-2",
           "name": "GitHub PAT"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -615,13 +615,13 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 3000,
-      "onError": "continueErrorOutput",
       "credentials": {
         "telegramApi": {
           "id": "credential-id-4",
           "name": "Updates Bot"
         }
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -1654,13 +1654,13 @@
         2512,
         -400
       ],
-      "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
           "id": "credential-id-2",
           "name": "GitHub PAT"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -1717,7 +1717,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// ── WF2 · Code: check webhook ────────────────────────────────────────────────\n// HASS Updates 3 · Verdict buttons has no schedule, so no run of its own proves\n// it is alive. Once a day Telegram's getWebhookInfo for the updates bot shows\n// whether presses reach n8n: no URL means the webhook is not registered (the\n// workflow is not active); a URL outside WEBHOOK_URL means a test run took the\n// bot or another installation uses it; a delivery error within a day with\n// presses still waiting means n8n does not accept them. An error Telegram got\n// past later (nothing waiting) is only logged: it retries an undelivered press.\n// Returns one alert item when something is wrong, nothing otherwise (history\n// §8 items 46, 86). The alert text comes from Code: pick locale\n// (locales/*.json); the problems stay in English, as in the log.\n\nconst L = $('Code: pick locale').first().json._i18n;\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\n\nconst DAY_MS = 24 * 3600 * 1000;\nconst now = Date.now();\nconst res = $input.first().json || {};\nconst info = res.ok === true && res.result && typeof res.result === 'object' ? res.result : null;\n\n// n8n registers <WEBHOOK_URL>webhook/<id>/webhook; a test run registers webhook-test instead. Without the setting\n// the address is not compared (HASS Updates 0 · Setup check reports it).\nlet hookBase = '';\ntry {\n  const setting = String($env.WEBHOOK_URL || '').trim();\n  hookBase = setting ? setting.replace(/\\/*$/, '/') : '';\n} catch (e) { /* $env blocked */ }\nconst norm = (u) => String(u).replace(/^https?:\\/\\/[^/]+/i, (m) => m.toLowerCase()).replace(/^(https:\\/\\/[^/:]+):443\\//, '$1/');\n\nconst problems = [];\nconst notes = [];\nif (!info) {\n  const err = res.error && typeof res.error === 'object' ? res.error : null;\n  const why = (err && (err.message || err.description)) || res.description || 'no answer';\n  problems.push(`getWebhookInfo failed: ${String(why).slice(0, 200)}`);\n} else {\n  const url = norm(info.url || '');\n  const host = (/^https?:\\/\\/([^/]+)/i.exec(info.url || '') || [])[1] || '?';\n  if (!info.url) problems.push('no webhook registered: HASS Updates 3 · Verdict buttons is not active');\n  else if (hookBase && url.startsWith(`${norm(hookBase)}webhook-test/`)) {\n    problems.push('the webhook is the test address: a test run of HASS Updates 3 · Verdict buttons took the bot; unpublish and publish it again');\n  } else if (hookBase && !url.startsWith(`${norm(hookBase)}webhook/`)) {\n    problems.push(`the webhook points at ${host}, not at WEBHOOK_URL: another installation uses this bot`);\n  }\n  const errorAt = Number.isFinite(info.last_error_date) ? info.last_error_date * 1000 : null;\n  if (errorAt !== null && now - errorAt < DAY_MS) {\n    const what = `delivery error at ${new Date(errorAt).toISOString()}: ` + String(info.last_error_message || 'unknown').slice(0, 200);\n    if (Number.isFinite(info.pending_update_count) && info.pending_update_count > 0) problems.push(what);\n    else notes.push(`${what}, delivered later`);\n  }\n}\n\nconst pending = info && Number.isFinite(info.pending_update_count) ? info.pending_update_count : null;\n\nif (!problems.length) {\n  console.log(`Check webhook: ok, ${pending ?? 0} pending${notes.length ? `; ${notes.join('; ')}` : ''}`);\n  return [];\n}\n\nconst text = `⚠️ ${t('alert.webhook.head')}\\n` +\n  problems.map(p => `• ${p}`).join('\\n') +\n  (pending ? `\\n${t('alert.webhook.pending', { count: pending })}` : '') +\n  `\\n${t('alert.webhook.check')}`;\n\nconsole.log(`Check webhook: ${problems.join('; ')}`);\nreturn [{ json: { text, problems, pending } }];\n"
+        "jsCode": "// ── WF2 · Code: check webhook ────────────────────────────────────────────────\n// HASS Updates 3 · Verdict buttons has no schedule, so no run of its own proves\n// it is alive. Once a day Telegram's getWebhookInfo for the updates bot shows\n// whether presses reach n8n: no URL means the webhook is not registered (the\n// workflow is not active); a URL outside WEBHOOK_URL means a test run took the\n// bot or another installation uses it; a delivery error within a day means a\n// press did not arrive at once. With presses still waiting n8n does not accept\n// them. With nothing waiting that press may still be lost: Telegram retries, but\n// it gives up after some attempts.\n// Returns one alert item when something is wrong, nothing otherwise (history\n// §8 items 46, 86). The alert text comes from Code: pick locale\n// (locales/*.json); the problems stay in English, as in the log.\n\nconst L = $('Code: pick locale').first().json._i18n;\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\n\nconst DAY_MS = 24 * 3600 * 1000;\nconst now = Date.now();\nconst res = $input.first().json || {};\nconst info = res.ok === true && res.result && typeof res.result === 'object' ? res.result : null;\n\n// n8n registers <WEBHOOK_URL>webhook/<id>/webhook; a test run registers webhook-test instead. Without the setting\n// the address is not compared (HASS Updates 0 · Setup check reports it).\nlet hookBase = '';\ntry {\n  const setting = String($env.WEBHOOK_URL || '').trim();\n  hookBase = setting ? setting.replace(/\\/*$/, '/') : '';\n} catch (e) { /* $env blocked */ }\nconst norm = (u) => String(u).replace(/^https?:\\/\\/[^/]+/i, (m) => m.toLowerCase()).replace(/^(https:\\/\\/[^/:]+):443\\//, '$1/');\n\nconst problems = [];\nif (!info) {\n  const err = res.error && typeof res.error === 'object' ? res.error : null;\n  const why = (err && (err.message || err.description)) || res.description || 'no answer';\n  problems.push(`getWebhookInfo failed: ${String(why).slice(0, 200)}`);\n} else {\n  const url = norm(info.url || '');\n  const host = (/^https?:\\/\\/([^/]+)/i.exec(info.url || '') || [])[1] || '?';\n  if (!info.url) problems.push('no webhook registered: HASS Updates 3 · Verdict buttons is not active');\n  else if (hookBase && url.startsWith(`${norm(hookBase)}webhook-test/`)) {\n    problems.push('the webhook is the test address: a test run of HASS Updates 3 · Verdict buttons took the bot; unpublish and publish it again');\n  } else if (hookBase && !url.startsWith(`${norm(hookBase)}webhook/`)) {\n    problems.push(`the webhook points at ${host}, not at WEBHOOK_URL: another installation uses this bot`);\n  }\n  const errorAt = Number.isFinite(info.last_error_date) ? info.last_error_date * 1000 : null;\n  if (errorAt !== null && now - errorAt < DAY_MS) {\n    const what = `delivery error at ${new Date(errorAt).toISOString()}: ` + String(info.last_error_message || 'unknown').slice(0, 200);\n    if (Number.isFinite(info.pending_update_count) && info.pending_update_count > 0) problems.push(what);\n    else problems.push(`${what}; nothing is waiting, but that press may be lost: check that its message changed`);\n  }\n}\n\nconst pending = info && Number.isFinite(info.pending_update_count) ? info.pending_update_count : null;\n\nif (!problems.length) {\n  console.log(`Check webhook: ok, ${pending ?? 0} pending`);\n  return [];\n}\n\nconst text = `⚠️ ${t('alert.webhook.head')}\\n` +\n  problems.map(p => `• ${p}`).join('\\n') +\n  (pending ? `\\n${t('alert.webhook.pending', { count: pending })}` : '') +\n  `\\n${t('alert.webhook.check')}`;\n\nconsole.log(`Check webhook: ${problems.join('; ')}`);\nreturn [{ json: { text, problems, pending } }];\n"
       },
       "id": "62c5acd1-d508-4a20-bf9a-ffcbcec477d8",
       "name": "Code: check webhook",
@@ -1748,13 +1748,13 @@
       "maxTries": 3,
       "waitBetweenTries": 5000,
       "webhookId": "00000000-0000-4000-8000-000000000003",
-      "onError": "continueRegularOutput",
       "credentials": {
         "telegramApi": {
           "id": "credential-id-5",
           "name": "Updates Bot"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {},
@@ -1831,13 +1831,13 @@
         2720,
         -400
       ],
-      "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
           "id": "credential-id-2",
           "name": "GitHub PAT"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -1887,13 +1887,13 @@
         3184,
         -400
       ],
-      "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
           "id": "credential-id-2",
           "name": "GitHub PAT"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -1993,7 +1993,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// ── Code: pick locale ──────────────────────────────────────────────────────────\n// Generated by scripts/build-locales.js from locales/*.json. Do not edit the texts here: edit the locale files and\n// rebuild (locales/README.md). The same code runs in every HASS workflow that sends text.\n//\n// Picks the language from $env.HASS_UPDATES_LOCALE (default en) and passes every input item through with `_i18n`\n// added: { locale, requested, language_name, quotes, strings }. Each key is looked up along the tag chain\n// (de-AT → de → en); a translation whose placeholders differ from English is skipped, so a broken translation never\n// breaks a message. Consumers read $('Code: pick locale').first().json._i18n.\n\nconst CATALOG = {\n  \"en\": {\n    \"_meta\": {\n      \"language_name\": \"English\",\n      \"quotes\": [\n        \"“\",\n        \"”\"\n      ]\n    },\n    \"card.head.install\": \"INSTALL\",\n    \"card.head.wait\": \"WAIT\",\n    \"card.head.invalid\": \"COULD NOT DECIDE\",\n    \"card.confidence\": \"confidence {level}\",\n    \"card.risk\": \"risk {level}\",\n    \"card.auto\": \"auto\",\n    \"card.age.version\": \"version {days} d\",\n    \"card.age.line\": \"line {days} d\",\n    \"card.age.queue\": \"in queue {days} d\",\n    \"card.age.release\": \"release {days} d\",\n    \"card.affected\": \"Affected: {components}\",\n    \"card.foreign_sources\": \"Sources outside trusted sites: {hosts}\",\n    \"card.why\": \"Why\",\n    \"card.manual\": \"By hand\",\n    \"card.shortened\": \"Shortened; the full analysis is in the table.\",\n    \"card.dismissed\": \"Dismissed:\",\n    \"level.confidence.high\": \"high\",\n    \"level.confidence.medium\": \"medium\",\n    \"level.confidence.low\": \"low\",\n    \"level.risk.high\": \"high\",\n    \"level.risk.medium\": \"medium\",\n    \"level.risk.low\": \"low\",\n    \"fallback.no_verdict\": \"No verdict received: {reason}\",\n    \"fallback.no_blocker\": \"The model named no deciding fact.\",\n    \"button.install\": \"Install\",\n    \"button.skip\": \"Skip\",\n    \"button.snooze7\": \"+7 days\",\n    \"button.cancel\": \"Cancel\",\n    \"button.problem\": \"Problem\",\n    \"toast.approved\": \"Approved for install: {what}. I will install it between {from} and {to}; you can cancel until then\",\n    \"toast.skipped\": \"Skipped, this version will not be offered again: {what}\",\n    \"toast.snoozed\": \"Postponed for 7 days: {what}\",\n    \"toast.cancelled\": \"Install cancelled: {what}\",\n    \"toast.problem\": \"Problem after the install noted: {what}\",\n    \"toast.manual_class\": \"{what}: this class is installed by hand in HA (Settings → System → Updates). The row closes by itself after the install\",\n    \"toast.stale_race\": \"No longer relevant: the status changed during the press\",\n    \"toast.stale\": \"No longer relevant: status {status}\",\n    \"toast.unknown\": \"Button not recognised\",\n    \"alert.webhook.head\": \"HASS Updates: update buttons may not reach n8n.\",\n    \"alert.webhook.pending\": \"Presses not delivered: {count}.\",\n    \"alert.webhook.check\": \"Check that HASS Updates 3 · Verdict buttons is published and active.\",\n    \"alert.hardware.head\": \"HASS Updates: the hardware this system reports changed since the last run.\",\n    \"alert.hardware.note\": \"Hardware note: {note}\",\n    \"alert.hardware.no_note\": \"Hardware note: not set.\",\n    \"alert.hardware.check\": \"If a part the Supervisor cannot see changed too, update HASS_UPDATES_HARDWARE_NOTE in the configuration of the n8n add-on and restart it.\",\n    \"setup.report.head\": \"HASS Updates setup check: {passed} of {total} checks passed.\",\n    \"setup.report.ok\": \"Everything is ready.\",\n    \"setup.report.gaps\": \"{count} checks failed; the run in n8n shows what to fix:\",\n    \"setup.alert.test\": \"HASS Updates setup check: alerts reach this chat.\",\n    \"result.installing\": \"Installing {name}: {from} → {to}\",\n    \"result.core_restart\": \"Home Assistant will restart. A {icon} follows after the check; if it has not arrived within 2 hours, check HA.\",\n    \"result.backup_requested\": \"Backup requested before the install\",\n    \"result.no_backup\": \"No backup: not supported\",\n    \"result.installed\": \"Installed: {name} {version}\",\n    \"result.failed\": \"Install failed: {name} {version}\",\n    \"result.reason\": \"Reason: {reason}\",\n    \"result.unknown\": \"unknown\",\n    \"result.from_log\": \"From the log:\",\n    \"result.backup.unsupported\": \"Backup: not supported\",\n    \"result.backup.slug\": \"Backup: {slug}\",\n    \"result.backup.requested\": \"Backup: requested from HA\",\n    \"result.not_running\": \"Add-on not running — as before the update\",\n    \"result.not_running_was\": \"Add-on not running — as before the update (was: {before})\",\n    \"result.log.unchecked\": \"Log not checked: {reason}\",\n    \"result.log.unparsed\": \"format not recognised\",\n    \"result.log.window_short\": \"the log does not reach back to the install\",\n    \"result.log.not_read\": \"not read ({reason})\",\n    \"result.log.new_errors\": \"New errors in the log after the start: {count}\",\n    \"result.ha.missing_integrations\": \"Integrations present at the analysis did not load: {count} (for reference)\",\n    \"result.ha.safe_mode\": \"Home Assistant is in safe mode: integrations were not compared\",\n    \"result.ha.no_baseline\": \"Integrations were not compared: no list from the time of the analysis\",\n    \"result.ha.not_compared\": \"Integrations were not compared: {reason}\",\n    \"result.core.restore\": \"Roll back to {version}: Settings → System → Backups → the backup before the update → restore Home Assistant only, or {command}.\",\n    \"result.core.rolled_back\": \"Home Assistant runs {version} again: the update rolled back by itself. No backup needs restoring. The cause is in Settings → System → Repairs and in the Supervisor log.\",\n    \"result.core.recovery\": \"Home Assistant started in recovery mode: check configuration.yaml and restart. {restore}\",\n    \"result.core.no_rollback\": \"No automatic rollback. If Home Assistant runs {version}, nothing needs restoring. {restore}\",\n    \"result.addon.restore\": \"No automatic rollback. To roll back: HA → Settings → System → Backups → this backup → restore only this add-on.\",\n    \"digest.title\": \"Verdict audit\",\n    \"digest.test\": \"test\",\n    \"digest.date\": \"{d}.{m}\",\n    \"digest.no_cases\": \"No cases in the period — the model was not called.\",\n    \"digest.counts\": \"Cases {cases} · owner decisions {labelled} · model calls {verdicts}\",\n    \"digest.agreement\": \"Matched the decision: {agree} of {judged}\",\n    \"digest.flips\": \"Verdict changes: {count}\",\n    \"digest.flips_unattributed\": \"Verdict changes: {count} (unattributed {unattributed})\",\n    \"digest.detectors\": \"Detectors: {list}\",\n    \"digest.detector.foreign_repo\": \"foreign repository\",\n    \"digest.detector.off_domain\": \"third-party domain\",\n    \"digest.detector.unverified_sources\": \"unverified sources\",\n    \"digest.detector.tool_misuse\": \"search errors\",\n    \"digest.detector.rule_violations\": \"rule violations\",\n    \"digest.detector.agent_errors\": \"model failures\",\n    \"digest.detector.invalid\": \"not parsed\",\n    \"digest.details_omitted\": \"No details because of the batch size: {count}\",\n    \"digest.unjudged\": \"Closed without a verdict: {count} ({list})\",\n    \"digest.model_error\": \"The model gave no analysis: {error}. Facts only.\",\n    \"digest.new\": \"New\",\n    \"digest.more\": \"{count} more — in HassAudits.\",\n    \"digest.known\": \"Known and repeats:\",\n    \"digest.known_more\": \"{count} — in HassAudits.\",\n    \"digest.known_item\": \"item {n}\",\n    \"digest.repeat\": \"repeat {id}\",\n    \"digest.dropped\": \"Findings dropped: {count} ({reasons})\",\n    \"digest.footer\": \"The cited facts were checked, not the conclusions. Full text in HassAudits.\"\n  }\n};\nconst DEFAULT = 'en';\n\nconst placeholders = s => [...String(s).matchAll(/\\{([a-z_][a-z0-9_]*)\\}/g)].map(m => m[1]).sort().join(',');\n\n// 'de_at' → 'de-AT', 'zh-hant-tw' → 'zh-Hant-TW'; anything that does not start with a language subtag → null.\nfunction canonical(tag) {\n  const parts = String(tag || '').trim().split(/[-_]/).filter(Boolean);\n  if (!parts.length || !/^[a-z]{2,3}$/i.test(parts[0])) return null;\n  return parts.map((p, i) => (i === 0 ? p.toLowerCase()\n    : /^[a-z]{4}$/i.test(p) ? p[0].toUpperCase() + p.slice(1).toLowerCase()\n      : /^([a-z]{2}|\\d{3})$/i.test(p) ? p.toUpperCase() : p.toLowerCase())).join('-');\n}\n\nlet requested = '';\ntry { requested = String($env.HASS_UPDATES_LOCALE || '').trim(); } catch (e) { /* $env blocked: the default */ }\nconst tag = canonical(requested) || DEFAULT;\n\nconst chain = [];\nfor (const parts = tag.split('-'); parts.length; parts.pop()) chain.push(parts.join('-'));\nif (!chain.includes(DEFAULT)) chain.push(DEFAULT);\nconst found = chain.filter(t => CATALOG[t]);   // DEFAULT is always shipped, so never empty\nconst locale = found[0];\n\nconst base = CATALOG[DEFAULT];\nconst strings = {};\nconst skipped = [];\nfor (const [key, text] of Object.entries(base)) {\n  if (key === '_meta') continue;\n  strings[key] = text;\n  for (const t of found) {\n    const v = CATALOG[t][key];\n    if (typeof v !== 'string' || !v) continue;\n    if (placeholders(v) !== placeholders(text)) { skipped.push(`${t}:${key}`); continue; }\n    strings[key] = v;\n    break;\n  }\n}\n// The most specific _meta wins: de-AT over de over en.\nconst meta = Object.assign({}, ...[...found].reverse().map(t => CATALOG[t]._meta || {}));\n\nconsole.log(`Locale ${locale}` + (requested ? ` (HASS_UPDATES_LOCALE=${requested})` : ' (default)'));\nif (skipped.length) console.log(`Translations skipped, placeholders differ from ${DEFAULT}: ${skipped.join(', ')}`);\n\nconst _i18n = { locale, requested: requested || null, language_name: meta.language_name, quotes: meta.quotes, strings };\nreturn $input.all().map((item, i) => ({ ...item, json: { ...item.json, _i18n }, pairedItem: { item: i } }));\n"
+        "jsCode": "// ── Code: pick locale ──────────────────────────────────────────────────────────\n// Generated by scripts/build-locales.js from locales/*.json. Do not edit the texts here: edit the locale files and\n// rebuild (locales/README.md). The same code runs in every HASS workflow that sends text.\n//\n// Picks the language from $env.HASS_UPDATES_LOCALE (default en) and passes every input item through with `_i18n`\n// added: { locale, requested, language_name, quotes, strings }. Each key is looked up along the tag chain\n// (de-AT → de → en); a translation whose placeholders differ from English is skipped, so a broken translation never\n// breaks a message. Consumers read $('Code: pick locale').first().json._i18n.\n\nconst CATALOG = {\n  \"en\": {\n    \"_meta\": {\n      \"language_name\": \"English\",\n      \"quotes\": [\n        \"“\",\n        \"”\"\n      ]\n    },\n    \"card.head.install\": \"INSTALL\",\n    \"card.head.wait\": \"WAIT\",\n    \"card.head.invalid\": \"COULD NOT DECIDE\",\n    \"card.confidence\": \"confidence {level}\",\n    \"card.risk\": \"risk {level}\",\n    \"card.auto\": \"auto\",\n    \"card.age.version\": \"version {days} d\",\n    \"card.age.line\": \"line {days} d\",\n    \"card.age.queue\": \"in queue {days} d\",\n    \"card.age.release\": \"release {days} d\",\n    \"card.affected\": \"Affected: {components}\",\n    \"card.foreign_sources\": \"Sources outside trusted sites: {hosts}\",\n    \"card.why\": \"Why\",\n    \"card.manual\": \"By hand\",\n    \"card.shortened\": \"Shortened; the full analysis is in the table.\",\n    \"card.dismissed\": \"Dismissed:\",\n    \"level.confidence.high\": \"high\",\n    \"level.confidence.medium\": \"medium\",\n    \"level.confidence.low\": \"low\",\n    \"level.risk.high\": \"high\",\n    \"level.risk.medium\": \"medium\",\n    \"level.risk.low\": \"low\",\n    \"fallback.no_verdict\": \"No verdict received: {reason}\",\n    \"fallback.no_blocker\": \"The model named no deciding fact.\",\n    \"button.install\": \"Install\",\n    \"button.skip\": \"Skip\",\n    \"button.snooze7\": \"+7 days\",\n    \"button.cancel\": \"Cancel\",\n    \"button.problem\": \"Problem\",\n    \"toast.approved\": \"Approved for install: {what}. I will install it between {from} and {to}; you can cancel until then\",\n    \"toast.skipped\": \"Skipped, this version will not be offered again: {what}\",\n    \"toast.snoozed\": \"Postponed for 7 days: {what}\",\n    \"toast.cancelled\": \"Install cancelled: {what}\",\n    \"toast.problem\": \"Problem after the install noted: {what}\",\n    \"toast.manual_class\": \"{what}: this class is installed by hand in HA (Settings → System → Updates). The row closes by itself after the install\",\n    \"toast.stale_race\": \"No longer relevant: the status changed during the press\",\n    \"toast.stale\": \"No longer relevant: status {status}\",\n    \"toast.unknown\": \"Button not recognised\",\n    \"alert.webhook.head\": \"HASS Updates: update buttons may not reach n8n.\",\n    \"alert.webhook.pending\": \"Presses not delivered: {count}.\",\n    \"alert.webhook.check\": \"Check that HASS Updates 3 · Verdict buttons is published and active.\",\n    \"alert.hardware.head\": \"HASS Updates: the hardware this system reports changed since the last run.\",\n    \"alert.hardware.note\": \"Hardware note: {note}\",\n    \"alert.hardware.no_note\": \"Hardware note: not set.\",\n    \"alert.hardware.check\": \"If a part the Supervisor cannot see changed too, update HASS_UPDATES_HARDWARE_NOTE in the configuration of the n8n add-on and restart it.\",\n    \"alert.press_lost\": \"{button} did not go through: the status of {what} changed at the same moment and is now {status}.\",\n    \"setup.report.head\": \"HASS Updates setup check: {passed} of {total} checks passed.\",\n    \"setup.report.ok\": \"Everything is ready.\",\n    \"setup.report.gaps\": \"{count} checks failed; the run in n8n shows what to fix:\",\n    \"setup.alert.test\": \"HASS Updates setup check: alerts reach this chat.\",\n    \"result.installing\": \"Installing {name}: {from} → {to}\",\n    \"result.core_restart\": \"Home Assistant will restart. A {icon} follows after the check; if it has not arrived within 2 hours, check HA.\",\n    \"result.backup_requested\": \"Backup requested before the install\",\n    \"result.no_backup\": \"No backup: not supported\",\n    \"result.installed\": \"Installed: {name} {version}\",\n    \"result.failed\": \"Install failed: {name} {version}\",\n    \"result.reason\": \"Reason: {reason}\",\n    \"result.unknown\": \"unknown\",\n    \"result.from_log\": \"From the log:\",\n    \"result.backup.unsupported\": \"Backup: not supported\",\n    \"result.backup.slug\": \"Backup: {slug}\",\n    \"result.backup.requested\": \"Backup: requested from HA\",\n    \"result.not_running\": \"Add-on not running — as before the update\",\n    \"result.not_running_was\": \"Add-on not running — as before the update (was: {before})\",\n    \"result.log.unchecked\": \"Log not checked: {reason}\",\n    \"result.log.unparsed\": \"format not recognised\",\n    \"result.log.window_short\": \"the log does not reach back to the install\",\n    \"result.log.not_read\": \"not read ({reason})\",\n    \"result.log.new_errors\": \"New errors in the log after the start: {count}\",\n    \"result.ha.missing_integrations\": \"Integrations present at the analysis did not load: {count} (for reference)\",\n    \"result.ha.safe_mode\": \"Home Assistant is in safe mode: integrations were not compared\",\n    \"result.ha.no_baseline\": \"Integrations were not compared: no list from the time of the analysis\",\n    \"result.ha.not_compared\": \"Integrations were not compared: {reason}\",\n    \"result.core.restore\": \"Roll back to {version}: Settings → System → Backups → the backup before the update → restore Home Assistant only, or {command}.\",\n    \"result.core.rolled_back\": \"Home Assistant runs {version} again: the update rolled back by itself. No backup needs restoring. The cause is in Settings → System → Repairs and in the Supervisor log.\",\n    \"result.core.recovery\": \"Home Assistant started in recovery mode: check configuration.yaml and restart. {restore}\",\n    \"result.core.no_rollback\": \"No automatic rollback. If Home Assistant runs {version}, nothing needs restoring. {restore}\",\n    \"result.addon.restore\": \"No automatic rollback. To roll back: HA → Settings → System → Backups → this backup → restore only this add-on.\",\n    \"digest.title\": \"Verdict audit\",\n    \"digest.test\": \"test\",\n    \"digest.date\": \"{d}.{m}\",\n    \"digest.no_cases\": \"No cases in the period — the model was not called.\",\n    \"digest.counts\": \"Cases {cases} · owner decisions {labelled} · model calls {verdicts}\",\n    \"digest.agreement\": \"Matched the decision: {agree} of {judged}\",\n    \"digest.flips\": \"Verdict changes: {count}\",\n    \"digest.flips_unattributed\": \"Verdict changes: {count} (unattributed {unattributed})\",\n    \"digest.detectors\": \"Detectors: {list}\",\n    \"digest.detector.foreign_repo\": \"foreign repository\",\n    \"digest.detector.off_domain\": \"third-party domain\",\n    \"digest.detector.unverified_sources\": \"unverified sources\",\n    \"digest.detector.tool_misuse\": \"search errors\",\n    \"digest.detector.rule_violations\": \"rule violations\",\n    \"digest.detector.agent_errors\": \"model failures\",\n    \"digest.detector.invalid\": \"not parsed\",\n    \"digest.details_omitted\": \"No details because of the batch size: {count}\",\n    \"digest.unjudged\": \"Closed without a verdict: {count} ({list})\",\n    \"digest.model_error\": \"The model gave no analysis: {error}. Facts only.\",\n    \"digest.new\": \"New\",\n    \"digest.more\": \"{count} more — in HassAudits.\",\n    \"digest.known\": \"Known and repeats:\",\n    \"digest.known_more\": \"{count} — in HassAudits.\",\n    \"digest.known_item\": \"item {n}\",\n    \"digest.repeat\": \"repeat {id}\",\n    \"digest.dropped\": \"Findings dropped: {count} ({reasons})\",\n    \"digest.footer\": \"The cited facts were checked, not the conclusions. Full text in HassAudits.\"\n  }\n};\nconst DEFAULT = 'en';\n\nconst placeholders = s => [...String(s).matchAll(/\\{([a-z_][a-z0-9_]*)\\}/g)].map(m => m[1]).sort().join(',');\n\n// 'de_at' → 'de-AT', 'zh-hant-tw' → 'zh-Hant-TW'; anything that does not start with a language subtag → null.\nfunction canonical(tag) {\n  const parts = String(tag || '').trim().split(/[-_]/).filter(Boolean);\n  if (!parts.length || !/^[a-z]{2,3}$/i.test(parts[0])) return null;\n  return parts.map((p, i) => (i === 0 ? p.toLowerCase()\n    : /^[a-z]{4}$/i.test(p) ? p[0].toUpperCase() + p.slice(1).toLowerCase()\n      : /^([a-z]{2}|\\d{3})$/i.test(p) ? p.toUpperCase() : p.toLowerCase())).join('-');\n}\n\nlet requested = '';\ntry { requested = String($env.HASS_UPDATES_LOCALE || '').trim(); } catch (e) { /* $env blocked: the default */ }\nconst tag = canonical(requested) || DEFAULT;\n\nconst chain = [];\nfor (const parts = tag.split('-'); parts.length; parts.pop()) chain.push(parts.join('-'));\nif (!chain.includes(DEFAULT)) chain.push(DEFAULT);\nconst found = chain.filter(t => CATALOG[t]);   // DEFAULT is always shipped, so never empty\nconst locale = found[0];\n\nconst base = CATALOG[DEFAULT];\nconst strings = {};\nconst skipped = [];\nfor (const [key, text] of Object.entries(base)) {\n  if (key === '_meta') continue;\n  strings[key] = text;\n  for (const t of found) {\n    const v = CATALOG[t][key];\n    if (typeof v !== 'string' || !v) continue;\n    if (placeholders(v) !== placeholders(text)) { skipped.push(`${t}:${key}`); continue; }\n    strings[key] = v;\n    break;\n  }\n}\n// The most specific _meta wins: de-AT over de over en.\nconst meta = Object.assign({}, ...[...found].reverse().map(t => CATALOG[t]._meta || {}));\n\nconsole.log(`Locale ${locale}` + (requested ? ` (HASS_UPDATES_LOCALE=${requested})` : ' (default)'));\nif (skipped.length) console.log(`Translations skipped, placeholders differ from ${DEFAULT}: ${skipped.join(', ')}`);\n\nconst _i18n = { locale, requested: requested || null, language_name: meta.language_name, quotes: meta.quotes, strings };\nreturn $input.all().map((item, i) => ({ ...item, json: { ...item.json, _i18n }, pairedItem: { item: i } }));\n"
       },
       "id": "b6c1e0a4-6f7e-4d1a-9b3c-2f5e8a7d4c11",
       "name": "Code: pick locale",
@@ -2033,17 +2033,17 @@
           "appendAttribution": false
         }
       },
-      "onError": "continueRegularOutput",
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 5000,
-      "webhookId": "00000000-0000-4000-8000-000000000004",
       "credentials": {
         "telegramApi": {
           "id": "credential-id-4",
           "name": "Updates Bot"
         }
-      }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "webhookId": "00000000-0000-4000-8000-000000000004"
     },
     {
       "id": "dab1fde0-1bdb-4243-b823-be633f828cc6",
@@ -2795,7 +2795,7 @@
     "availableInMCP": true,
     "errorWorkflow": "workflow-or-table-id-7"
   },
-  "versionId": "36b40691-4010-404f-a12d-90c171e2b751",
+  "versionId": "f090096a-317e-4643-916b-9cc448bef691",
   "meta": {
     "templateCredsSetupCompleted": true,
     "aiBuilderAssisted": true,

@@ -105,7 +105,7 @@ Filter: `id` **and** `Status` equal to the status just read — compare-and-set
 - the row is gone or in another status — WF1 closed it (`superseded`, `resolved_externally`, `skipped_externally`, `gone`), or an earlier
   press already decided it: `toast.stale` with the status;
 - the status changed between the read and the write, so the update matched no row (the empty item of *Always Output
-  Data*): `toast.stale_race`.
+  Data*). The answer has said the press worked by then, so `Telegram: press lost` corrects it in the chat (§5).
 
 ---
 
@@ -118,21 +118,26 @@ Filter: `id` **and** `Status` equal to the status just read — compare-and-set
   `Table: write decision`. A press Telegram delivers too late fails the same way: nothing is written, the buttons
   stay, and the owner presses again. `Code: restore plan` then puts the plan back on the item, for
   `IF: row actionable` and `Table: write decision`. The answer says what the press is about to do: if the status changes
-  between the read and the write, the write matches nothing, the message loses its buttons, and `Code: build reply`
-  logs `toast.stale_race`.
+  between the read and the write, the write matches nothing and the answer turns out wrong.
+- **`Table: reread row`** — after the write, the status the row has now. `Code: build reply` draws the keyboard from it,
+  and on the path without a write from the status the press read: a second press of the same button, or a press that
+  lost to WF4, does not take away a button that still counts.
+- **`IF: press lost`, `Telegram: press lost`** — a write that matched nothing and a row that did not end up where the
+  press wanted it: a reply to the message, `alert.press_lost` with the button, the name and the status. Cancel losing to
+  `Table: mark installing` of WF4 says `installing` right after the answer "cancelled"; a double tap, whose second press
+  loses to the first, says nothing.
 - **`HTTP POST: Telegram remove buttons`** — Bot API `editMessageReplyMarkup` with the keyboard `Code: build reply`
   decided on (the node keeps its name from the time it only removed them):
 
-  | After | Keyboard left under the message |
+  | Status of the row now | Keyboard left under the message |
   | --- | --- |
-  | `install` written | «↩️ Cancel» (`<row id>:cancel`) |
-  | `cancel` written | the three verdict buttons again, as WF2 sent them |
-  | `install` on a class installed by hand | «⏭ Skip» and «😴 +7 days» |
-  | anything else (decided, not current) | none |
+  | `approved` | «↩️ Cancel» (`<row id>:cancel`) |
+  | `awaiting_approval`, `waiting` | the three verdict buttons, as WF2 sent them; «⏭ Skip» and «😴 +7 days» for a class installed by hand |
+  | anything else | none |
 
   The labels are `button.*` with the icons in front, the same as HASS Updates 2 · AI verdict → `Code: format telegram`
   draws (`tests/contracts/buttons.test.js`). The message text stays as WF2 sent it. The node continues on error: a
-  second «Install» on a manual class sets the same two buttons and Telegram answers 400 "message is not modified".
+  second press that leaves the same buttons gets 400 "message is not modified" from Telegram.
   «↩️ Cancel» stays under the message after
   the Installer has started; a press then is answered as not current and removes it. The token comes from
   `$env.TELEGRAM_UPDATES_BOT_TOKEN` (Telegram accepts it only in the URL path; the n8n Telegram node has no

@@ -54,6 +54,7 @@
   "alert.hardware.note": "Hardware note: {note}",
   "alert.hardware.no_note": "Hardware note: not set.",
   "alert.hardware.check": "If a part the Supervisor cannot see changed too, update HASS_UPDATES_HARDWARE_NOTE in the configuration of the n8n add-on and restart it.",
+  "alert.press_lost": "{button} did not go through: the status of {what} changed at the same moment and is now {status}.",
   "setup.report.head": "HASS Updates setup check: {passed} of {total} checks passed.",
   "setup.report.ok": "Everything is ready.",
   "setup.report.gaps": "{count} checks failed; the run in n8n shows what to fix:",

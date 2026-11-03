@@ -59,14 +59,16 @@ test('an answer with ok: false', async () => {
   assert.deepEqual(items[0].problems, ['getWebhookInfo failed: Not Found']);
 });
 
-// Telegram retries an undelivered press: an error with nothing waiting got through later (live run 8266 of the
-// setup check, 29.10: a timeout at 22:18 the evening before, nothing pending).
-test('a delivery error within a day, nothing waiting: no alert, only logged', async () => {
-  const { items, logs } = await check(healthy({ last_error_date: unix('2026-09-26T08:15:00Z'),
+// Telegram retries an undelivered press but gives up after some attempts, so nothing waiting does not prove it arrived
+// (history §8 item 87). An error means a press was in flight, so this alert stays rare.
+test('a delivery error within a day, nothing waiting: an alert, that press may be lost', async () => {
+  const { items } = await check(healthy({ last_error_date: unix('2026-09-26T08:15:00Z'),
     last_error_message: 'Connection timed out' }));
-  assert.deepEqual(items, []);
-  assert.ok(logs.some(l => l === 'Check webhook: ok, 0 pending; delivery error at 2026-09-26T08:15:00.000Z: Connection timed out, delivered later'),
-    logs.join('\n'));
+  assert.equal(items.length, 1);
+  assert.deepEqual(items[0].problems, ['delivery error at 2026-09-26T08:15:00.000Z: Connection timed out; nothing is ' +
+    'waiting, but that press may be lost: check that its message changed']);
+  assert.equal(items[0].pending, 0);
+  assert.doesNotMatch(items[0].text, /Presses not delivered/);
 });
 
 // The webhook must point at this instance: <WEBHOOK_URL>webhook/... (history §8 item 86 (6)).

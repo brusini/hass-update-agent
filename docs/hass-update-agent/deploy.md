@@ -46,8 +46,8 @@ one address only, so two installations can't share a bot.
 
 ### Create an access token
 
-After an add-on update, the agent reads the add-on's log to check that it started without errors. It needs a token
-for that.
+After an app update, the agent reads the app's log to check that it started without errors. It needs a token for
+that.
 
 1. In Home Assistant, select your user name in the lower-left corner, and then select the **Security** tab.
 2. Under **Long-lived access tokens**, select **Create token**. Name it `n8n`.
@@ -59,7 +59,7 @@ The package adds four helpers and an automation. Three helpers record when each 
 automation shows a notification in Home Assistant if a part stops running, and removes it when all parts run again.
 The fourth helper can send the same alarm to your phone (step 8).
 
-1. Install the **File editor** add-on if you don't have it.
+1. Install the **File editor** app if you don't have it.
 2. In File editor, open `configuration.yaml`. Make sure it contains these lines. If not, add them:
 
    ```yaml
@@ -70,7 +70,7 @@ The fourth helper can send the same alarm to your phone (step 8).
 3. Create a folder named `packages` next to `configuration.yaml`, if it doesn't exist.
 4. Create the file `packages/hass_update_agent.yaml` and paste the content of `ha/packages/hass_update_agent.yaml`
    from this repository.
-5. Go to **Developer tools** > **YAML**, select **Check configuration**, and then select **Restart**.
+5. Go to **Settings** > **Tools** > **YAML**, select **Check configuration**, and then select **Restart**.
 6. Go to **Settings** > **Devices & services** > **Helpers**. You should see three helpers named
    **HASS updates last …** and the helper **HASS updates notify action**.
 
@@ -79,37 +79,41 @@ That's expected: it goes away by itself after the first runs.
 
 ## Step 3: Install and set up n8n
 
-n8n runs the agent. It is an add-on for Home Assistant.
+n8n runs the agent. It is an app for Home Assistant.
 
-### Install the add-on
+> [!NOTE]
+> Home Assistant calls its add-ons *apps* since version 2026.2. The agent's messages still say *add-on* in places:
+> they mean the same thing.
 
-1. Go to **Settings** > **Add-ons** > **Add-on store**.
+### Install the app
+
+1. Go to **Settings** > **Apps**, and then select **Install app**. The **App store** opens.
 2. Select the menu (⋮) in the upper-right corner, and then select **Repositories**.
-3. Add `https://github.com/Rbillon59/hass-n8n`, and then select **Close**.
+3. Add `https://github.com/Rbillon59/hass-n8n`, and then close the dialog.
 4. Find **n8n** in the store and select **Install**. Don't start it yet.
 
 ### Let Telegram reach n8n
 
-You open n8n inside Home Assistant, behind your Home Assistant sign-in: the add-on's **Open web UI**, or n8n in the
+You open n8n inside Home Assistant, behind your Home Assistant sign-in: the app's **Open Web UI**, or n8n in the
 sidebar. Only one thing must reach n8n from the internet: Telegram, when it delivers your button presses. Telegram
 sends them to an address that starts with `https://`, uses port **443**, **80**, **88**, or **8443**, and has a valid
 certificate, for example `https://myhome.duckdns.org:8443/`.
 
-The n8n add-on has a port for this, **8081**. It passes on only what webhooks and the n8n API need. The proxy below
+The n8n app has a port for this, **8081**. It passes on only what webhooks and the n8n API need. The proxy below
 passes on even less: only the addresses that start with `/webhook/`.
 
 > [!WARNING]
 > Don't make the n8n editor or port 5678 reachable from the internet. Whoever signs in to n8n controls your Home
 > Assistant and can use every key the agent has.
 
-Here is the setup with Duck DNS and Nginx Proxy Manager, both add-ons in the add-on store:
+Here is the setup with Duck DNS and Nginx Proxy Manager, both apps in the app store:
 
-1. **A public name.** Install the **Duck DNS** add-on and follow its **Documentation** tab: create a name on
-   duckdns.org, for example `myhome`, and enter the name and your Duck DNS token in the add-on's configuration.
-   Start the add-on.
+1. **A public name.** Install the **Duck DNS** app and follow its **Documentation** tab: create a name on
+   duckdns.org, for example `myhome`, and enter the name and your Duck DNS token in the app's configuration.
+   Start the app.
 2. **Port forwarding.** In your router, forward the public TCP port **8443** to port **443** of your Home Assistant.
    Its address is under **Settings** > **System** > **Network**.
-3. **Nginx Proxy Manager.** Install the **Nginx Proxy Manager** add-on, start it, and open its web UI. Its
+3. **Nginx Proxy Manager.** Install the **Nginx Proxy Manager** app, start it, and open its web UI. Its
    **Documentation** tab tells you how to sign in the first time.
 4. Go to **Hosts** > **Proxy Hosts** and select **Add Proxy Host**:
    - **Details**: in **Domain Names**, enter your name, for example `myhome.duckdns.org`. Set **Scheme** to `http`,
@@ -131,7 +135,7 @@ Here is the setup with Duck DNS and Nginx Proxy Manager, both add-ons in the add
 
 ### Enter the settings
 
-1. Open the n8n add-on and select the **Configuration** tab.
+1. Open the n8n app and select the **Configuration** tab.
 2. Set **timezone** to your time zone, for example `Europe/Berlin`.
 3. In **env_vars_list**, add one line for each setting below. Replace the example values with yours.
 
@@ -139,6 +143,7 @@ Here is the setup with Duck DNS and Nginx Proxy Manager, both add-ons in the add
    N8N_BLOCK_ENV_ACCESS_IN_NODE: false
    WEBHOOK_URL: https://myhome.duckdns.org:8443/
    N8N_PROXY_HOPS: 1
+   HASS_UPDATES_HA_URL: http://homeassistant:8123
    HASS_UPDATES_CHAT_ID: 123456789
    HASS_UPDATES_ALERT_CHAT_ID: 123456789
    TELEGRAM_UPDATES_BOT_TOKEN: 1234567890:AAE…
@@ -149,28 +154,32 @@ Here is the setup with Duck DNS and Nginx Proxy Manager, both add-ons in the add
    | `N8N_BLOCK_ENV_ACCESS_IN_NODE` | Always `false`. The agent reads its settings from here. |
    | `WEBHOOK_URL` | The public address from the previous section, ending with `/`. |
    | `N8N_PROXY_HOPS` | `1` if n8n is behind Nginx Proxy Manager or another proxy. Leave it out otherwise. |
-
-   Don't add `N8N_EDITOR_BASE_URL`: the add-on sets it for the editor inside Home Assistant.
+   | `HASS_UPDATES_HA_URL` | The address n8n reads app logs from. Enter `http://homeassistant:8123` if you open Home Assistant at an `http://` address, as on a new installation. Leave it out if Home Assistant itself uses HTTPS. |
    | `HASS_UPDATES_CHAT_ID` | Your chat ID from step 1. |
    | `HASS_UPDATES_ALERT_CHAT_ID` | The alert chat ID from step 1, or your chat ID again. |
    | `TELEGRAM_UPDATES_BOT_TOKEN` | The bot token from step 1. |
+
+   Don't add `N8N_EDITOR_BASE_URL`: the app sets it for the editor inside Home Assistant.
 
    Optional settings:
 
    | Setting | What to enter |
    |---|---|
-   | `HASS_UPDATES_LOCALE` | The language of the messages, for example `de`. English if you leave it out. |
+   | `HASS_UPDATES_LOCALE` | The language of the messages. The agent ships in English, and that's what you get if you leave it out. To add a language, see [`locales/README.md`](../../locales/README.md). |
    | `HASS_UPDATES_HARDWARE_NOTE` | A short description of hardware Home Assistant can't detect, such as a UPS board or an NVMe adapter. See [The hardware note](wf2-evaluator.md#the-hardware-note). |
    | `HASS_UPDATES_DOCS_REPO` | The GitHub repository the monthly audit reads its documents from, as `owner/name`. Leave it out unless you run your own copy of the agent, such as a fork. |
 
    > [!IMPORTANT]
-   > Don't use apostrophes (`'`), quotation marks (`"`), or backslashes (`\`) in a value. The add-on cuts the
+   > Don't use apostrophes (`'`), quotation marks (`"`), or backslashes (`\`) in a value. The app cuts the
    > value at an apostrophe and removes the others.
 
 4. Select **Save**, go to the **Info** tab, turn on **Show in sidebar**, and select **Start**.
-5. Select **Open web UI** and create your n8n owner account. Use a password you don't use anywhere else.
-6. Turn on two-factor authentication: in n8n, select your name in the lower-left corner, select **Settings** >
-   **Personal**, and then select **Enable 2FA**.
+5. Select **Open Web UI** and create your n8n owner account. Use a password you don't use anywhere else.
+6. Protect the Home Assistant sign-in. You open the n8n editor only inside Home Assistant, so the Home Assistant
+   sign-in guards it too. n8n offers two-factor authentication only on its paid plans. In Home Assistant, select
+   your user name in the lower-left corner and select the **Security** tab. Under
+   **Multi-factor authentication modules**, select **Enable** next to **Authenticator app**, and follow the steps.
+   Do this for every user who is an administrator.
 
 ## Step 4: Add the credentials in n8n
 
@@ -181,7 +190,7 @@ Credentials store the keys n8n uses to sign in to other services.
 
    | Name | Type | What to enter |
    |---|---|---|
-   | `HA (local)` | Bearer Auth | The Home Assistant access token from step 2. It is used only to read add-on logs. |
+   | `HA (local)` | Bearer Auth | The Home Assistant access token from step 2. It is used only to read app logs. |
    | `Updates Bot` | Telegram API | The bot token from step 1. |
    | `Anthropic account` | Anthropic | Your Anthropic API key. |
    | `GitHub PAT` | Bearer Auth | A GitHub token (see below). |
@@ -249,7 +258,7 @@ agent needs. It changes nothing else, so you can run it as often as you like.
 
 | Area | What it checks |
 |---|---|
-| Settings | The values in **env_vars_list**: the chat IDs are numbers and the update chat is your own chat, not a group; the bot token looks right; `WEBHOOK_URL` starts with `https://` and uses a port Telegram accepts; `HASS_UPDATES_DOCS_REPO`, if set, names a repository; and n8n runs as a Home Assistant add-on. It never shows a secret. |
+| Settings | The values in **env_vars_list**: the chat IDs are numbers and the update chat is your own chat, not a group; the bot token looks right; `WEBHOOK_URL` starts with `https://` and uses a port Telegram accepts; `HASS_UPDATES_DOCS_REPO`, if set, names a repository; and n8n runs as a Home Assistant app. It never shows a secret. |
 | Data tables | The three tables exist and have all their columns with the right types. A missing table is created. |
 | Home Assistant | n8n reaches Home Assistant, Home Assistant is version 2026.9 or later, Home Assistant and n8n use the same time zone, the package from step 2 is installed, and the `HA (local)` token can read logs. |
 | GitHub | The `GitHub PAT` token is accepted, has requests left, and doesn't expire within 30 days. The monthly audit can read its documents. |
@@ -287,7 +296,8 @@ the language of the messages): your presses reach n8n. If nothing appears, see
 
 The day after you publish:
 
-- [ ] In Home Assistant, the three **HASS updates last …** helpers show yesterday evening's time, and there is no
+- [ ] In Home Assistant, **HASS updates last poll** and **HASS updates last evaluate** show yesterday evening's
+      time, **HASS updates last install check** shows a time from the last 20 minutes, and there is no
       **HASS Update Agent** notification.
 - [ ] In n8n, **Overview** > **Executions** shows no failed runs.
 - [ ] You didn't get an error message in the alert chat.
@@ -299,7 +309,7 @@ Run **HASS Updates 0 · Setup check** again whenever you change a setting, a cre
 The notification **Not stamped in time** shows only in Home Assistant. To get it on your phone too, for example
 through the Home Assistant Companion app:
 
-1. Go to **Developer tools** > **Actions** and find the notify action of your phone. It starts with
+1. Go to **Settings** > **Tools** > **Actions** and find the notify action of your phone. It starts with
    `notify.mobile_app_`.
 2. Go to **Settings** > **Devices & services** > **Helpers**, open **HASS updates notify action**, and enter the
    action, for example `notify.mobile_app_my_phone`.
@@ -316,7 +326,7 @@ and names every new setting and column.
 Replace the content of each changed workflow in place. Don't import it as a new workflow: n8n would then run the old
 and the new workflow side by side, and every update would get two messages.
 
-1. Add the new settings to **env_vars_list** (step 3) and restart the add-on, if the changelog names any.
+1. Add the new settings to **env_vars_list** (step 3) and restart the app, if the changelog names any.
 2. Add the new columns, if the changelog names any: go to **Overview** > **Data tables**, open the table, and add
    each column with the name and type from [Appendix B](#appendix-b-table-columns).
 3. If the package changed, replace the content of `packages/hass_update_agent.yaml` (step 2) and restart Home
@@ -344,7 +354,7 @@ This way each workflow keeps its settings, such as the error workflow, and the d
 | An error message in the alert chat | It names the workflow and the node. Open that node in n8n; a missing credential is the most common cause. |
 | An error message names a node that starts with `HTTP GET: GitHub` and says `Bad credentials` or `401` | The GitHub token has expired. Create a new one (step 4) and paste it into the credential `GitHub PAT`. |
 | No messages at all | Check `HASS_UPDATES_CHAT_ID` and that you sent your bot a message first. |
-| After an add-on update, the message says **Log not checked** | If your Home Assistant doesn't use HTTPS, add `HASS_UPDATES_HA_URL: http://homeassistant:8123` to **env_vars_list** and restart the add-on. Otherwise check the `HA (local)` credential. |
+| After an app update, the message says **Log not checked** | If your Home Assistant doesn't use HTTPS, add `HASS_UPDATES_HA_URL: http://homeassistant:8123` to **env_vars_list** (step 3) and restart the app. Otherwise check the `HA (local)` credential. |
 
 ## Appendix A: Other ways to create the data tables
 
@@ -358,7 +368,7 @@ You need Node.js 18 or later on your computer.
 1. In n8n, go to **Settings** > **n8n API**, select **Create an API key**, and copy the key.
 2. On a computer in your home network, open a terminal in the folder of this repository and run this command.
    Replace `192.168.1.10` with the address of your Home Assistant and `<key>` with the key. Port 8081 is the n8n
-   add-on's port for the API; the API isn't reachable from the internet.
+   app's port for the API; the API isn't reachable from the internet.
 
    ```bash
    node scripts/create-tables.js --url http://192.168.1.10:8081 --key <key>
