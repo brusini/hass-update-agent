@@ -6,9 +6,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadWorkflow } = require('../n8n-code-harness');
 
+const fs = require('fs');
+const path = require('path');
+
+const WF0 = loadWorkflow('hass-updates-0.json');
+const WF2 = loadWorkflow('hass-updates-2.json');
 const WF3 = loadWorkflow('hass-updates-3.json');
 const WF4 = loadWorkflow('hass-updates-4.json');
 const GEH = loadWorkflow('global-error-handler.json');
+const PACKAGE = fs.readFileSync(path.join(__dirname, '..', '..', 'ha', 'packages', 'hass_update_agent.yaml'), 'utf8')
+  .replace(/\r\n/g, '\n');
 const node = (wf, name) => {
   const n = wf.nodes.find(x => x.name === name);
   assert.ok(n, `${wf.name} → ${name}`);
@@ -83,4 +90,76 @@ test('Global Error Handler: both triggers lead to the message, and the message g
   assert.deepEqual(next(GEH, error.name), ['Send a text message']);
   assert.deepEqual(next(GEH, 'Trigger: alert test'), ['Send a text message']);
   assert.equal(node(GEH, 'Send a text message').parameters.chatId, '={{ $env.HASS_UPDATES_ALERT_CHAT_ID }}');
+});
+
+// The setup check answers "Closed" for any HTTP status at this address (history §8 item 86): pointed anywhere else,
+// it would report a closed editor that it never asked about.
+test('HASS Updates 0 · Setup check → HTTP GET: n8n public editor asks WEBHOOK_URL for rest/settings', () => {
+  assert.equal(node(WF0, 'HTTP GET: n8n public editor').parameters.url,
+    "={{ String($env.WEBHOOK_URL || '').trim().replace(/\\/*$/, '/') + 'rest/settings' }}");
+});
+
+test('HASS Updates 0 · Setup check → HTTP POST: HA setup template looks for the helpers and the automation of the package', () => {
+  const template = JSON.parse(node(WF0, 'HTTP POST: HA setup template').parameters.jsonBody).template;
+  const asked = /\{% set ids = \[([^\]]*)\] %\}/.exec(template)[1].split(',').map(s => s.trim().replace(/^'|'$/g, '')).sort();
+  const section = /^input_datetime:\n([\s\S]*?)(?=^\S)/m.exec(PACKAGE)[1];
+  const helpers = [...section.matchAll(/^ {2}(\w+):$/gm)].map(m => `input_datetime.${m[1]}`).sort();
+  assert.deepEqual(asked, helpers);
+  const automation = /^ {2}- id: (\w+)$/m.exec(PACKAGE)[1];
+  assert.ok(template.includes(`selectattr('attributes.id', 'eq', '${automation}')`), automation);
+});
+
+// The schedules of CLAUDE.md, the guide and the silence limits of the package (tests/contracts/ha-package.test.js).
+test('the schedules: WF1 21:00, WF2 21:30, WF4 every 20 minutes, WF5 on the 1st at 22:00', () => {
+  const rule = (file) => loadWorkflow(file).nodes.find(n => n.type === 'n8n-nodes-base.scheduleTrigger').parameters.rule.interval;
+  assert.deepEqual(rule('hass-updates-1.json'), [{ triggerAtHour: 21 }]);
+  assert.deepEqual(rule('hass-updates-2.json'), [{ triggerAtHour: 21, triggerAtMinute: 30 }]);
+  assert.deepEqual(rule('hass-updates-4.json'), [{ field: 'minutes', minutesInterval: 20 }]);
+  // triggerAtDayOfMonth 1 is the default, which the UI strips (CLAUDE.md "Data Table filter via MCP")
+  const audit = rule('hass-updates-5.json');
+  assert.deepEqual(audit.map(({ triggerAtDayOfMonth, ...r }) => r), [{ field: 'months', triggerAtHour: 22 }]);
+  assert.ok([undefined, 1].includes(audit[0].triggerAtDayOfMonth));
+});
+
+test('the verdict schema the model gets allows exactly the values Code: validate verdict accepts', () => {
+  const schema = JSON.parse(node(WF2, 'Parser: verdict schema').parameters.inputSchema);
+  const code = node(WF2, 'Code: validate verdict').parameters.jsCode;
+  const list = (name) => JSON.parse(new RegExp(`const ${name}\\s*=\\s*(\\[[^\\]]*\\])`).exec(code)[1].replace(/'/g, '"'));
+  assert.deepEqual(schema.properties.verdict.enum, list('VERDICTS'));
+  assert.deepEqual([...schema.properties.confidence.enum].sort(), [...list('CONFIDENCES')].sort());
+  assert.deepEqual([...schema.properties.risk.enum].sort(), [...list('RISKS')].sort());
+});
+
+// Every message the agent sends: the field its Code node builds, and HTML only where that node escapes for HTML.
+// Callback answers (resource callback) carry no text field of their own here.
+const MESSAGES = {
+  'HASS Updates 0 · Setup check → Telegram: send report': ['={{ $json.text }}', undefined],
+  'HASS Updates 2 · AI verdict → Telegram: send verdict': ['={{ $json._tg.text }}', 'HTML'],
+  'HASS Updates 2 · AI verdict → Telegram: webhook alert': ['={{ $json.text }}', undefined],
+  'HASS Updates 2 · AI verdict → Telegram: hardware alert': ['={{ $json.text }}', undefined],
+  'HASS Updates 3 · Verdict buttons → Telegram: press lost': ["={{ $('Code: build reply').first().json.lostText }}", undefined],
+  'HASS Updates 4 · Install and verify → Telegram: send result': ['={{ $json.text }}', 'HTML'],
+  'HASS Updates 4 · Install and verify → Telegram: send done': ['={{ $json.text }}', 'HTML'],
+  'HASS Updates 5 · Monthly audit → Telegram: audit digest': ["={{ $('Code: build digest').first().json.Digest }}", 'HTML'],
+  'Global Error Handler → Send a text message': [null, 'HTML'],   // its text is rendered in error-handler.test.js
+};
+
+test('every Telegram message sends the text its Code node built, in the parse mode that text is made for', () => {
+  const seen = [];
+  for (const file of ['hass-updates-0.json', 'hass-updates-1.json', 'hass-updates-2.json', 'hass-updates-3.json',
+    'hass-updates-4.json', 'hass-updates-5.json', 'global-error-handler.json']) {
+    const wf = loadWorkflow(file);
+    for (const n of wf.nodes.filter(x => x.type === 'n8n-nodes-base.telegram' && (x.parameters.resource || 'message') === 'message')) {
+      const at = `${wf.name} → ${n.name}`;
+      seen.push(at);
+      assert.ok(MESSAGES[at], `${at} is listed here`);
+      const [text, mode] = MESSAGES[at];
+      if (text !== null) assert.equal(n.parameters.text, text, at);
+      assert.equal((n.parameters.additionalFields || {}).parse_mode, mode, at);
+    }
+  }
+  assert.deepEqual(seen.sort(), Object.keys(MESSAGES).sort());
+  // The correction of a lost press answers the message it corrects.
+  assert.equal(node(WF3, 'Telegram: press lost').parameters.additionalFields.reply_to_message_id,
+    "={{ $('Code: build reply').first().json.telegramBody.message_id }}");
 });

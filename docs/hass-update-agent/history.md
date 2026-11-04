@@ -653,6 +653,17 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     WF2 and a warning in WF0 that the press may be lost: it happens only when a press was in flight, so it stays rare.
     `history.md` keeps its name
     (owner, 03.11): WF5 and WF0 read it by path.
+    The tests (03.11, items 22, 24, 26–30): `tests/n8n-flow.js` runs a workflow from one node onwards — Code nodes
+    through the harness, IF and Switch from their conditions, everything outside n8n from pins, branches in canvas
+    order — and each workflow has `flow.test.js` for its routes. Contract tests pin the Data Table mappings, what the
+    setup check asks, the schedules and the verdict schema against the validator; the templates of the HA package are
+    rendered with Jinja2 (CI installs it); the version delta of WF1 has a table of pairs per class; `--check` of
+    `normalize-export.js` is tested field by field. The same mutation sweep as in the review, survivors before → after:
+    connections 121/143 → 0/146, IF 25/26 → 0/28, Switch 12/12 → 0/12, table mappings 48/92 → 0/92, schedules 4/4 →
+    0/4, Telegram parameters 8/23 → 0/26; left for later: onError 26/45, HTTP URLs and bodies 47/60, credentials
+    20/31, retries 8/10, executionOrder (the flow runner knows only v1). Found on the way, open: HASS Updates 5 · Monthly audit →
+    `Table: get verdicts` and `Table: get updates` have no Always Output Data, so on an instance without a single
+    verdict the audit ends quietly, without a digest.
     Evidence: the labels are the frontend strings of HA 2026.10.4 (`hass_frontend/static/translations`), not a screen;
     no "add-on" is left in the settings strings. A check on a clean install is open.
 

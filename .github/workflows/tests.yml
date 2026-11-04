@@ -16,4 +16,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      # tests/contracts/ha-package-render.test.js renders the templates of the HA package with Jinja2.
+      - run: python3 -m pip install --user jinja2==3.1.6
       - run: node --test "tests/**/*.test.js"
+        env:
+          HASS_REQUIRE_JINJA: '1'

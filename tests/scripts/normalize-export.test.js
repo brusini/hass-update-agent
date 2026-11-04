@@ -105,6 +105,43 @@ test('--check --public compares the live workflow with the public file: the ids 
   assert.equal(check(live(), outPath).status, 1);
 });
 
+// Rule 7 of CLAUDE.md rests on --check: each field it compares must show a change, and what it ignores must not
+// (mutation review of 30.10, history §8 item 87).
+test('--check sees a change of the version, a node, a connection, a setting, the name and the activity', () => {
+  const { outPath } = run(live());
+  assert.equal(check(live(), outPath).status, 0);
+  const changes = {
+    versionId: w => { w.versionId = '00000000-0000-4000-8000-000000000000'; },
+    'a node parameter': w => { w.nodes[1].parameters.text = 'y'; },
+    'a node setting': w => { w.nodes[1].onError = 'continueRegularOutput'; },
+    'a node removed': w => { w.nodes.pop(); },
+    'a connection': w => { w.connections['Trigger: button press'].main[0] = []; },
+    'a setting': w => { w.settings.executionOrder = 'v0'; },
+    'the name': w => { w.name = 'HASS Updates 9 · Another'; },
+    'the activity': w => { w.active = !w.active; },
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    const w = live();
+    change(w);
+    const r = check(w, outPath);
+    assert.equal(r.status, 1, `${what}: ${r.stdout}`);
+  }
+});
+
+test('--check ignores what is no change: the order of nodes and of keys, meta, tags, pin data, the scopes', () => {
+  const { outPath } = run(live());
+  const w = live();
+  w.nodes.reverse();
+  w.connections = Object.fromEntries(Object.entries(w.connections).reverse());
+  w.nodes[0] = Object.fromEntries(Object.entries(w.nodes[0]).reverse());
+  w.meta = { other: true };
+  w.tags = [{ name: 'x' }];
+  w.pinData = { 'Trigger: button press': [{ json: {} }] };
+  w.scopes = ['workflow:update'];
+  const r = check(w, outPath);
+  assert.equal(r.status, 0, r.stdout);
+});
+
 test('the flags may come in any order, an unknown one is a usage error', () => {
   const { outPath } = run(live(), '--public');
   const rawPath = path.join(dir, 'raw-order.json');

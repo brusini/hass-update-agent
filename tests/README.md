@@ -13,6 +13,10 @@ node --test "tests/**/*.test.js"
 
 To run one file, pass its path, for example `node --test tests/hass-updates-4/plan-run.test.js`.
 
+`ha-package-render.test.js` renders the templates of the Home Assistant package with Python and Jinja2
+(`pip install jinja2`). Without them its tests are skipped here; CI installs Jinja2 and sets `HASS_REQUIRE_JINJA`, so
+there they run or fail.
+
 CI (`.github/workflows/tests.yml`) runs the same command on every pull request and on `main`. Run the tests yourself
 before you commit too: after you change a Code node in n8n, export the workflow to `workflows/` first, because the
 tests read the code from there.
@@ -22,7 +26,8 @@ tests read the code from there.
 | Path | What it holds |
 |---|---|
 | `tests/n8n-code-harness.js` | Runs the code of one Code node outside n8n (see below). |
-| `tests/hass-updates-<n>/` | The tests of HASS Updates *n*: one test file per Code node, `fixtures.js` with the shared inputs, and `coverage.test.js`. |
+| `tests/n8n-flow.js` | Runs a workflow from one node onwards: the routes between the nodes (see below). |
+| `tests/hass-updates-<n>/` | The tests of HASS Updates *n*: one test file per Code node, `flow.test.js` for the routes, `fixtures.js` with the shared inputs, and `coverage.test.js`. |
 | `tests/contracts/` | What a test of one node can't see: the contracts between the workflows and the checks of the exports. |
 | `tests/scripts/` | `scripts/create-tables.js` against a fake n8n API, `deploy/data-tables.json` against the columns the workflows write, and `scripts/normalize-export.js`, with what `--public` leaves out. |
 
@@ -75,6 +80,30 @@ The harness emulates the parts of the Code node API that the workflows use:
 
 `runCode()` returns the output items, the lines the code logged, and the static and custom data after the run.
 
+## How a flow runs here
+
+A test of one Code node can't see what lies between the nodes: an IF whose branches are swapped, a connection that
+leads elsewhere, a branch that runs before the one it depends on. `runFlow()` in `tests/n8n-flow.js` runs the export
+from one node onwards:
+
+- Code nodes run through `runCode()`, and `$('<node>')` gets what the nodes before them returned.
+- IF and Switch are evaluated from their conditions in the export.
+- Every other node — HTTP Request, Data Table, Telegram, the AI nodes — answers from `pins`, as a pinned node does in a
+  test run of n8n. A node without a pin stops the run with an error, so a test names every outside call it expects.
+- The branches of one output run top to bottom by canvas position, as n8n runs them.
+
+```js
+const r = await runFlow({ workflow: WF, start: 'Trigger: button press', env: ENV, now: NOW, pins: {
+  'Trigger: button press': [press()],
+  'Table: get row': [row()],
+  // … every node outside n8n that the run reaches
+} });
+r.ran('Table: write decision');   // true or false
+r.order;                          // the nodes in the order they ran
+r.output('Code: build reply');    // the items a node returned
+r.failed;                         // the message of a Stop and Error node, or null
+```
+
 ## Rules
 
 - **Every Code node has a test file.** `coverage.test.js` of each workflow lists its Code nodes and fails when one is
@@ -95,6 +124,9 @@ The harness emulates the parts of the Code node API that the workflows use:
 | `lint.test.js` | The exports: `$('<node>')` references, expression syntax, raw `{{` only in the WF1 classify template, the `HassUpdates` write nodes, Switch rules against the actions the code emits, no secrets, no table or project IDs, HA calls through the Supervisor proxy, no sandbox-missing globals in Code nodes, no HTTP Request node asking the Supervisor about an add-on. |
 | `addon-info.test.js` | `Code: read addon info` (HASS Updates 2 and 4) passes on only the fields the workflows use, never the add-on options. |
 | `ha-package.test.js` | `ha/packages/hass_update_agent.yaml` has the helpers the workflows stamp, with settings that match how often they run. |
+| `ha-package-render.test.js` | The templates of the silence automation, rendered with Jinja2: fresh stamps, a silent workflow, a stamp never set, the once-a-day push. |
+| `key-parameters.test.js` | Parameters that decide a run and that no test of a Code node sees: the install call, error workflows, the edges of Global Error Handler, the trigger and the table filters of HASS Updates 3, what the setup check asks, the schedules, the verdict schema against the validator. |
+| `table-mappings.test.js` | Every Data Table write copies the field of the same name into a column of its table; the logs write every column. |
 | `locales.test.js` | The message catalogues in `locales/`, that every `Code: pick locale` is the current build, and how the node picks a language. |
 | `docs.test.js` | The reference docs name no versions or test counts, and no Code node names a credential that step 4 of `docs/hass-update-agent/deploy.md` doesn't create. |
 

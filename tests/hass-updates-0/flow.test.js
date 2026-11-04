@@ -1,0 +1,42 @@
+'use strict';
+// HASS Updates 0 · Setup check from the button to the end: every check node runs once in the chain, the report goes to
+// Telegram before the alert test, and the run ends green only when every check passed (tests/n8n-flow.js).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { runFlow } = require('../n8n-flow');
+const { WF, NOW, ENV, answers, httpError } = require('./fixtures');
+
+const CHECKS = ['Table: create HassUpdates', 'Table: create HassVerdicts', 'Table: create HassAudits', 'HTTP GET: HA config',
+  'HTTP POST: HA setup template', 'HTTP GET: HA core log', 'HTTP GET: GitHub rate limit', 'HTTP GET: GitHub docs',
+  'HTTP GET: Anthropic models', 'HTTP GET: Telegram get me', 'HTTP GET: Telegram webhook info', 'HTTP GET: n8n public editor'];
+
+function flow(over = {}) {
+  const a = answers(over);
+  const pins = Object.fromEntries(Object.entries(a).map(([k, v]) => [k, [v]]));
+  pins['Trigger: run by hand'] = [{}];
+  return runFlow({ workflow: WF, start: 'Trigger: run by hand', pins, env: ENV, now: NOW });
+}
+
+test('a healthy instance: every check in its place, the report before the alert test, green at the end', async () => {
+  const r = await flow();
+  assert.equal(r.failed, null);
+  const at = (n) => r.order.indexOf(n);
+  for (const c of CHECKS) assert.ok(at(c) >= 0 && at(c) < at('Code: build report'), c);
+  assert.ok(at('Code: check environment') < at('Table: create HassUpdates'));
+  assert.ok(at('Code: build report') < at('Telegram: send report'));
+  assert.ok(at('Telegram: send report') < at('Code: build alert test'));
+  assert.ok(at('Execute: alert test') < at('Code: final report'));
+  assert.ok(r.ran('Skip: setup complete'));
+  assert.ok(!r.ran('Fail: setup gaps'));
+});
+
+test('a gap: the run ends red at Fail: setup gaps with the failed check in its message', async () => {
+  const r = await flow({ 'HTTP GET: Anthropic models': httpError('401 - {"error":{"type":"authentication_error"}}', '401') });
+  assert.match(r.failed, /^Fail: setup gaps: .*Anthropic/s);
+  assert.ok(!r.ran('Skip: setup complete'));
+});
+
+test('the test alert did not arrive: red, although every check before passed', async () => {
+  const r = await flow({ 'Execute: alert test': httpError('Workflow does not exist') });
+  assert.match(r.failed, /^Fail: setup gaps/);
+});

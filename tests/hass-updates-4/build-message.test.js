@@ -189,10 +189,16 @@ test('wiring: done messages go through Telegram: send done with the button, the 
   assert.equal(done.parameters.replyMarkup, 'inlineKeyboard');
   assert.deepEqual(done.parameters.inlineKeyboard.rows[0].row.buttons,
     [{ text: '={{ $json.problemLabel }}', additionalFields: { callback_data: '={{ $json.rowId }}:problem' } }]);
-  for (const k of ['chatId', 'text', 'additionalFields']) assert.deepEqual(done.parameters[k], result.parameters[k], k);
-  assert.equal(done.retryOnFail, result.retryOnFail);
-  assert.equal(done.waitBetweenTries, result.waitBetweenTries);
-  assert.deepEqual(done.credentials, result.credentials);
+  // Both sends, pinned to what they must be: comparing one with the other passes when both change alike.
+  for (const send of [done, result]) {
+    assert.equal(send.parameters.chatId, '={{ $env.HASS_UPDATES_CHAT_ID }}', send.name);
+    assert.equal(send.parameters.text, '={{ $json.text }}', send.name);
+    assert.deepEqual(send.parameters.additionalFields, { appendAttribution: false, disable_web_page_preview: true,
+      parse_mode: 'HTML', reply_to_message_id: '={{ $json.replyTo }}' }, send.name);
+    assert.equal(send.retryOnFail, true, send.name);
+    assert.equal(send.waitBetweenTries, 5000, send.name);
+    assert.deepEqual(Object.values(send.credentials).map(c => c.name), ['Updates Bot'], send.name);
+  }
 });
 
 test('the Problem button is labelled by Code: build message from the catalogue', async () => {

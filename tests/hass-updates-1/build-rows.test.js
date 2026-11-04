@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runCode } = require('../n8n-code-harness');
-const { WF, NOW, CORE, classify, state, states, addonIcon } = require('./fixtures');
+const { WF, NOW, CORE, OS, SUPERVISOR, classify, state, states, addonIcon } = require('./fixtures');
 
 const build = (input = states(), cls = classify()) => runCode({
   workflow: WF, node: 'Code: build rows', input, refs: { 'HTTP POST: HA classify entities': [cls] }, now: NOW,
@@ -70,6 +70,34 @@ test('version delta: calver for core, semver for the rest', async () => {
   assert.equal(r[CORE].SemverDelta, 'major');                        // 2026.6 → 2026.9: three monthly releases
   assert.equal(r['update.glances_update'].SemverDelta, 'minor');
   assert.equal(r['update.n8n_update'].SemverDelta, 'patch');
+});
+
+// SemverDelta decides whether a row may take the shortcut of HASS Updates 2. Several pairs give a different answer
+// under the other rule, so a class that changes its rule shows (mutation review of 30.10, history §8 item 87).
+test('version delta per class: each pair, and which rule decides it', async () => {
+  const cases = [
+    // core and supervisor: YEAR.MONTH.patch, two or more monthly releases are major
+    [CORE, '2026.9.1', '2026.9.3', 'patch'],
+    [CORE, '2026.9.3', '2026.9.3', 'same'],
+    [CORE, '2026.9.3', '2026.10.0', 'minor'],
+    [CORE, '2026.8.3', '2026.10.0', 'major'],          // semver would say minor
+    [CORE, '2025.12.4', '2026.1.0', 'minor'],          // across the new year: one month; semver would say major
+    [CORE, 'dev', '2026.10.0', 'unknown'],
+    [SUPERVISOR, '2026.08.0', '2026.10.2', 'major'],   // semver would say minor
+    [SUPERVISOR, '2026.09.1', '2026.10.0', 'minor'],
+    // every other class: semver
+    ['update.glances_update', '0.22.0', '0.24.0', 'minor'],   // calver would say major
+    ['update.glances_update', '1.9.3', '2.0.0', 'major'],
+    ['update.glances_update', '1.2.3', '1.2.3', 'same'],
+    ['update.glances_update', '1.2', '1.2.1', 'patch'],        // missing parts count as 0
+    ['update.glances_update', 'latest', '1.0.0', 'unknown'],
+    [OS, '16.2', '16.3', 'minor'],
+    ['update.sonoff_lan_update', 'v3.12.2', 'v3.13.1', 'minor'],
+  ];
+  for (const [entity, from, to, delta] of cases) {
+    const r = await rowsOf([state(entity, { installed_version: from, latest_version: to })]);
+    assert.equal(r[entity].SemverDelta, delta, `${entity}: ${from} → ${to}`);
+  }
 });
 
 test('internal fields and the backup flag', async () => {
