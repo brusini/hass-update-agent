@@ -7,18 +7,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { render: renderSteps, skip } = require('./ha-jinja');
 
 const PACKAGE = fs.readFileSync(path.join(__dirname, '..', '..', 'ha', 'packages', 'hass_update_agent.yaml'), 'utf8')
   .replace(/\r\n/g, '\n');
-const RENDER = path.join(__dirname, 'ha-template.py');
-
-// On Windows `python3` is often the Microsoft Store stub, which can hang instead of failing: ask `python` and `py` there.
-const CANDIDATES = process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python'];
-const PYTHON = CANDIDATES.find(p => spawnSync(p, ['-c', 'import jinja2'],
-  { encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'pipe'] }).status === 0);
-const skip = PYTHON ? false : 'python with jinja2 is not installed';
-if (!PYTHON && process.env.HASS_REQUIRE_JINJA) throw new Error('HASS_REQUIRE_JINJA is set, but python with jinja2 is missing');
 
 // A folded variable (`name: >-` and the lines indented below it) or a quoted one-liner.
 function variable(name) {
@@ -41,10 +33,7 @@ function render(stamps, notify = '') {
   for (const [entity, s] of Object.entries(stamps)) if (s) states[entity] = s;
   const steps = [['silent', variable('silent')], ['push', variable('push')], ['notify_action', variable('notify_action')],
     ['notify_now', conditions[0]], ['push_now', conditions[1]]];
-  const r = spawnSync(PYTHON, [RENDER], { input: JSON.stringify({ now: new Date(NOW).toISOString(), states,
-    vars: { checks: CHECKS }, steps }), encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stderr);
-  return JSON.parse(r.stdout);
+  return renderSteps({ now: new Date(NOW).toISOString(), states, vars: { checks: CHECKS }, steps });
 }
 const POLL = 'input_datetime.hass_updates_last_poll';
 const EVALUATE = 'input_datetime.hass_updates_last_evaluate';

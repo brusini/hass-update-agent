@@ -8,6 +8,7 @@ const { WF, NOW, ENV, press, row } = require('./fixtures');
 
 function flow({ data = '2925:install', chatId, read = row(), written, reread }) {
   const calls = [];
+  const keyboards = [];
   const pins = {
     'Trigger: button press': [press({ data, ...(chatId ? { chatId } : {}) })],
     'Telegram: answer unknown': (items) => { calls.push('answer unknown'); return [{ ok: true, result: true }]; },
@@ -15,10 +16,14 @@ function flow({ data = '2925:install', chatId, read = row(), written, reread }) 
     'Table: get row': read ? [read] : [],
     'Table: write decision': (items) => { calls.push(`write ${items[0].Status}`); return written === undefined ? [row({ Status: items[0].Status })] : written; },
     'Table: reread row': reread ? [reread] : [],
-    'HTTP POST: Telegram remove buttons': [{ ok: true, result: { message_id: 14 } }],
+    // What Telegram receives: the body the POST would send.
+    'HTTP POST: Telegram remove buttons': (items, run) => {
+      keyboards.push(JSON.parse(run.param('HTTP POST: Telegram remove buttons', 'jsonBody', items[0])));
+      return [{ ok: true, result: { message_id: 14 } }];
+    },
     'Telegram: press lost': (items, run) => { calls.push('press lost'); return [{ ok: true, result: { message_id: 15 } }]; },
   };
-  return runFlow({ workflow: WF, start: 'Trigger: button press', pins, env: ENV, now: NOW }).then(r => ({ ...r, calls }));
+  return runFlow({ workflow: WF, start: 'Trigger: button press', pins, env: ENV, now: NOW }).then(r => ({ ...r, calls, keyboards }));
 }
 const keyboard = (r) => r.output('Code: build reply')[0].telegramBody.reply_markup.inline_keyboard.flat().map(b => b.callback_data);
 
@@ -35,6 +40,11 @@ test('Install: answered, then written, then the row is read again and Cancel sta
   assert.equal(r.calls.length, 2);
   assert.match(r.calls[0], /^answer: Approved for install/);
   assert.equal(r.calls[1], 'write approved');
+  // The keyboard of the message that was pressed, in its chat, now with Cancel only.
+  assert.equal(r.keyboards.length, 1);
+  const [sent] = r.keyboards;
+  assert.deepEqual({ chat: String(sent.chat_id), message: sent.message_id }, { chat: '100000001', message: 14 });
+  assert.deepEqual(sent.reply_markup.inline_keyboard.flat().map(b => b.callback_data), ['2925:cancel']);
   const at = (n) => r.order.indexOf(n);
   assert.ok(at('Telegram: answer press') < at('Table: write decision'));
   assert.ok(at('Table: write decision') < at('Table: reread row'));

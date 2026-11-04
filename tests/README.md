@@ -13,9 +13,9 @@ node --test "tests/**/*.test.js"
 
 To run one file, pass its path, for example `node --test tests/hass-updates-4/plan-run.test.js`.
 
-`ha-package-render.test.js` renders the templates of the Home Assistant package with Python and Jinja2
-(`pip install jinja2`). Without them its tests are skipped here; CI installs Jinja2 and sets `HASS_REQUIRE_JINJA`, so
-there they run or fail.
+`ha-package-render.test.js` and `hass-updates-1/classify-template.test.js` render Home Assistant templates with Python
+and Jinja2 (`pip install jinja2`), through `contracts/ha-jinja.js`. Without them these tests are skipped here; CI
+installs Jinja2 and sets `HASS_REQUIRE_JINJA`, so there they run or fail.
 
 CI (`.github/workflows/tests.yml`) runs the same command on every pull request and on `main`. Run the tests yourself
 before you commit too: after you change a Code node in n8n, export the workflow to `workflows/` first, because the
@@ -90,6 +90,10 @@ from one node onwards:
 - IF and Switch are evaluated from their conditions in the export.
 - Every other node — HTTP Request, Data Table, Telegram, the AI nodes — answers from `pins`, as a pinned node does in a
   test run of n8n. A node without a pin stops the run with an error, so a test names every outside call it expects.
+- A pinned answer with `error` is a failed call: it stops the run unless the node continues on error, as in n8n, and
+  goes to the error output where the node has one. A pin given as a function gets the items and the run, and
+  `run.param(node, key, item)` evaluates a parameter of that node, such as the body or the address it would send.
+- Always Output Data and Execute Once work as in n8n. A Loop goes on only while its branch brings the items back.
 - The branches of one output run top to bottom by canvas position, as n8n runs them.
 
 ```js
@@ -125,7 +129,8 @@ r.failed;                         // the message of a Stop and Error node, or nu
 | `addon-info.test.js` | `Code: read addon info` (HASS Updates 2 and 4) passes on only the fields the workflows use, never the add-on options. |
 | `ha-package.test.js` | `ha/packages/hass_update_agent.yaml` has the helpers the workflows stamp, with settings that match how often they run. |
 | `ha-package-render.test.js` | The templates of the silence automation, rendered with Jinja2: fresh stamps, a silent workflow, a stamp never set, the once-a-day push. |
-| `key-parameters.test.js` | Parameters that decide a run and that no test of a Code node sees: the install call, error workflows, the edges of Global Error Handler, the trigger and the table filters of HASS Updates 3, what the setup check asks, the schedules, the verdict schema against the validator. |
+| `outside-calls.test.js` | Every call outside n8n: the method, the address and the timeout of each HTTP node; the credential of the guide for each service; the messages and run-stopping GitHub reads of an unattended run tried three times. |
+| `key-parameters.test.js` | Parameters that decide a run and that no test of a Code node sees: the install call, error workflows, the edges of Global Error Handler, the trigger and the table filters of HASS Updates 3, what the setup check asks, the schedules, the verdict schema against the validator, execution order v1. |
 | `table-mappings.test.js` | Every Data Table write copies the field of the same name into a column of its table; the logs write every column. |
 | `locales.test.js` | The message catalogues in `locales/`, that every `Code: pick locale` is the current build, and how the node picks a language. |
 | `docs.test.js` | The reference docs name no versions or test counts, and no Code node names a credential that step 4 of `docs/hass-update-agent/deploy.md` doesn't create. |

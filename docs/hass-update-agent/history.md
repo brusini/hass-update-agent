@@ -660,8 +660,17 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     rendered with Jinja2 (CI installs it); the version delta of WF1 has a table of pairs per class; `--check` of
     `normalize-export.js` is tested field by field. The same mutation sweep as in the review, survivors before → after:
     connections 121/143 → 0/146, IF 25/26 → 0/28, Switch 12/12 → 0/12, table mappings 48/92 → 0/92, schedules 4/4 →
-    0/4, Telegram parameters 8/23 → 0/26; left for later: onError 26/45, HTTP URLs and bodies 47/60, credentials
-    20/31, retries 8/10, executionOrder (the flow runner knows only v1). Found on the way, fixed 04.11: HASS Updates 5 · Monthly audit →
+    0/4, Telegram parameters 8/23 → 0/26. The rest followed on 04.11: `outside-calls.test.js` holds the address and
+    timeout of every HTTP call, the credential of the guide for each service and the retries of an unattended run;
+    the flow tests let each service fail in turn (a failed check is one gap of the setup report, GitHub down still
+    gives a verdict, HA down costs the installer one run, a lost audit row fails WF5 after the digest) and read the
+    bodies HA and Telegram get; the classify template of WF1 is rendered with Jinja2; every workflow must run v1.
+    The flow runner now ends a loop whose branch brings nothing back, as n8n does, which showed that the Always
+    Output Data of WF2 `Table: write verdict` keeps the other rows of the evening going after a lost write. Survivors
+    before → after: onError 26/45 → 0/45, HTTP URLs and bodies 47/60 → 0/60, credentials 20/31 → 0/31, retries 8/10
+    → 0/10, Always Output Data and Execute Once 8/16 → 2/18, execution order 7/7 → 0/7; of 498 mutants 4 survive,
+    and none of them changes a run (WF2 `Table: get all` on an empty table, WF5 `HTTP GET: GitHub history doc` after
+    a node that runs once, the match type of the one-condition filters of WF3). Found on the way, fixed 04.11: HASS Updates 5 · Monthly audit →
     `Table: get verdicts` and `Table: get updates` had no Always Output Data, so on an instance without a single
     verdict the audit ended green at the first empty table, without a digest or a `HassAudits` row. Both have it now;
     `Code: build audit facts` already dropped rows without an `id`, and a flow test runs the audit on empty tables.

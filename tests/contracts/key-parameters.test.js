@@ -84,6 +84,15 @@ test('HASS Updates 1 to 5 report their errors to Global Error Handler; the setup
   assert.equal(loadWorkflow('hass-updates-0.json').settings.errorWorkflow, undefined);
 });
 
+// v1 runs one branch to its end before the next, top to bottom on the canvas: the sticky notes that ask for an order
+// and the flow tests (tests/n8n-flow.js) count on it. v0 runs the nodes breadth first.
+test('every workflow runs in execution order v1', () => {
+  for (const file of ['hass-updates-0.json', 'hass-updates-1.json', 'hass-updates-2.json', 'hass-updates-3.json',
+    'hass-updates-4.json', 'hass-updates-5.json', 'global-error-handler.json']) {
+    assert.equal(loadWorkflow(file).settings.executionOrder, 'v1', file);
+  }
+});
+
 test('Global Error Handler: both triggers lead to the message, and the message goes to the alert chat', () => {
   const error = GEH.nodes.find(n => n.type === 'n8n-nodes-base.errorTrigger');
   assert.ok(error);

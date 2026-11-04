@@ -1,7 +1,7 @@
 'use strict';
 // HASS Updates 4 · Install and verify from the schedule to the end: the timestamp branch first, then one install, a
-// lost race, an install that is not current any more, a quiet run, a verification, and an unknown action
-// (tests/n8n-flow.js).
+// lost race, an install that is not current any more, a quiet run, a verification, an unknown action, and the calls
+// to HA that may fail without costing the row (tests/n8n-flow.js).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runFlow } = require('../n8n-flow');
@@ -100,6 +100,52 @@ test('a verifying add-on that HA still installs: nothing is written, nothing is 
 
 test('the result write that matched nothing: no message about it', async () => {
   const r = await flow({ extra: { 'Table: write install result': (items) => [] } });
+  assert.ok(r.ran('Code: build message'));
+  assert.ok(r.ran('Skip: nothing to send'));
+  assert.ok(!r.calls.some(c => c.startsWith('send')));
+});
+
+// The calls to HA that may fail without stopping the run: each one costs at most this run, never the row.
+const down = (message = 'connect ECONNREFUSED') => [{ error: { message } }];
+const verifying = (extra) => ({ rows: [row({ Status: 'verifying', InstalledAt: STARTED })], extra: {
+  'HTTP GET: HA verify entity': [entity({ state: 'off', installed: '4.1.1' })],
+  'Code: read addon info': [addonInfo('started')],
+  'HTTP GET: HA addon log': [install(STARTED, { after: ['[11:40:25] INFO: Starting the Plex Media Server...'] })],
+  'HTTP GET: HA config': [haConfig({ version: '2026.9.4' })],
+  ...extra,
+} });
+
+test('HA does not take the timestamp: the install goes ahead', async () => {
+  const r = await flow({ extra: { 'HTTP POST: HA installer timestamp': down() } });
+  assert.equal(r.failed, null);
+  assert.deepEqual(r.calls.map(c => c.replace(/ \{.*$/, '')), ['busy rows', 'mark installing', 'install', 'install result verifying', 'send result']);
+});
+
+test('HA does not answer for the entity before the install: nothing is marked, the row waits for the next run', async () => {
+  const r = await flow({ extra: { 'HTTP GET: HA check entity': down() } });
+  assert.equal(r.failed, null);
+  assert.ok(r.ran('Skip: install not current'));
+  assert.ok(!r.ran('Table: mark installing'));
+  assert.ok(!r.ran('HTTP POST: HA update install'));
+});
+
+test('HA does not answer for the entity after the install: nothing is written, the next run looks again', async () => {
+  const r = await flow(verifying({ 'HTTP GET: HA verify entity': down() }));
+  assert.equal(r.failed, null);
+  assert.ok(r.ran('Skip: still installing'));
+  assert.ok(!r.calls.some(c => c.startsWith('verify result') || c.startsWith('send')));
+});
+
+test('the add-on log cannot be read: the update is done all the same, and the note says the log was not read', async () => {
+  const r = await flow(verifying({ 'HTTP GET: HA addon log': down('401 - Unauthorized') }));
+  assert.equal(r.failed, null);
+  assert.ok(r.calls.includes('verify result done'));
+  assert.match(JSON.stringify(r.output('Code: check verify')), /log: not read \(401 - Unauthorized\)/);
+  assert.ok(r.calls.includes('send done'));
+});
+
+test('the verify write that matched nothing: no message about it', async () => {
+  const r = await flow(verifying({ 'Table: write verify result': () => [] }));
   assert.ok(r.ran('Code: build message'));
   assert.ok(r.ran('Skip: nothing to send'));
   assert.ok(!r.calls.some(c => c.startsWith('send')));

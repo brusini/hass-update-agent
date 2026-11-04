@@ -1,6 +1,7 @@
 'use strict';
 // HASS Updates 0 · Setup check from the button to the end: every check node runs once in the chain, the report goes to
-// Telegram before the alert test, and the run ends green only when every check passed (tests/n8n-flow.js).
+// Telegram before the alert test, the run ends green only when every check passed, and a check whose service does not
+// answer is one gap of the report, not the end of the run (tests/n8n-flow.js).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runFlow } = require('../n8n-flow');
@@ -34,6 +35,18 @@ test('a gap: the run ends red at Fail: setup gaps with the failed check in its m
   const r = await flow({ 'HTTP GET: Anthropic models': httpError('401 - {"error":{"type":"authentication_error"}}', '401') });
   assert.match(r.failed, /^Fail: setup gaps: .*Anthropic/s);
   assert.ok(!r.ran('Skip: setup complete'));
+});
+
+// A check that fails is a gap to report, not the end of the check: every service down still gives the whole report.
+test('nothing answers: every check fails on its own, and the report names each gap', async () => {
+  const r = await flow(Object.fromEntries(CHECKS.map(c => [c, httpError('connect ECONNREFUSED')])));
+  for (const c of CHECKS) assert.ok(r.ran(c), c);
+  assert.ok(r.ran('Telegram: send report'));
+  // The public editor that does not answer counts as closed: every other check is a gap.
+  const gaps = r.failed.split('\n').filter(l => l.startsWith('• '));
+  assert.equal(gaps.length, CHECKS.length - 1, r.failed);
+  assert.ok(gaps.every(g => g.includes('connect ECONNREFUSED')), r.failed);
+  assert.match(r.failed, /^Fail: setup gaps: 11 checks failed/);
 });
 
 test('the test alert did not arrive: red, although every check before passed', async () => {

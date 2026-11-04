@@ -17,17 +17,25 @@ function flow(rows) {
     'HTTP POST: HA classify entities': [classify({ hassio: ['update.glances_update', 'update.hdd_tools_update', ...QUIET],
       hacs: [], slugs: [['update.glances_update', 'a0d7b954_glances'], ['update.hdd_tools_update', '7ad98f9c_hddtools']] })],
     'Table: get all': rows,
-    'HTTP GET: HA states': [
+    // Every row of the table is an item here; HA is asked once all the same.
+    'HTTP GET: HA states': (items) => { got.statesAsked = items.length; return [
       state('update.glances_update', { entity_picture: addonIcon('a0d7b954_glances'), installed_version: '0.22.0', latest_version: '0.23.0' }),
       state('update.hdd_tools_update', { installed_version: '2.1.0', latest_version: '2.1.0' }, 'off'),
       ...QUIET.map(e => state(e, { installed_version: '1.0.0', latest_version: '1.0.0' }, 'off')),
-    ],
+    ]; },
     'Table: insert new': echo('insert'),
     'Table: mark superseded': echo('supersede'),
     'Table: mark resolved': echo('resolve'),
     'Table: mark gone': echo('gone'),
-    'HTTP POST: HA poller timestamp': (items) => { got.timestamp = items; return [{ state: 'stamped' }]; },
-    'HTTP POST: HA poller heartbeat': (items) => { got.heartbeat = items; return [{ state: 'ok' }]; },
+    // What HA receives: the body each POST would send for its item.
+    'HTTP POST: HA poller timestamp': (items, run) => {
+      got.timestamp = items.map(i => JSON.parse(run.param('HTTP POST: HA poller timestamp', 'jsonBody', i)));
+      return [{ state: 'stamped' }];
+    },
+    'HTTP POST: HA poller heartbeat': (items, run) => {
+      got.heartbeat = items.map(i => JSON.parse(run.param('HTTP POST: HA poller heartbeat', 'jsonBody', i)));
+      return [{ state: 'ok' }];
+    },
   };
   return runFlow({ workflow: WF, start: 'Trigger: daily poll', pins, now: NOW }).then(r => ({ ...r, got }));
 }
@@ -43,11 +51,29 @@ test('every action reaches its table node, the heartbeat goes to HA, nothing fai
   assert.deepEqual(r.got.supersede.map(x => x._rowId), [1]);
   assert.deepEqual(r.got.resolve.map(x => x._rowId), [2]);
   assert.deepEqual(r.got.gone.map(x => x._rowId), [3]);
+  assert.equal(r.got.statesAsked, 1);
   assert.equal(r.got.timestamp.length, 1);
   assert.ok(r.ran('HTTP POST: HA poller heartbeat'));
   for (const s of ['Skip: row inserted', 'Skip: row superseded', 'Skip: row resolved', 'Skip: row gone', 'Skip: heartbeat sent']) {
     assert.ok(r.ran(s), s);
   }
+});
+
+// The package watches the helper and reads the sensor (ha/packages/hass_update_agent.yaml): the stamp says when the
+// poller last ran, the sensor what it found.
+test('HA gets the time of the poll in its helper, and the counts of this run in the poller sensor', async () => {
+  const r = await flow([tableRow({ id: 3, EntityId: 'update.removed_addon', UpdateClass: 'addon', Status: 'waiting' })]);
+  const [stamp] = r.got.timestamp;
+  assert.equal(stamp.entity_id, 'input_datetime.hass_updates_last_poll');
+  assert.ok(Number.isInteger(stamp.timestamp) && Math.abs(stamp.timestamp - Date.now() / 1000) < 60, String(stamp.timestamp));
+  const [beat] = r.got.heartbeat;
+  const last = r.output('Code: diff rows').at(-1);
+  assert.equal(beat.state, last.ts);
+  assert.equal(beat.state, NOW);
+  assert.equal(beat.attributes.device_class, 'timestamp');
+  assert.equal(beat.attributes.friendly_name, 'HASS updates poller');
+  assert.deepEqual({ inserted: beat.attributes.inserted, gone: beat.attributes.gone, tracked: beat.attributes.tracked },
+    { inserted: 1, gone: 1, tracked: 12 });
 });
 
 test('an empty table: the rows of HA are inserted, only the heartbeat besides', async () => {

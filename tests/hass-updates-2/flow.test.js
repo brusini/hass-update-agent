@@ -1,14 +1,15 @@
 'use strict';
 // HASS Updates 2 · AI verdict, the parts between the nodes: the branches that run first (the sticky notes ask for it),
 // the webhook alert, and one row through the loop — sent and written, a send that fails the run at the end, and a
-// model that gave no answer (tests/n8n-flow.js).
+// model that gave no answer; HA, the Supervisor, GitHub or Telegram not answering, and a verdict write that matched
+// nothing, none of which may cost the other rows their verdicts (tests/n8n-flow.js).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runFlow } = require('../n8n-flow');
 const { WF, NOW, row: tableRow, haState, addonInfo, httpError, ghRelease, ghReleases, ghRepo, ghSearch,
   loopRow, agentOutput, verdict, supOs, supHost, supHardware, supNetwork } = require('./fixtures');
 
-function start({ hardware = supHardware(), staticData = {} } = {}) {
+function start({ hardware = supHardware(), staticData = {}, over = {} } = {}) {
   const pins = {
     'Trigger: daily evaluate': [{}],
     'HTTP POST: HA evaluator timestamp': [{ state: 'stamped' }],
@@ -22,9 +23,11 @@ function start({ hardware = supHardware(), staticData = {} } = {}) {
     'HTTP GET: Supervisor network info': [supNetwork()],
     'Telegram: hardware alert': [{ ok: true }],
     'Table: get all': [],
+    ...over,
   };
   return runFlow({ workflow: WF, start: 'Trigger: daily evaluate', pins, now: NOW, staticData });
 }
+const down = (message = 'connect ECONNREFUSED') => [httpError(message)];
 
 test('the liveness and the hardware branches run before the rows are read', async () => {
   const r = await start();
@@ -47,6 +50,38 @@ test('a hardware change since the last run reaches Telegram: hardware alert', as
   assert.ok(second.ran('Telegram: hardware alert'));
 });
 
+// The checks before the rows only report: none of them may cost the evening its verdicts.
+test('HA, the Supervisor and Telegram down at the start: no branch stops the run, the rows are still read', async () => {
+  const r = await start({ over: {
+    'HTTP POST: HA evaluator timestamp': down(),
+    'HTTP GET: Telegram webhook info': down('getaddrinfo ENOTFOUND api.telegram.org'),
+    'Telegram: webhook alert': down('getaddrinfo ENOTFOUND api.telegram.org'),
+    'HTTP GET: HA config': down(),
+    'HTTP GET: Supervisor os info': down(),
+    'HTTP GET: Supervisor host info': down(),
+    'HTTP GET: Supervisor hardware info': down(),
+    'HTTP GET: Supervisor network info': down(),
+  } });
+  assert.equal(r.failed, null);
+  assert.match(r.output('Code: check webhook')[0].text, /getWebhookInfo failed: getaddrinfo ENOTFOUND/);
+  assert.ok(r.ran('Telegram: webhook alert'));
+  // Hardware that could not be read is no hardware change.
+  assert.deepEqual(r.output('Code: check hardware'), []);
+  assert.ok(!r.ran('Telegram: hardware alert'));
+  assert.ok(r.ran('Table: get all'));
+});
+
+test('a hardware alert that Telegram does not take: the rows are still read', async () => {
+  const staticData = {};
+  await start({ staticData });
+  const changed = supHardware();
+  changed.data.drives = [...changed.data.drives, { ...changed.data.drives[0], model: 'Another SSD', serial: 'X1', id: 'Another-SSD-X1' }];
+  const r = await start({ hardware: changed, staticData, over: { 'Telegram: hardware alert': down('Too Many Requests') } });
+  assert.equal(r.failed, null);
+  assert.ok(r.ran('Telegram: hardware alert'));
+  assert.ok(r.ran('Table: get all'));
+});
+
 // One row from the table to the loop: the checks before the verdict and the GitHub chain, in their order.
 const CHAIN = ['Code: aging gate', 'HTTP GET: HA read entity', 'Code: check entity', 'IF: row is fresh',
   'Code: read addon info', 'Code: resolve repo', 'IF: repo known', 'HTTP GET: GitHub release', 'HTTP GET: GitHub release v-tag',
@@ -54,7 +89,7 @@ const CHAIN = ['Code: aging gate', 'HTTP GET: HA read entity', 'Code: check enti
   'HTTP GET: GitHub repo meta', 'HTTP GET: GitHub search issues', 'Merge: repo branches', 'Code: build signals',
   'Loop: per row', 'AI: verdict agent'];
 
-function rowToLoop({ entity = haState(), info = addonInfo() } = {}) {
+function rowToLoop({ entity = haState(), info = addonInfo(), over = {} } = {}) {
   const pins = {
     'Table: get all': [tableRow()],
     'HTTP GET: HA read entity': [entity],
@@ -69,6 +104,7 @@ function rowToLoop({ entity = haState(), info = addonInfo() } = {}) {
     'Telegram: send verdict': [{ ok: true, result: { message_id: 41 } }],
     'Table: write verdict': [{ id: 2946 }],
     'Table: log verdict': [{ id: 1 }],
+    ...over,
   };
   const http = async () => ({ ...info, data: { ...info.data } });
   return runFlow({ workflow: WF, start: 'Table: get all', pins, now: NOW, http,
@@ -104,16 +140,49 @@ test('a row without a known repository skips the GitHub chain and still reaches 
   assert.ok(r.ran('AI: verdict agent'));
 });
 
-function row({ telegram = [{ ok: true, result: { message_id: 41 } }], agent = [agentOutput(verdict())] } = {}) {
+// GitHub only adds signals: without it the model decides on what HA knows.
+test('GitHub down for the whole row: every read fails on its own, and the model still gets the row', async () => {
+  const gitHub = ['HTTP GET: GitHub release', 'HTTP GET: GitHub release v-tag', 'HTTP GET: GitHub addon changelog',
+    'HTTP GET: GitHub releases', 'HTTP GET: HA blog post', 'HTTP GET: GitHub repo meta', 'HTTP GET: GitHub search issues'];
+  const r = await rowToLoop({ over: Object.fromEntries(gitHub.map(n => [n, down('getaddrinfo ENOTFOUND api.github.com')])) });
+  assert.equal(r.failed, null);
+  for (const n of gitHub) assert.ok(r.ran(n), n);
+  const s = r.output('Code: build signals')[0]._signals;
+  assert.equal(s.release_tag ?? null, null);
+  assert.ok(r.ran('AI: verdict agent'));
+});
+
+test('HA does not answer for the entity: the row ends at Skip: HA error, before any outside call', async () => {
+  const r = await rowToLoop({ over: { 'HTTP GET: HA read entity': down() } });
+  assert.equal(r.failed, null);
+  assert.ok(r.ran('Skip: HA error'));
+  assert.ok(!r.ran('Code: check entity'));
+  assert.ok(!r.ran('HTTP GET: GitHub release'));
+  assert.ok(!r.ran('AI: verdict agent'));
+});
+
+function row({ telegram = [{ ok: true, result: { message_id: 41 } }], agent = [agentOutput(verdict())], rows = [loopRow()],
+  write = (items) => [{ id: items[0]._rowId || 2946 }] } = {}) {
   const calls = [];
   const pins = {
     'AI: verdict agent': () => { calls.push('model'); return agent; },
     'Telegram: send verdict': () => { calls.push('send'); return telegram; },
-    'Table: write verdict': (items) => { calls.push(`write ${items[0].Status}`); return [{ id: items[0]._rowId || 2946 }]; },
+    'Table: write verdict': (items) => { calls.push(`write ${items[0].Status}`); return write(items); },
     'Table: log verdict': () => { calls.push('log'); return [{ id: 1 }]; },
   };
-  return runFlow({ workflow: WF, start: 'Loop: per row', input: [loopRow()], pins, now: NOW }).then(r => ({ ...r, calls }));
+  return runFlow({ workflow: WF, start: 'Loop: per row', input: rows, pins, now: NOW }).then(r => ({ ...r, calls }));
 }
+
+// The compare-and-set write matches nothing when a press changed the row meanwhile. The loop goes on only when an item
+// comes back to it, so the write answers with an empty item rather than none (Always Output Data).
+test('a verdict write that matched nothing: the loop still goes on to the next row', async () => {
+  const r = await row({ rows: [loopRow({ id: 2946 }), loopRow({ id: 2947 })],
+    write: (items) => (items[0]._rowId === 2946 ? [] : [{ id: items[0]._rowId }]) });
+  assert.equal(r.failed, null);
+  assert.equal(r.calls.filter(c => c === 'model').length, 2);
+  assert.equal(r.calls.filter(c => c.startsWith('write ')).length, 2);
+  assert.ok(r.ran('Skip: all sent'));
+});
 
 test('one row: the verdict is sent, written and logged, and the run ends at Skip: all sent', async () => {
   const r = await row();

@@ -5,7 +5,8 @@
 // - Code nodes run through the harness (n8n-code-harness.js), with $('<node>') answered by the nodes that ran before.
 // - IF and Switch are evaluated from their conditions in the export: the operators these workflows use.
 // - No Op passes its items on; Stop and Error ends the run with its message, as a failed run.
-// - Split in Batches (Loop) sends batches to its loop output until the items come back, then everything to done.
+// - Split in Batches (Loop) sends batches to its loop output until the items come back, then everything to done. A batch
+//   whose branch brings nothing back ends the loop there, as in n8n: no further batch, and done does not fire.
 // - Merge passes on what reaches it: in these workflows its inputs are the exclusive branches of an IF.
 // - Every other node (HTTP, Data Table, Telegram, the AI nodes) answers from `pins`, as a pinned node does in a test run
 //   of n8n: an array of items, or a function (items, run) → items. A node without a pin stops the run with an error, so
@@ -28,17 +29,19 @@ const STICKY = 'n8n-nodes-base.stickyNote';
 
 const wrap = (x) => (x && typeof x === 'object' && 'json' in x ? x : { json: x });
 
-// An n8n expression ("={{ … }}") evaluated with $json and $('<node>') of this run; a plain value as it is.
+// An n8n expression evaluated with $json and $('<node>') of this run: "={{ … }}" gives its value, a template such as
+// "=https://host/{{ … }}/path" the text with each {{ … }} filled in. A plain value stays as it is.
 function evaluate(value, json, run) {
   if (typeof value !== 'string' || !value.startsWith('=')) return value;
-  const m = /^=\{\{([\s\S]*)\}\}$/.exec(value.trim());
-  if (!m) throw new Error(`expression not supported here: ${value}`);
   const $ = (name) => {
     const items = run.output(name);
     return { first: () => items[0], last: () => items[items.length - 1], all: () => items, item: items[0] };
   };
-  return new Function('$json', '$', '$env', '$execution', `return (${m[1]});`)(json, $, run.env,
+  const js = (code) => new Function('$json', '$', '$env', '$execution', `return (${code});`)(json, $, run.env,
     { id: 'test-execution', mode: 'test' });
+  const whole = /^=\{\{([\s\S]*)\}\}$/.exec(value.trim());
+  if (whole && !whole[1].includes('{{')) return js(whole[1]);
+  return value.slice(1).replace(/\{\{([\s\S]*?)\}\}/g, (_, code) => String(js(code)));
 }
 
 // One condition of an IF or Switch (version 2+ filter), with n8n's loose or strict type validation.
@@ -178,14 +181,18 @@ async function runFlow({ workflow, start, input = [{}], pins = {}, before = {}, 
       const state = { returned: [] };
       loops.set(name, state);
       outputs.set(name, []);
-      for (let i = 0; i < inItems.length && !failed; i += size) {
+      // n8n runs the loop node again only when items reach its input; a branch that ends without them ends the loop.
+      let broken = false;
+      for (let i = 0; i < inItems.length && !failed && !broken; i += size) {
         const batch = inItems.slice(i, i + size);
+        const back = state.returned.length;
         outputs.set(name, batch);
         for (const t of targets(name, 1)) await execute(t, batch);
+        broken = state.returned.length === back;
       }
       loops.delete(name);
       outputs.set(name, state.returned);
-      if (!failed && !stop.includes(name)) for (const t of targets(name, 0)) await execute(t, state.returned);
+      if (!failed && !broken && !stop.includes(name)) for (const t of targets(name, 0)) await execute(t, state.returned);
       return;
     } else {
       throw new Error(`no pin for ${name} (${node.type})`);
