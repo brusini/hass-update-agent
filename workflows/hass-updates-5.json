@@ -59,7 +59,8 @@
         448,
         0
       ],
-      "executeOnce": true
+      "executeOnce": true,
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -79,7 +80,8 @@
         672,
         0
       ],
-      "executeOnce": true
+      "executeOnce": true,
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -724,7 +726,7 @@
     "errorWorkflow": "workflow-or-table-id-7",
     "binaryMode": "separate"
   },
-  "versionId": "4383dfea-68a4-4286-a8b9-f3d4baa9c47a",
+  "versionId": "0506bffa-e4eb-49e1-8ca5-7802e8224eeb",
   "meta": {
     "aiBuilderAssisted": true,
     "builderVariant": "mcp"

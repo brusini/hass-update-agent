@@ -44,8 +44,8 @@ Related: [`architecture.md`](architecture.md) §12 · [`wf2-evaluator.md`](wf2-e
 Trigger: monthly audit                       (1st, 22:00; a manual run uses the same trigger)
  → Code: pick locale                         (texts and output language, locales/README.md)
  → Table: get audits                         (HassAudits, all rows, Always Output Data)
- → Table: get verdicts                       (HassVerdicts, all rows, Execute Once)
- → Table: get updates                        (HassUpdates, all rows, Execute Once)
+ → Table: get verdicts                       (HassVerdicts, all rows, Execute Once, Always Output Data)
+ → Table: get updates                        (HassUpdates, all rows, Execute Once, Always Output Data)
  → HTTP GET: GitHub architecture doc         (main, raw, Execute Once, 3 tries 5 s apart)
  → HTTP GET: GitHub history doc              (same)
  → Code: build audit facts
@@ -70,6 +70,10 @@ production run.
   to the time of the run. The first audit starts one millisecond before the first log row (16.09). A manual run
   (`$execution.mode` is `test`) writes a `test` row and does not move the window; neither does a production run whose
   model call failed.
+- **A new instance:** before the first verdict the tables are empty. The three table reads still pass one empty item
+  on (Always Output Data), `Code: build audit facts` keeps only rows with an `id`, and the digest says there were no
+  cases; the next window starts at that run. Without the setting the run ended green at the first empty table, with
+  no digest and no row (§8 item 87 of the history).
 - **Case:** a `HassUpdates` row with at least one logged verdict, whose verdict or `updatedAt` falls in the window. A
   row decided or closed after its verdict month comes back in the next audit with its result. Rows without a verdict
   only feed `unjudged` (per entity and status, with the entity's auto-update flag).

@@ -661,9 +661,10 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     `normalize-export.js` is tested field by field. The same mutation sweep as in the review, survivors before → after:
     connections 121/143 → 0/146, IF 25/26 → 0/28, Switch 12/12 → 0/12, table mappings 48/92 → 0/92, schedules 4/4 →
     0/4, Telegram parameters 8/23 → 0/26; left for later: onError 26/45, HTTP URLs and bodies 47/60, credentials
-    20/31, retries 8/10, executionOrder (the flow runner knows only v1). Found on the way, open: HASS Updates 5 · Monthly audit →
-    `Table: get verdicts` and `Table: get updates` have no Always Output Data, so on an instance without a single
-    verdict the audit ends quietly, without a digest.
+    20/31, retries 8/10, executionOrder (the flow runner knows only v1). Found on the way, fixed 04.11: HASS Updates 5 · Monthly audit →
+    `Table: get verdicts` and `Table: get updates` had no Always Output Data, so on an instance without a single
+    verdict the audit ended green at the first empty table, without a digest or a `HassAudits` row. Both have it now;
+    `Code: build audit facts` already dropped rows without an `id`, and a flow test runs the audit on empty tables.
     Evidence: the labels are the frontend strings of HA 2026.10.4 (`hass_frontend/static/translations`), not a screen;
     no "add-on" is left in the settings strings. A check on a clean install is open.
 
@@ -732,3 +733,4 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 30.10.2026 | WF3, WF4 | WF3 answers the press before it writes, so a query id Telegram did not issue stops the run before the write (`Code: build answer`, `Code: restore plan`; an expired press is not applied either); WF4 takes 502, 503 and 504 of the Supervisor proxy as a dropped connection, every class (§8 item 86; mock runs 8486–8490) | WF3 `099e62bf`, WF4 `4282a9de` |
 | 30.10.2026 | WF0 | Any HTTP status at the public address counts as closed, so a proxy that answers 502 for everything but `/webhook/` no longer reads as "Not checked"; the guide takes a recipe for the UI of Nginx Proxy Manager (§8 item 86; live run 8476, mock run 8493) | — (run by hand; `2f9ab3ea`) |
 | 03.11.2026 | WF0, WF2–WF5 | Review of 30.10 (§8 item 87): WF3 draws the keyboard from the status the row has now (`Table: reread row`) and corrects a press that lost its write in the chat (`IF: press lost`, `Telegram: press lost`, new text `alert.press_lost`, so `Code: pick locale` changes in WF0 and WF2–WF5); after a delivery error with nothing waiting WF2 alerts and WF0 warns that the press may be lost; WF4 takes a timeout only when no HTTP answer came. The guide takes the labels of HA 2026.2 and later, `HASS_UPDATES_HA_URL` in step 3, a whole settings table and multi-factor authentication on the HA sign-in instead of 2FA in n8n, which needs a paid plan; tests of key parameters and of the orphan check of WF1 (mock runs 9360–9364) | WF0 — (run by hand; `08a26ee0`), WF2 `f090096a`, WF3 `714a6c61`, WF4 `48474330`, WF5 `4383dfea` |
+| 04.11.2026 | WF5 | `Table: get verdicts` and `Table: get updates` pass an empty table on (Always Output Data), so a new instance gets its first digest, with no cases, instead of a silent green run (§8 item 87) | WF5 `0506bffa` |
