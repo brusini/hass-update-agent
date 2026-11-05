@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runCode } = require('../n8n-code-harness');
-const { WF, NOW, row, coreRow } = require('./fixtures');
+const { WF, NOW, row, coreRow, osRow } = require('./fixtures');
 
 const plan = (rows, now = NOW, timezone) => runCode({ workflow: WF, node: 'Code: plan run', input: rows, now, timezone })
   .then(r => r.items);
@@ -45,7 +45,7 @@ test('the window is 10:00-19:59 in the time zone of n8n (Europe/Berlin in the te
 });
 
 test('approved rows of other classes wait', async () => {
-  for (const UpdateClass of ['os', 'supervisor', 'hacs']) {
+  for (const UpdateClass of ['supervisor', 'hacs']) {
     const out = await plan([row({ UpdateClass, EntityId: 'update.other' })]);
     assert.equal(out[0]._action, 'idle', UpdateClass);
     assert.match(out[0].reason, /none of an installable class/);
@@ -68,6 +68,42 @@ test('an approved core row is installed like an add-on: same window, oldest id f
   assert.equal((await plan([coreRow()], '2026-09-22T18:00:00.000Z'))[0]._action, 'idle');   // 20:00 CEST
   const both = await plan([row({ id: 2980 }), coreRow()]);
   assert.deepEqual(both.map(i => i.id), [2970]);
+});
+
+// ── OS (history §8 item 72) ──
+
+test('an approved OS row is installed like core: same window, one per run', async () => {
+  const out = await plan([osRow()]);
+  assert.deepEqual(out.map(i => [i._action, i.id]), [['install', 3005]]);
+  assert.equal((await plan([osRow()], '2026-09-22T18:00:00.000Z'))[0]._action, 'idle');   // 20:00 CEST
+});
+
+test('a new OS that waits for a reboot holds the lock and is verified on every run, at any hour', async () => {
+  for (const at of [NOW, '2026-09-22T23:40:00.000Z']) {
+    const out = await plan([row(), osRow({ Status: 'awaiting_reboot', InstalledAt: '2026-09-21T10:00:00.000Z' })], at);
+    assert.deepEqual(out.map(i => [i._action, i.id]), [['verify', 3005]], at);
+  }
+});
+
+// Core and OS restart HA or the host: one does not follow the other within a day (owner, 05.11).
+const ago = (hours) => new Date(Date.parse(NOW) - hours * 3600000).toISOString();
+
+test('an OS row waits a day after a core install, and core waits after an OS install; add-ons do not', async () => {
+  const coreDone = coreRow({ Status: 'done', InstalledAt: ago(10) });
+  const held = await plan([osRow(), coreDone]);
+  assert.equal(held[0]._action, 'idle');
+  assert.equal(held[0].reason, 'row 3005 (os) waits: core row 2970 was installed less than 24 h ago');
+  assert.deepEqual((await plan([osRow(), coreDone, row({ id: 3010 })])).map(i => [i._action, i.id]), [['install', 3010]]);
+  const osDone = osRow({ Status: 'done', InstalledAt: ago(3) });
+  assert.match((await plan([coreRow(), osDone]))[0].reason, /^row 2970 \(core\) waits: os row 3005 was installed/);
+  // A failed install counts as well: it restarted something all the same.
+  assert.equal((await plan([osRow(), coreRow({ Status: 'failed', InstalledAt: ago(23) })]))[0]._action, 'idle');
+});
+
+test('after a day, or after an install of the same class, the next one goes ahead', async () => {
+  assert.equal((await plan([osRow(), coreRow({ Status: 'done', InstalledAt: ago(25) })]))[0]._action, 'install');
+  assert.equal((await plan([coreRow(), coreRow({ id: 2960, Status: 'done', InstalledAt: ago(2) })]))[0]._action, 'install');
+  assert.equal((await plan([osRow(), row({ id: 2990, Status: 'done', InstalledAt: ago(1) })]))[0]._action, 'install');
 });
 
 test('a busy core row is the lock for every other install', async () => {

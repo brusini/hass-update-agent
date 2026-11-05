@@ -27,7 +27,9 @@ test('each press that will be written: the answer says what it does, for the que
   for (const [_action, text] of [['skip', 'Skipped, this version will not be offered again: Plex Media Server Update 4.1.1'],
     ['snooze7', 'Postponed for 7 days: Plex Media Server Update 4.1.1'],
     ['cancel', 'Install cancelled: Plex Media Server Update 4.1.1'],
-    ['problem', 'Problem after the install noted: Plex Media Server Update 4.1.1']]) {
+    ['problem', 'Problem after the install noted: Plex Media Server Update 4.1.1'],
+    ['reboot', 'Rebooting the host for Plex Media Server Update 4.1.1. Home Assistant and n8n will be away for a few '
+      + 'minutes; the result follows in this chat']]) {
     assert.equal((await answer({ _action })).text, text);
   }
 });
@@ -86,8 +88,12 @@ test('wiring: nothing is written before Telegram accepted the answer, and a refu
   assert.deepEqual(next('Table: reread row'), [['Code: build reply']]);
   assert.deepEqual(next('Code: build reply'), [['HTTP POST: Telegram remove buttons']]);
   assert.deepEqual(next('HTTP POST: Telegram remove buttons'), [['IF: press lost']]);
-  assert.deepEqual(next('IF: press lost'), [['Telegram: press lost'], ['Skip: press handled']]);
-  assert.deepEqual(next('Telegram: press lost'), [['Skip: press handled']]);
+  assert.deepEqual(next('IF: press lost'), [['Telegram: press lost'], ['IF: reboot press']]);
+  assert.deepEqual(next('Telegram: press lost'), [['IF: reboot press']]);
+  // The reboot comes last: it takes the run down, so the answer, the write and the keyboard come first.
+  assert.deepEqual(next('IF: reboot press'), [['HTTP POST: HA host reboot'], ['Skip: press handled']]);
+  assert.deepEqual(next('HTTP POST: HA host reboot'), [['Code: check reboot']]);
+  assert.deepEqual(next('Code: check reboot'), [['Skip: press handled']]);
   const press = WF.nodes.find(n => n.name === 'Telegram: answer press');
   assert.equal(press.onError, undefined, 'a refused answer must stop the run before the write');
   assert.equal(press.parameters.queryId, '={{ $json.queryId }}');

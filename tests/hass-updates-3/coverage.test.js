@@ -14,6 +14,7 @@ const COVERED = {
   'Code: build answer': 'build-answer.test.js',
   'Code: restore plan': 'build-answer.test.js',
   'Code: build reply': 'build-reply.test.js',
+  'Code: check reboot': 'check-reboot.test.js',
 };
 
 test('every Code node is covered', () => {

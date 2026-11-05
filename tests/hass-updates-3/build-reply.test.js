@@ -38,6 +38,37 @@ test('Install written: the message keeps one button — cancel', async () => {
     reply_markup: { inline_keyboard: [[{ text: '↩️ Cancel', callback_data: '2925:cancel' }]] } });
 });
 
+// History §8 item 72: the Reboot button of HASS Updates 4 · Install and verify → Telegram: send reboot.
+test('Reboot written: no buttons left, and the reboot follows the reply', async () => {
+  const out = await reply(row({ UpdateClass: 'os', Status: 'verifying', VerifyResult: 'reboot' }),
+    { _action: 'reboot', _expectedStatus: 'awaiting_reboot', _currentStatus: 'awaiting_reboot', Status: 'verifying',
+      VerifyResult: 'reboot' });
+  assert.equal(out._written, true);
+  assert.equal(out._reboot, true);
+  assert.equal(out._lost, false);
+  assert.deepEqual(out.telegramBody.reply_markup, { inline_keyboard: [] });
+});
+
+test('Reboot lost, or a row that still waits for it: the button stays, nothing reboots', async () => {
+  const plan = { _action: 'reboot', _expectedStatus: 'awaiting_reboot', _currentStatus: 'awaiting_reboot',
+    Status: 'verifying', VerifyResult: 'reboot' };
+  const lost = await reply(row({ UpdateClass: 'os', Status: 'awaiting_reboot' }), plan, null, {});
+  assert.equal(lost._written, false);
+  assert.equal(lost._reboot, false);
+  assert.deepEqual(lost.telegramBody.reply_markup,
+    { inline_keyboard: [[{ text: '🔄 Reboot', callback_data: '2925:reboot' }]] });
+  // A second press, after the first one was written: the row is verifying, the press is not current.
+  const second = await reply({ ...planOut(plan), _actionable: false, _currentStatus: 'verifying' },
+    { ...plan, _actionable: false, _currentStatus: 'verifying' });
+  assert.equal(second._reboot, false);
+  assert.deepEqual(second.telegramBody.reply_markup, { inline_keyboard: [] });
+});
+
+test('every press but a written Reboot leaves _reboot false', async () => {
+  const out = await reply(row({ Status: 'approved', DecisionBy: 'user' }));
+  assert.equal(out._reboot, false);
+});
+
 test('Cancel written: the three verdict buttons come back', async () => {
   const out = await reply(row({ Status: 'awaiting_approval', DecisionBy: null }),
     { _action: 'cancel', _expectedStatus: 'approved', _currentStatus: 'approved', Status: 'awaiting_approval',

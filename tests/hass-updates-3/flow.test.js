@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { runFlow } = require('../n8n-flow');
 const { WF, NOW, ENV, press, row } = require('./fixtures');
 
-function flow({ data = '2925:install', chatId, read = row(), written, reread }) {
+function flow({ data = '2925:install', chatId, read = row(), written, reread, reboot = [{}] }) {
   const calls = [];
   const keyboards = [];
   const pins = {
@@ -22,6 +22,7 @@ function flow({ data = '2925:install', chatId, read = row(), written, reread }) 
       return [{ ok: true, result: { message_id: 14 } }];
     },
     'Telegram: press lost': (items, run) => { calls.push('press lost'); return [{ ok: true, result: { message_id: 15 } }]; },
+    'HTTP POST: HA host reboot': (items) => { calls.push('reboot'); return reboot; },
   };
   return runFlow({ workflow: WF, start: 'Trigger: button press', pins, env: ENV, now: NOW }).then(r => ({ ...r, calls, keyboards }));
 }
@@ -53,6 +54,45 @@ test('Install: answered, then written, then the row is read again and Cancel sta
   assert.ok(r.ran('HTTP POST: Telegram remove buttons'));
   assert.ok(r.ran('Skip: press handled'));
   assert.ok(!r.ran('Telegram: press lost'));
+  assert.ok(!r.calls.includes('reboot'));
+});
+
+// History §8 item 72: «🔄 Reboot» under the message of HASS Updates 4 · Install and verify about a new OS.
+const osWaiting = (over = {}) => row({ UpdateClass: 'os', Status: 'awaiting_reboot', DecisionBy: 'user', TargetVersion: '18.4',
+  FriendlyName: 'Home Assistant Operating System Update', ...over });
+
+test('Reboot: answered, written verifying, the button gone, and only then the host reboots', async () => {
+  const r = await flow({ data: '2925:reboot', read: osWaiting(), reread: osWaiting({ Status: 'verifying', VerifyResult: 'reboot' }) });
+  assert.equal(r.failed, null);
+  assert.match(r.calls[0], /^answer: Rebooting the host for Home Assistant Operating System Update 18\.4/);
+  assert.deepEqual(r.calls.slice(1), ['write verifying', 'reboot']);
+  assert.deepEqual(keyboard(r), []);
+  const at = (n) => r.order.indexOf(n);
+  assert.ok(at('HTTP POST: Telegram remove buttons') < at('HTTP POST: HA host reboot'));
+  assert.ok(r.ran('Code: check reboot'));
+  assert.ok(r.ran('Skip: press handled'));
+});
+
+test('Reboot that lost its write: the chat is told, the button stays, nothing reboots', async () => {
+  const r = await flow({ data: '2925:reboot', read: osWaiting(), written: [], reread: osWaiting() });
+  assert.deepEqual(r.calls.slice(1), ['write verifying', 'press lost']);
+  assert.deepEqual(keyboard(r), ['2925:reboot']);
+  assert.ok(!r.calls.includes('reboot'));
+  assert.ok(r.ran('Skip: press handled'));
+});
+
+test('Reboot on a row that no longer waits for it: nothing written, nothing rebooted', async () => {
+  const r = await flow({ data: '2925:reboot', read: osWaiting({ Status: 'verifying', VerifyResult: 'reboot' }) });
+  assert.match(r.calls[0], /^answer: No longer relevant: status verifying/);
+  assert.equal(r.calls.length, 1);
+  assert.ok(!r.ran('HTTP POST: HA host reboot'));
+});
+
+test('HA refuses the reboot: the run fails after the button is gone, so Global Error Handler alerts', async () => {
+  const r = await flow({ data: '2925:reboot', read: osWaiting(), reread: osWaiting({ Status: 'verifying', VerifyResult: 'reboot' }),
+    reboot: [{ error: { message: '401 - "Unauthorized"' } }] }).catch(e => ({ thrown: e }));
+  const failure = r.thrown ? r.thrown.message : r.failed;
+  assert.match(String(failure), /Home Assistant refused to reboot the host for row 2925/);
 });
 
 test('Cancel that lost to the Installer: no buttons, and the chat is told', async () => {

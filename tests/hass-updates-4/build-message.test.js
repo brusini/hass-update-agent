@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runCode } = require('../n8n-code-harness');
-const { WF, NOW, row, coreRow } = require('./fixtures');
+const { WF, NOW, row, coreRow, osRow } = require('./fixtures');
 
 const build = (items) => runCode({ workflow: WF, node: 'Code: build message', input: items, now: NOW })
   .then(r => r.items);
@@ -172,25 +172,78 @@ test('an add-on keeps its texts: no restart line, the add-on rollback hint', asy
 // ── The Problem button under the "installed" message (verdict audit step 2, 25.09) ──
 
 test('only the "installed" message carries the problem button', async () => {
-  const out = await build([row({ Status: 'done' }), row({ Status: 'verifying' }), row({ Status: 'failed' }), {}]);
-  assert.deepEqual(out.map(o => o._problemButton), [true, false, false, false]);
+  const out = await build([row({ Status: 'done' }), row({ Status: 'verifying' }), row({ Status: 'failed' }), {},
+    osRow({ Status: 'awaiting_reboot' })]);
+  assert.deepEqual(out.map(o => o._problemButton), [true, false, false, false, false]);
+  assert.deepEqual(out.map(o => o._rebootButton), [false, false, false, false, true]);
 });
 
-test('wiring: done messages go through Telegram: send done with the button, the rest as before', () => {
+// ── OS (history §8 item 72) ──
+
+test('OS, install started: says that a button will ask for the reboot', async () => {
+  const [out] = await build([osRow({ Status: 'verifying' })]);
+  assert.equal(out.text, '⏳ Installing <b>Home Assistant Operating System Update</b>: 18.2 → 18.4\n'
+    + 'Once the new system is written, a message with a button asks you to reboot the host.\n'
+    + 'Backup requested before the install');
+  assert.equal(out.replyTo, 79);
+});
+
+test('OS, written: the reboot message with its button, as a reply to the verdict', async () => {
+  const [out] = await build([osRow({ Status: 'awaiting_reboot' })]);
+  assert.equal(out._send, true);
+  assert.equal(out.text, '🔄 <b>Home Assistant Operating System Update</b> 18.4 is written next to the running system and starts '
+    + 'after a reboot of the host. Press the button when it suits you: Home Assistant and n8n will be away for a few minutes.');
+  assert.equal(out.rebootLabel, '🔄 Reboot');
+  assert.equal(out.rowId, 3005);
+  assert.equal(out.replyTo, 79);
+});
+
+test('OS, done: the integration check, the backup line and the way back to the old system', async () => {
+  const [out] = await build([osRow({ Status: 'done', VerifyResult: 'ok', Error: 'ha: missing=1 loaded=148 | bluetooth' })]);
+  assert.equal(out.text, '✅ Installed: <b>Home Assistant Operating System Update</b> 18.4\n'
+    + '⚠️ Integrations present at the analysis did not load: 1 (for reference)\n<code>bluetooth</code>\n'
+    + 'Backup: requested from HA\n'
+    + 'To go back to 18.2: <code>ha os boot-slot other</code> in the terminal of Home Assistant; the host reboots into the old system.');
+  assert.equal(out._problemButton, true);
+});
+
+test('OS, failed: rolled back, timed out or in recovery mode, each with its own advice, never the add-on one', async () => {
+  const [rolled, late, recovery] = await build([
+    osRow({ Status: 'failed', VerifyResult: 'rolled_back', Error: 'the host booted again and runs OS 18.2: the new system did not start' }),
+    osRow({ Status: 'failed', VerifyResult: 'timeout', Error: 'OS 18.4 not written after 90 min' }),
+    osRow({ Status: 'failed', VerifyResult: 'recovery_mode', Error: 'Home Assistant started in recovery mode' }),
+  ]);
+  assert.match(rolled.text, /\nThe host runs 18\.2 again: the new system did not start, and the bootloader went back to the old one\./);
+  assert.match(late.text, /\nNo automatic rollback: the host runs 18\.2 until it boots the new system\. If Settings → System → Repairs asks for a reboot, <code>ha host reboot<\/code> in the terminal/);
+  assert.match(recovery.text, /check configuration\.yaml and restart\. To go back to 18\.2: <code>ha os boot-slot other<\/code>/);
+  for (const o of [rolled, late, recovery]) assert.doesNotMatch(o.text, /restore only this add-on/);
+});
+
+test('wiring: done messages go through Telegram: send done, a written OS through Telegram: send reboot, the rest as before', () => {
   const c = WF.connections;
-  assert.deepEqual(c['IF: message needed'].main[0], [{ node: 'IF: done message', type: 'main', index: 0 }]);
-  assert.deepEqual(c['IF: done message'].main[0], [{ node: 'Telegram: send done', type: 'main', index: 0 }]);
-  assert.deepEqual(c['IF: done message'].main[1], [{ node: 'Telegram: send result', type: 'main', index: 0 }]);
-  assert.deepEqual(c['Telegram: send done'].main[0], [{ node: 'Skip: message sent', type: 'main', index: 0 }]);
+  const to = (name) => [{ node: name, type: 'main', index: 0 }];
+  assert.deepEqual(c['IF: message needed'].main[0], to('IF: done message'));
+  assert.deepEqual(c['IF: done message'].main[0], to('Telegram: send done'));
+  assert.deepEqual(c['IF: done message'].main[1], to('IF: reboot message'));
+  assert.deepEqual(c['IF: reboot message'].main[0], to('Telegram: send reboot'));
+  assert.deepEqual(c['IF: reboot message'].main[1], to('Telegram: send result'));
+  for (const send of ['Telegram: send done', 'Telegram: send reboot', 'Telegram: send result']) {
+    assert.deepEqual(c[send].main[0], to('Skip: message sent'), send);
+  }
   const node = (name) => WF.nodes.find(n => n.name === name);
   assert.equal(node('IF: done message').parameters.conditions.conditions[0].leftValue, '={{ $json._problemButton }}');
+  assert.equal(node('IF: reboot message').parameters.conditions.conditions[0].leftValue, '={{ $json._rebootButton }}');
   const done = node('Telegram: send done');
+  const reboot = node('Telegram: send reboot');
   const result = node('Telegram: send result');
   assert.equal(done.parameters.replyMarkup, 'inlineKeyboard');
   assert.deepEqual(done.parameters.inlineKeyboard.rows[0].row.buttons,
     [{ text: '={{ $json.problemLabel }}', additionalFields: { callback_data: '={{ $json.rowId }}:problem' } }]);
-  // Both sends, pinned to what they must be: comparing one with the other passes when both change alike.
-  for (const send of [done, result]) {
+  assert.equal(reboot.parameters.replyMarkup, 'inlineKeyboard');
+  assert.deepEqual(reboot.parameters.inlineKeyboard.rows,
+    [{ row: { buttons: [{ text: '={{ $json.rebootLabel }}', additionalFields: { callback_data: '={{ $json.rowId }}:reboot' } }] } }]);
+  // The three sends, pinned to what they must be: comparing one with the other passes when both change alike.
+  for (const send of [done, reboot, result]) {
     assert.equal(send.parameters.chatId, '={{ $env.HASS_UPDATES_CHAT_ID }}', send.name);
     assert.equal(send.parameters.text, '={{ $json.text }}', send.name);
     assert.deepEqual(send.parameters.additionalFields, { appendAttribution: false, disable_web_page_preview: true,

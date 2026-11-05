@@ -494,7 +494,11 @@ shown as written.
 Buttons: ✅ / ⏭ / 😴 with `button.install`, `button.skip`, `button.snooze7`. `Code: format telegram` returns the labels
 in `_tg.buttons`; the button texts are `={{ $json._tg.buttons.install }}` (`skip`, `snooze7`). `callback_data` is
 `={{ $json.id }}:install` (`skip`, `snooze7`), so the data is `<row id>:install`. HASS Updates 3 · Verdict buttons
-draws the same labels when it redraws the keyboard (`tests/contracts/buttons.test.js`). The doubled `=` of earlier
+draws the same labels when it redraws the keyboard (`tests/contracts/buttons.test.js`). Under a class HASS Updates 4 ·
+Install and verify does not install (`supervisor`, `hacs`) the first button is «🖐 By hand» (`button.by_hand`, the same
+`<row id>:install`): `Telegram: send verdict` always draws three buttons, and HASS Updates 3 answers that press with
+where to install it. The list of installable classes is `INSTALL_CLASSES`, the same as in HASS Updates 4 → `Code: plan
+run` (`tests/contracts/classes.test.js`; owner decision 05.11, [`history.md`](history.md) §8 item 72). The doubled `=` of earlier
 versions was removed on 17.09; live run 3037 confirmed the real data (`2925:install`). The presses are handled by
 HASS Updates 3 · Verdict buttons (§11).
 

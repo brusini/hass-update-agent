@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runFlow } = require('../n8n-flow');
-const { WF, NOW, row, entity, addonInfo, haConfig } = require('./fixtures');
+const { WF, NOW, row, entity, addonInfo, haConfig, coreRow, osRow, osEntity, osInfo } = require('./fixtures');
 const { install } = require('./logs');
 
 const STARTED = '2026-09-22T09:40:00.000Z';
@@ -26,6 +26,7 @@ function flow({ rows = [row()], ent = entity(), marked, installAnswer = [{}], no
     'Table: write verify result': (items) => { calls.push(`verify result ${items[0].Status}`); return [{ ...rows[0], ...items[0], id: items[0]._rowId }]; },
     'Telegram: send result': (items) => { calls.push('send result'); return [{ ok: true }]; },
     'Telegram: send done': (items) => { calls.push('send done'); return [{ ok: true }]; },
+    'Telegram: send reboot': (items) => { calls.push('send reboot'); return [{ ok: true }]; },
     ...extra,
   };
   return runFlow({ workflow: WF, start: 'Trigger: every 20 min', pins, now }).then(r => ({ ...r, calls }));
@@ -149,6 +150,45 @@ test('the verify write that matched nothing: no message about it', async () => {
   assert.ok(r.ran('Code: build message'));
   assert.ok(r.ran('Skip: nothing to send'));
   assert.ok(!r.calls.some(c => c.startsWith('send')));
+});
+
+// ── OS (history §8 item 72) ──
+const osVerify = (over, info) => ({ rows: [osRow({ Status: 'verifying', InstalledAt: STARTED, ...over })], extra: {
+  'HTTP GET: HA verify entity': [osEntity({ state: 'off', installed: '18.4' })],
+  'Code: read addon info': [{ error: { message: 'No add-on slug: not an add-on row.' } }],
+  'HTTP GET: HA addon log': [{ error: { message: '404 - Not Found' } }],
+  'Code: read os info': [info],
+  'HTTP GET: HA config': [haConfig({ version: '2026.10.4' })],
+} });
+
+test('an approved OS row: installed like core, the "installing" message says a button will ask for the reboot', async () => {
+  const r = await flow({ rows: [osRow()], ent: osEntity() });
+  assert.equal(r.failed, null);
+  assert.deepEqual(r.calls.slice(2).map(c => c.replace(/ \{.*$/, '')), ['mark installing', 'install', 'install result verifying', 'send result']);
+  assert.match(r.calls.find(c => c.startsWith('install ')), /"entity_id":"update\.home_assistant_operating_system_update","backup":true/);
+});
+
+test('an OS written next to the running one: awaiting_reboot, and the message with the Reboot button', async () => {
+  const r = await flow(osVerify({}, osInfo({ pending: '18.4' })));
+  assert.equal(r.failed, null);
+  assert.ok(r.calls.includes('verify result awaiting_reboot'));
+  assert.ok(r.calls.includes('send reboot'));
+  assert.ok(!r.ran('Telegram: send done'));
+  assert.ok(!r.ran('Telegram: send result'));
+});
+
+test('an OS that waits for the owner: nothing written, nothing sent, run after run', async () => {
+  const r = await flow(osVerify({ Status: 'awaiting_reboot', updatedAt: STARTED }, osInfo({ pending: '18.4' })));
+  assert.equal(r.failed, null);
+  assert.ok(r.ran('Skip: still installing'));
+  assert.ok(!r.calls.some(c => c.startsWith('verify result') || c.startsWith('send')));
+});
+
+test('core waits a day after an OS install: the run is idle', async () => {
+  const osDone = osRow({ Status: 'done', InstalledAt: '2026-09-22T06:00:00.000Z' });
+  const r = await flow({ rows: [coreRow(), osDone] });
+  assert.ok(r.ran('Skip: nothing to do'));
+  assert.ok(!r.ran('HTTP GET: HA check entity'));
 });
 
 test('an action no rule knows ends at Fail: unknown action', async () => {

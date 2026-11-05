@@ -7,8 +7,8 @@ const { WF, ENV, press } = require('./fixtures');
 const parse = (input, env = ENV) => runCode({ workflow: WF, node: 'Code: parse press', input: [input], env })
   .then(r => r.items[0]);
 
-test('each of the five buttons is accepted with row id, query id and message', async () => {
-  for (const action of ['install', 'skip', 'snooze7', 'problem', 'cancel']) {
+test('each of the six buttons is accepted with row id, query id and message', async () => {
+  for (const action of ['install', 'skip', 'snooze7', 'problem', 'cancel', 'reboot']) {
     const out = await parse(press({ data: `2925:${action}` }));
     assert.equal(out._valid, true, action);
     assert.equal(out.action, action);

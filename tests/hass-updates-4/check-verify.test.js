@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runCode } = require('../n8n-code-harness');
-const { WF, NOW, row, entity, httpError, addonInfo, coreRow, coreEntity, haConfig } = require('./fixtures');
+const { WF, NOW, row, entity, httpError, addonInfo, coreRow, coreEntity, haConfig, osRow, osEntity, osInfo, notOs } = require('./fixtures');
 const { journal, at, install, s6Start, DUCKDNS_INSTALLED_AT, DUCKDNS_INSTALL, LINES } = require('./logs');
 
 const STARTED = '2026-09-22T09:40:00.000Z'; // 20 min before NOW
@@ -16,7 +16,7 @@ const LOG_GRAMMAR = /^(?:[\s\S]*; )?log: (?:new=\d+ repeated=\d+ lines=\d+ windo
 // The Error grammar of the integration check of a core row (architecture §5).
 const HA_GRAMMAR = /^ha: (?:missing=\d+ loaded=\d+(?: \| [\s\S]+)?|safe mode|no baseline|not read \([\s\S]+\))$/;
 
-async function verify({ rows = [busy()], ents, infos, logs, confs, now = NOW }) {
+async function verify({ rows = [busy()], ents, infos, logs, osInfos, confs, now = NOW }) {
   const { items } = await runCode({
     workflow: WF, node: 'Code: check verify', now,
     input: confs || rows.map(() => haConfig({ version: '2026.9.4' })),
@@ -25,6 +25,7 @@ async function verify({ rows = [busy()], ents, infos, logs, confs, now = NOW }) 
       'HTTP GET: HA verify entity': ents || rows.map(() => entity({ state: 'off', installed: '4.1.1' })),
       'Code: read addon info': infos || rows.map(() => addonInfo('started')),
       'HTTP GET: HA addon log': logs || rows.map(() => cleanLog()),
+      'Code: read os info': osInfos || rows.map(() => notOs()),
     },
   });
   for (const out of items) {
@@ -451,9 +452,10 @@ test('core: past the timeout while HA is down or the update is in progress: wait
   assert.equal(out.Error, 'not finished after 240 min: installed ?, entity unreadable, HA unreadable, 241 min since start');
 });
 
-test('wiring: HA config is read per row after the add-on log and passes its errors through', () => {
+test('wiring: HA config is read per row after the add-on log and the OS read, and passes its errors through', () => {
   const next = name => WF.connections[name].main[0].map(t => t.node);
-  assert.deepEqual(next('HTTP GET: HA addon log'), ['HTTP GET: HA config']);
+  assert.deepEqual(next('HTTP GET: HA addon log'), ['Code: read os info']);
+  assert.deepEqual(next('Code: read os info'), ['HTTP GET: HA config']);
   assert.deepEqual(next('HTTP GET: HA config'), ['Code: check verify']);
   const conf = WF.nodes.find(n => n.name === 'HTTP GET: HA config');
   assert.equal(conf.parameters.url, 'http://supervisor/core/api/config');
@@ -474,5 +476,129 @@ test('core and add-on rows in one run pair by index with their own checks', asyn
   });
   assert.deepEqual(out.map(o => [o._rowId, o._decision]), [[2970, 'done'], [2925, 'done']]);
   assert.equal(out[0].Error, 'ha: missing=0 loaded=6');
+  assert.match(out[1].Error, /^log: new=0 /);
+});
+
+// ── OS (history §8 item 72) ──
+// Supervisor writes the new system next to the running one; Code: read os info says which one runs, which one waits
+// for a reboot and when the host booted. The entity already shows the target before the reboot and decides nothing.
+const min = (n) => new Date(Date.parse(NOW) - n * 60000).toISOString();
+const osBusy = (over = {}) => ({ _action: 'verify', ...osRow({ Status: 'verifying', InstalledAt: min(30), updatedAt: min(30), ...over }) });
+const pressed = (minutes, over = {}) => osBusy({ VerifyResult: 'reboot', updatedAt: min(minutes), ...over });
+const osOff = (lastChanged = min(60)) => osEntity({ state: 'off', installed: '18.4', lastChanged });
+
+function os({ rows = [osBusy()], ents, osInfos, confs }) {
+  return verify({
+    rows,
+    ents: ents || rows.map(() => osOff()),
+    infos: rows.map(() => httpError('No add-on slug: not an add-on row.')),
+    logs: rows.map(() => httpError('404 - Not Found')),
+    osInfos: osInfos || rows.map(() => osInfo()),
+    confs: confs || rows.map(() => haConfig({ version: '2026.10.4' })),
+  });
+}
+
+test('OS: the new system is still being written: wait', async () => {
+  const [out] = await os({});
+  assert.equal(out._decision, 'wait');
+  assert.equal(out.Error, null);
+});
+
+test('OS: written, the host runs the old one: awaiting_reboot, nothing else written', async () => {
+  for (const Status of ['verifying', 'installing']) {
+    const [out] = await os({ rows: [osBusy({ Status })], osInfos: [osInfo({ pending: '18.4' })] });
+    assert.equal(out._decision, 'awaiting_reboot', Status);
+    assert.equal(out._expectedStatus, Status);
+    assert.equal(out.Status, 'awaiting_reboot');
+    assert.equal(out.VerifyResult, null);
+    assert.equal(out.Error, null);
+  }
+});
+
+test('OS: not written 90 min after the start: failed as timeout', async () => {
+  const [out] = await os({ rows: [osBusy({ InstalledAt: min(91) })] });
+  assert.equal(out._decision, 'failed');
+  assert.equal(out.VerifyResult, 'timeout');
+  assert.match(out.Error, /^OS 18\.4 not written after 90 min: installed 18\.4, entity off, HA RUNNING 2026\.10\.4, .*OS 18\.2, 91 min since start$/);
+});
+
+test('OS: the Supervisor cannot be asked: wait past 90 min, failed at the hard cap', async () => {
+  const down = httpError('connect ECONNREFUSED 172.30.32.2:80');
+  assert.equal((await os({ rows: [osBusy({ InstalledAt: min(120) })], osInfos: [down] }))[0]._decision, 'wait');
+  const [out] = await os({ rows: [osBusy({ InstalledAt: min(241) })], osInfos: [down] });
+  assert.equal(out._decision, 'failed');
+  assert.match(out.Error, /^OS 18\.4 not written after 240 min: .*OS unreadable, 241 min since start$/);
+});
+
+test('OS: awaiting_reboot waits for the owner, however long', async () => {
+  const waiting = osBusy({ Status: 'awaiting_reboot', InstalledAt: min(3000), updatedAt: min(2990) });
+  const [out] = await os({ rows: [waiting], osInfos: [osInfo({ pending: '18.4' })] });
+  assert.equal(out._decision, 'wait');
+});
+
+test('OS: rebooted by hand from awaiting_reboot, HA up 15 min: done, with the integration check of core', async () => {
+  const waiting = osBusy({ Status: 'awaiting_reboot', InstalledAt: min(3000), updatedAt: min(2990) });
+  const [out] = await os({ rows: [waiting], ents: [osOff(min(15))], osInfos: [osInfo({ version: '18.4', slot: 'B', bootedAt: min(17) })] });
+  assert.equal(out._decision, 'done');
+  assert.equal(out._expectedStatus, 'awaiting_reboot');
+  assert.equal(out.Status, 'done');
+  assert.equal(out.VerifyResult, 'ok');
+  assert.equal(out.Error, 'ha: missing=2 loaded=6 | bluetooth, zha');
+});
+
+test('OS: pressed, the host not rebooted yet: wait; still not after the hard cap: failed', async () => {
+  const before = osInfo({ pending: '18.4', bootedAt: min(5000) });
+  assert.equal((await os({ rows: [pressed(5)], osInfos: [before] }))[0]._decision, 'wait');
+  const [out] = await os({ rows: [pressed(241)], osInfos: [before] });
+  assert.equal(out._decision, 'failed');
+  assert.equal(out.VerifyResult, 'timeout');
+  assert.match(out.Error, /^the host did not start OS 18\.4 within 240 min after the reboot press: .*OS 18\.2 \(pending 18\.4\), /);
+});
+
+test('OS: rebooted into the new system: wait until HA is up 10 min, then done', async () => {
+  const booted = osInfo({ version: '18.4', slot: 'B', bootedAt: min(14) });
+  assert.equal((await os({ rows: [pressed(20)], ents: [osOff(min(5))], osInfos: [booted] }))[0]._decision, 'wait');
+  const starting = haConfig({ version: '2026.10.4', state: 'NOT_RUNNING' });
+  assert.equal((await os({ rows: [pressed(20)], ents: [osOff(min(12))], osInfos: [booted], confs: [starting] }))[0]._decision, 'wait');
+  const [out] = await os({ rows: [pressed(20)], ents: [osOff(min(12))], osInfos: [booted] });
+  assert.equal(out._decision, 'done');
+  assert.equal(out._expectedStatus, 'verifying');
+  assert.equal(out.Error, 'ha: missing=2 loaded=6 | bluetooth, zha');
+});
+
+test('OS: the host booted after the press and runs the old system: rolled_back at once', async () => {
+  const [out] = await os({ rows: [pressed(20)], ents: [osOff(min(5))], osInfos: [osInfo({ version: '18.2', bootedAt: min(10) })] });
+  assert.equal(out._decision, 'failed');
+  assert.equal(out.VerifyResult, 'rolled_back');
+  assert.match(out.Error, /^the host booted again and runs OS 18\.2: the new system did not start: .*host booted after the ask/);
+});
+
+test('OS: the new system starts HA in recovery mode: failed as recovery_mode', async () => {
+  const [out] = await os({ rows: [pressed(20)], ents: [osOff(min(12))], osInfos: [osInfo({ version: '18.4', bootedAt: min(14) })],
+    confs: [haConfig({ version: '2026.10.4', recovery: true })] });
+  assert.equal(out._decision, 'failed');
+  assert.equal(out.VerifyResult, 'recovery_mode');
+});
+
+test('OS: a written system that no longer waits, without a reboot, ends awaiting_reboot', async () => {
+  const waiting = osBusy({ Status: 'awaiting_reboot', updatedAt: min(60) });
+  const [out] = await os({ rows: [waiting], osInfos: [osInfo({ bootedAt: min(5000) })] });
+  assert.equal(out._decision, 'failed');
+  assert.match(out.Error, /^OS 18\.4 no longer waits for a reboot: /);
+  // Unreadable is not gone: the wait goes on.
+  assert.equal((await os({ rows: [waiting], osInfos: [httpError('timeout')] }))[0]._decision, 'wait');
+});
+
+test('an OS row and an add-on row in one run pair by index with their own checks', async () => {
+  const rows = [osBusy(), busy()];
+  const out = await verify({
+    rows,
+    ents: [osOff(), entity({ state: 'off', installed: '4.1.1' })],
+    infos: [httpError('No add-on slug: not an add-on row.'), addonInfo('started')],
+    logs: [httpError('404 - Not Found'), cleanLog()],
+    osInfos: [osInfo({ pending: '18.4' }), notOs()],
+    confs: [haConfig(), haConfig()],
+  });
+  assert.deepEqual(out.map(o => [o._rowId, o._decision]), [[3005, 'awaiting_reboot'], [2925, 'done']]);
   assert.match(out[1].Error, /^log: new=0 /);
 });

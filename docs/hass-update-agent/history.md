@@ -472,7 +472,8 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     anywhere in the skipped releases is enough.
     Decision: correct by the rule; the cost is no auto-install for this add-on. Candidate: a static upstream for
     add-ons whose notes never link it (`hassio-addons/app-glances` → `nicolargo/glances`).
-72. **OS through the Installer — the next step after core.** `open` · 30.09.2026
+72. **OS through the Installer — the next step after core.** `closed` · 05.11.2026 — built: WF4 installs `os`, and the
+    owner reboots the host with «🔄 Reboot».
     Context: owner decision 30.09 — core now, OS next. The update does not reboot the host: Supervisor writes the image
     to the other slot, sets `version_pending` and asks for a reboot; the entity goes `off` with the target while the
     old OS runs, so today's verify would say `done` (probe run 4416).
@@ -481,6 +482,19 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     Consequences: a host that does not come back takes n8n with it and Telegram stays silent, so an alert that does not
     depend on n8n comes first (adversarial senior). Preconditions: one clean live core install (item 82), the reboot
     decision, that alert.
+    Outcome (owner, 05.11): on 29.10 the owner pressed «Install» under OS 18.4 (WF3 run 8320) and got only the toast
+    "installed by hand"; he expects «Install» to install. Decisions in the form of 05.11: the reboot comes from a
+    button, not from WF4 itself; core and OS are never installed within a day of each other; under `supervisor` and
+    `hacs` the first button says «🖐 By hand» (removing it would need another send node: `Telegram: send verdict`
+    always draws three); a host that does not come back is an outside watchdog's, and the host reboots
+    only on his press. Built: the status `awaiting_reboot` (busy and not stuck for WF1, the lock for WF4, open for WF5);
+    WF4 `Code: read os info` (`/os/info`, `/host/info`), the OS path of `Code: check verify`, `IF: reboot message` →
+    `Telegram: send reboot`, the day between core and OS in `Code: plan run` and `Table: get busy rows`; WF3 the action
+    `reboot`, `IF: reboot press` → `HTTP POST: HA host reboot` (`hassio.host_reboot`) → `Code: check reboot`; WF2
+    «By hand»; the new texts in `Code: pick locale` (WF0, WF2–WF5). Item 82 was met by then.
+    Evidence: probe run 9835 (an admin action of HA called through the Supervisor proxy reaches the Supervisor;
+    `boot_timestamp` in microseconds; 18.4 installed by hand that day, 18.2 left in the other slot); mock runs
+    9837–9839 (WF4) and 9840, 9841 (WF3). The first OS install with the press is the live test (18.5.rc1 out 03.11).
 73. **The core log after a core update is not read.** `open` · 30.09.2026
     Context: the integration check sees only an integration that did not load at all; a custom integration whose
     setup fails logs `ERROR (MainThread) [homeassistant.setup] Setup failed for custom integration …`.
@@ -523,7 +537,9 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     Context: the notes of an OS release are grouped by board (Raspberry Pi, Yellow, Green, OVA, generic x86-64, …).
     Decision: candidate — with `system_hardware.board` known, `Code: build signals` keeps only the general part and
     this board's section, as core notes are filtered to the loaded integrations.
-82. **The first live core install is untested.** `open` · 30.09.2026
+82. **The first live core install is untested.** `closed` · 05.11.2026 — core installed live twice: 2026.10.1 on
+    16.10 (row 2984) and 2026.10.4 on 28.10 (row 3003), both `done` / `ok` with the integration check (`history_stats`
+    missing on 28.10, for reference).
     Context: WF4 installs core since 30.09 (item 40); mock runs 4417 and 4418 cannot reproduce an HA restart.
     Decision: the first core row is the test — a manual run of WF4 at a chosen minute (manual runs are saved,
     scheduled successes are not), the owner present.
@@ -753,3 +769,4 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 03.11.2026 | WF0, WF2–WF5 | Review of 30.10 (§8 item 87): WF3 draws the keyboard from the status the row has now (`Table: reread row`) and corrects a press that lost its write in the chat (`IF: press lost`, `Telegram: press lost`, new text `alert.press_lost`, so `Code: pick locale` changes in WF0 and WF2–WF5); after a delivery error with nothing waiting WF2 alerts and WF0 warns that the press may be lost; WF4 takes a timeout only when no HTTP answer came. The guide takes the labels of HA 2026.2 and later, `HASS_UPDATES_HA_URL` in step 3, a whole settings table and multi-factor authentication on the HA sign-in instead of 2FA in n8n, which needs a paid plan; tests of key parameters and of the orphan check of WF1 (mock runs 9360–9364) | WF0 — (run by hand; `08a26ee0`), WF2 `f090096a`, WF3 `714a6c61`, WF4 `48474330`, WF5 `4383dfea` |
 | 04.11.2026 | WF5 | `Table: get verdicts` and `Table: get updates` pass an empty table on (Always Output Data), so a new instance gets its first digest, with no cases, instead of a silent green run (§8 item 87) | WF5 `0506bffa` |
 | 05.11.2026 | WF0 | The public address passes only the 502 of the proxy of the guide, seen from this host; any other answer warns and asks for the test from a phone (§8 item 87; mock runs 9801, 9802) | WF0 — (run by hand; `c7f80e66`) |
+| 05.11.2026 | WF0–WF5 | WF4 installs the OS: the new system is written, the row waits in the new status `awaiting_reboot` with «🔄 Reboot», WF3 reboots the host on the press, WF4 checks the booted system (`Code: read os info`); core and OS a day apart; WF2 labels «🖐 By hand» under `supervisor` and `hacs`; WF1 and WF5 know the new status; new texts in `Code: pick locale` (§8 item 72; probe run 9835, mock runs 9837–9841) | WF0 — (run by hand; `ced546b7`), WF1 `c1761ca5`, WF2 `fde06cd8`, WF3 `4f6cd34b`, WF4 `ef395b83`, WF5 `3e489ece` |

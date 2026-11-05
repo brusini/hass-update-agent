@@ -33,16 +33,32 @@ test('HASS Updates 4 · Install and verify → HTTP POST: HA update install: the
   assert.deepEqual(next(WF4, n.name), ['Code: install result']);
 });
 
-test('HASS Updates 4 · Install and verify → Table: get busy rows: any of the three statuses', () => {
+test('HASS Updates 4 · Install and verify → Table: get busy rows: any of the four statuses, or installed within a day', () => {
   const p = node(WF4, 'Table: get busy rows').parameters;
   assert.deepEqual(p.filters.conditions, [
     { keyName: 'Status', keyValue: 'approved' },
     { keyName: 'Status', keyValue: 'installing' },
     { keyName: 'Status', keyValue: 'verifying' },
+    { keyName: 'Status', keyValue: 'awaiting_reboot' },
+    { keyName: 'InstalledAt', condition: 'gt', keyValue: '={{ $now.minus({ hours: 24 }).toISO() }}' },
   ]);
   // Any condition is the default of a Get node, and the UI strips it (CLAUDE.md). All of them would match no row.
   assert.ok(p.matchType === undefined || p.matchType === 'anyCondition', String(p.matchType));
   assert.equal(p.returnAll, true);
+});
+
+test('HASS Updates 3 · Verdict buttons → HTTP POST: HA host reboot: after the reply, its errors to Code: check reboot', () => {
+  const n = node(WF3, 'HTTP POST: HA host reboot');
+  assert.equal(n.parameters.method, 'POST');
+  assert.equal(n.parameters.url, 'http://supervisor/core/api/services/hassio/host_reboot');
+  assert.equal(n.parameters.jsonBody, '{}');
+  // The reboot takes the run down with it: every error is an item, Code: check reboot tells a refusal from that.
+  assert.equal(n.onError, 'continueRegularOutput');
+  assert.notEqual(n.retryOnFail, true, 'one reboot, never a second one');
+  assert.deepEqual(next(WF3, n.name), ['Code: check reboot']);
+  assert.deepEqual(next(WF3, 'IF: reboot press'), ['HTTP POST: HA host reboot']);
+  assert.equal(node(WF3, 'IF: reboot press').parameters.conditions.conditions[0].leftValue,
+    "={{ $('Code: build reply').first().json._reboot }}");
 });
 
 test('HASS Updates 3 · Verdict buttons → Trigger: button press: only presses, and no chat restriction', () => {
@@ -149,6 +165,7 @@ const MESSAGES = {
   'HASS Updates 3 · Verdict buttons → Telegram: press lost': ["={{ $('Code: build reply').first().json.lostText }}", undefined],
   'HASS Updates 4 · Install and verify → Telegram: send result': ['={{ $json.text }}', 'HTML'],
   'HASS Updates 4 · Install and verify → Telegram: send done': ['={{ $json.text }}', 'HTML'],
+  'HASS Updates 4 · Install and verify → Telegram: send reboot': ['={{ $json.text }}', 'HTML'],
   'HASS Updates 5 · Monthly audit → Telegram: audit digest': ["={{ $('Code: build digest').first().json.Digest }}", 'HTML'],
   'Global Error Handler → Send a text message': [null, 'HTML'],   // its text is rendered in error-handler.test.js
 };

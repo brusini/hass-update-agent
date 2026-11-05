@@ -16,24 +16,26 @@ const WF4 = loadWorkflow('hass-updates-4.json');
 
 // Columns: WF1 blocks a new row of the same pair · WF1 closes the row when HA reports the entity off · WF2 analyses it
 // (aged, AnalyzedAt 8 days old) · WF3 verdict buttons (install / skip / snooze7) act · WF3 «💥 Problem» acts · WF3
-// «↩️ Cancel» acts · WF4 plan · WF5 audit result label (a status the audit does not know is labelled 'unknown').
+// «↩️ Cancel» acts · WF3 «🔄 Reboot» acts · WF4 plan · WF5 audit result label (a status the audit does not know is
+// labelled 'unknown').
 // The row is an add-on; how the class changes «Install» and the plan is in classes.test.js.
-const COLUMNS = ['wf1Blocks', 'wf1Closes', 'wf2Analyses', 'wf3Verdict', 'wf3Problem', 'wf3Cancel', 'wf4', 'wf5'];
+const COLUMNS = ['wf1Blocks', 'wf1Closes', 'wf2Analyses', 'wf3Verdict', 'wf3Problem', 'wf3Cancel', 'wf3Reboot', 'wf4', 'wf5'];
 const MATRIX = {
-  discovered:          [true,  true,  true,  false, false, false, '-',       'open'],
-  analyzing:           [true,  true,  false, false, false, false, '-',       'open'],
-  waiting:             [true,  true,  true,  true,  false, false, '-',       'open'],
-  awaiting_approval:   [true,  true,  false, true,  false, false, '-',       'open'],
-  approved:            [true,  true,  false, false, false, true,  'install', 'open'],
-  installing:          [true,  false, false, false, false, false, 'verify',  'open'],
-  verifying:           [true,  false, false, false, false, false, 'verify',  'open'],
-  done:                [false, false, false, false, true,  false, '-',       'ok'],
-  failed:              [false, false, false, false, false, false, '-',       'failed'],
-  skipped:             [true,  false, false, false, false, false, '-',       'skipped'],
-  superseded:          [false, false, false, false, false, false, '-',       'superseded'],
-  resolved_externally: [false, false, false, false, false, false, '-',       'installed'],
-  skipped_externally:  [false, false, false, false, false, false, '-',       'skipped'],
-  gone:                [false, false, false, false, false, false, '-',       'gone'],
+  discovered:          [true,  true,  true,  false, false, false, false, '-',       'open'],
+  analyzing:           [true,  true,  false, false, false, false, false, '-',       'open'],
+  waiting:             [true,  true,  true,  true,  false, false, false, '-',       'open'],
+  awaiting_approval:   [true,  true,  false, true,  false, false, false, '-',       'open'],
+  approved:            [true,  true,  false, false, false, true,  false, 'install', 'open'],
+  installing:          [true,  false, false, false, false, false, false, 'verify',  'open'],
+  verifying:           [true,  false, false, false, false, false, false, 'verify',  'open'],
+  awaiting_reboot:     [true,  false, false, false, false, false, true,  'verify',  'open'],
+  done:                [false, false, false, false, true,  false, false, '-',       'ok'],
+  failed:              [false, false, false, false, false, false, false, '-',       'failed'],
+  skipped:             [true,  false, false, false, false, false, false, '-',       'skipped'],
+  superseded:          [false, false, false, false, false, false, false, '-',       'superseded'],
+  resolved_externally: [false, false, false, false, false, false, false, '-',       'installed'],
+  skipped_externally:  [false, false, false, false, false, false, false, '-',       'skipped'],
+  gone:                [false, false, false, false, false, false, false, '-',       'gone'],
 };
 
 const items = r => r.items;
@@ -60,7 +62,8 @@ async function wf3(Status) {
     input: [f3.row({ Status })], refs: { 'Code: parse press': [f3.parsed({ action })] } }).then(r => r.items[0]._actionable);
   const verdict = [await plan('install'), await plan('skip'), await plan('snooze7')];
   assert.ok(verdict.every(v => v === verdict[0]), `${Status}: the three verdict buttons disagree ${verdict}`);
-  return { wf3Verdict: verdict[0], wf3Problem: await plan('problem'), wf3Cancel: await plan('cancel') };
+  return { wf3Verdict: verdict[0], wf3Problem: await plan('problem'), wf3Cancel: await plan('cancel'),
+    wf3Reboot: await plan('reboot') };
 }
 
 async function wf4(Status) {
@@ -88,9 +91,12 @@ test('every workflow treats every status as the table says', async () => {
   assert.deepEqual(mismatches, []);
 });
 
-test('HASS Updates 4 reads from the table exactly the statuses its plan acts on', () => {
-  const read = WF4.nodes.find(n => n.name === 'Table: get busy rows').parameters.filters.conditions
-    .map(c => { assert.equal(c.keyName, 'Status'); return c.keyValue; }).sort();
+test('HASS Updates 4 reads from the table exactly the statuses its plan acts on, and the installs of the last day', () => {
+  const conditions = WF4.nodes.find(n => n.name === 'Table: get busy rows').parameters.filters.conditions;
+  // The one condition that is not a status: the rows Code: plan run spaces core and OS installs by (history §8 item 72).
+  assert.deepEqual(conditions.filter(c => c.keyName !== 'Status'),
+    [{ keyName: 'InstalledAt', condition: 'gt', keyValue: '={{ $now.minus({ hours: 24 }).toISO() }}' }]);
+  const read = conditions.filter(c => c.keyName === 'Status').map(c => c.keyValue).sort();
   const acted = Object.entries(MATRIX).filter(([, v]) => v[COLUMNS.indexOf('wf4')] !== '-').map(([s]) => s).sort();
   assert.deepEqual(read, acted);
 });

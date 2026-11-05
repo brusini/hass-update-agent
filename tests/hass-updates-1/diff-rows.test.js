@@ -188,6 +188,13 @@ test('installing / verifying rows older than 6 hours are counted as stuck', asyn
   assert.equal(heartbeat(await diff([], rows)).attributes.stuck_busy, 1);
 });
 
+// History §8 item 72: a new OS waits for the owner to reboot the host, for as long as he likes.
+test('awaiting_reboot is left alone, however old, and is not counted as stuck', async () => {
+  const rows = [tableRow({ id: 1, EntityId: 'update.home_assistant_operating_system_update', UpdateClass: 'os',
+    InstalledVersion: '18.2', TargetVersion: '18.4', Status: 'awaiting_reboot', updatedAt: hoursAgo(50) })];
+  assert.equal(heartbeat(await diff([], rows)).attributes.stuck_busy, 0);
+});
+
 test('empty table and no entities: only the heartbeat, always last', async () => {
   const out = await diff([]);
   assert.deepEqual(out, [{ _action: 'heartbeat', ts: NOW, attributes: {

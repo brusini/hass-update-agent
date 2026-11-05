@@ -94,7 +94,7 @@ HTTP nodes to HA: `http://supervisor/core/api` with the Supervisor token of the 
 | Set | Statuses | Meaning |
 | --- | --- | --- |
 | open | `discovered`, `analyzing`, `waiting`, `awaiting_approval`, `approved` | WF1 may close the row |
-| busy | `installing`, `verifying` | owned by WF4 (installer and verifier); the entity is skipped entirely |
+| busy | `installing`, `verifying`, `awaiting_reboot` | owned by WF4 (installer and verifier); the entity is skipped entirely. `awaiting_reboot`: a new OS waits for the owner's reboot, and HA already reports it installed |
 | blocking | open + busy + `skipped` | a row in one of these blocks inserting its pair again |
 
 `analyzing` is legacy (no longer written). `approved` is open by the owner decision of 16.09.
@@ -140,7 +140,7 @@ row id. One key for all would suppress the closing of duplicates.
 | `unchanged` | entities with nothing to do |
 | `unstable`, `unstable_entities` | entities skipped as `unavailable` / `unknown`, up to 10 as `entity=state` |
 | `reopened` | inserts of a pair that had a closed row |
-| `stuck_busy` | rows in `installing` / `verifying` whose `updatedAt` is older than 6 hours; a second signal — WF4 fails such a row after 60 minutes |
+| `stuck_busy` | rows in `installing` / `verifying` whose `updatedAt` is older than 6 hours; a second signal — WF4 fails such a row after 60 minutes. `awaiting_reboot` waits for the owner on purpose and is not counted |
 | `orphan_check`, `orphan_held` | whether orphans were checked; rows held back by the class guard |
 
 ---
@@ -178,7 +178,7 @@ on the same machine.
 3. **A pair is blocked only by a blocking row** (§4), not by any row in history.
 4. **Action dedup by type** (§4).
 5. **Close only on explicit `off`**; `gone` only with both orphan guards.
-6. **Never touch `installing` / `verifying`.**
+6. **Never touch `installing` / `verifying` / `awaiting_reboot`.**
 7. **Update nodes map exactly one column, `Status`**, and their column schema lists every other column (including
    `AgingFrom`, `AutoUpdate`) as not mapped. **Filter:** `id` Equals `{{ $json._rowId }}` **and** `Status` Equals
    `{{ $json._expectedStatus }}`. A UI save drops the default `id` / `eq` from the export — check the filter in the UI

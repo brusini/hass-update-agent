@@ -43,8 +43,9 @@ in Telegram.
    inbound port.
 3. **One transition — one writer.** WF1 writes the transitions dictated by the HA state (`superseded`,
    `resolved_externally`, `skipped_externally`). WF2 writes the transitions from its own verdict (`waiting`,
-   `awaiting_approval`), WF3 those from the buttons (`approved`, `skipped`, back to `discovered`). WF4 (installer and verifier) writes
-   `installing` / `verifying` / `done` / `failed`.
+   `awaiting_approval`), WF3 those from the buttons (`approved`, `skipped`, back to `discovered`, and `verifying` after
+   «🔄 Reboot»). WF4 (installer and verifier) writes `installing` / `verifying` / `awaiting_reboot` / `done` /
+   `failed`.
 4. **The model advises, the code decides.** The model's verdict answers only "should this be applied now?". Who
    presses the button is decided by the class matrix in code.
 5. **Deterministic signals are collected before the model.** A failed call yields `null`, not `0`: "no data" must
@@ -111,12 +112,17 @@ One row = one (entity, target version) pair. A new target version starts a new r
      = now + 7 d  │   ┌─────────┐              ┌──────────┐  ┌──────────┐   ┌─────────┐
                   └───│ waiting │              │ approved │  │ skipped  │   │ snooze7 │
                       └─────────┘              └────┬─────┘  └──────────┘   └─────────┘
-                                                    │ WF4 (add-ons, core)
+                                                    │ WF4 (add-ons, core, os)
                                                     ▼
                                               ┌────────────┐     ┌───────────┐     ┌──────┐
                                               │ installing │ ──► │ verifying │ ──► │ done │
-                                              └────────────┘     └─────┬─────┘     └──────┘
-                                                                       └─────────► failed
+                                              └────────────┘     └──┬─────▲──┘     └──────┘
+                                                                    │     │ «🔄 Reboot» (WF3)
+                                             os: written, not booted ▼     │
+                                                             ┌─────────────────┐
+                                                             │ awaiting_reboot │ ──► done / failed (rebooted by hand)
+                                                             └─────────────────┘
+                                              verifying ──► failed
 
 Side transitions (WF1 only), from the open statuses discovered / waiting / awaiting_approval / approved:
   → superseded            HA offers a different target version
@@ -127,11 +133,11 @@ Side transitions (WF1 only), from the open statuses discovered / waiting / await
 
 | Transition | Writer | Condition |
 | --- | --- | --- |
-| — → `discovered` | WF1 | no row of the pair `EntityId|TargetVersion` is live (open, `installing`, `verifying`) or `skipped` (§5) |
-| open → `superseded` / `resolved_externally` / `skipped_externally` / `gone` | WF1 | see above; a Skip in the HA UI closes the row of the skipped version as `skipped_externally` and an open row of an older target as `superseded`; rows in `installing` / `verifying` are not touched; the write is compare-and-set (§5) |
+| — → `discovered` | WF1 | no row of the pair `EntityId|TargetVersion` is live (open, `installing`, `verifying`, `awaiting_reboot`) or `skipped` (§5) |
+| open → `superseded` / `resolved_externally` / `skipped_externally` / `gone` | WF1 | see above; a Skip in the HA UI closes the row of the skipped version as `skipped_externally` and an open row of an older target as `superseded`; rows in `installing` / `verifying` / `awaiting_reboot` are not touched; the write is compare-and-set (§5) |
 | `discovered` / `waiting` → `awaiting_approval` | WF2 `Table: write verdict` | verdict `install`, sent to Telegram; compare-and-set (§5) |
 | `discovered` / `waiting` → `waiting` | WF2 `Table: write verdict` | verdict `wait`, sent to Telegram; re-analysed 7 days after `AnalyzedAt` |
-| `awaiting_approval` → `approved` | WF3 button `install` | `DecisionBy = user`; compare-and-set. Only for a class WF4 installs (`addon`, `core`); on another class nothing is written and the row waits for a manual install ([`wf3-buttons.md`](wf3-buttons.md) §4) |
+| `awaiting_approval` → `approved` | WF3 button `install` | `DecisionBy = user`; compare-and-set. Only for a class WF4 installs (`addon`, `core`, `os`); on another class nothing is written and the row waits for a manual install ([`wf3-buttons.md`](wf3-buttons.md) §4) |
 | `approved` → `awaiting_approval` / `waiting` | WF3 button `cancel` | back to the status of the row's verdict, `DecisionBy` cleared; compare-and-set, so it cannot undo an install WF4 has started |
 | `awaiting_approval` → `skipped` | WF3 button `skip` | terminal, no confirmation; compare-and-set |
 | `awaiting_approval` → `discovered` | WF3 button `snooze7` | `SnoozeUntil = now + 7 days`; the gate skips the row until then |
@@ -140,6 +146,9 @@ Side transitions (WF1 only), from the open statuses discovered / waiting / await
 | `approved` → `installing` | WF4 `Table: mark installing` | status written **before** calling `update.install`; compare-and-set |
 | `installing` → `verifying` / `failed` | WF4 `Table: write install result` | call answered or timed out / refused |
 | `installing` / `verifying` → `done` / `failed` | WF4 `Table: write verify result` | see §8 |
+| `installing` / `verifying` → `awaiting_reboot` | WF4 `Table: write verify result` | `os`: the new system is written, the host still runs the old one; the 🔄 message with «Reboot» (§8) |
+| `awaiting_reboot` → `verifying`, `VerifyResult = reboot` | WF3 button «🔄 Reboot» | compare-and-set; then WF3 asks HA to reboot the host (`hassio.host_reboot`) |
+| `awaiting_reboot` → `done` / `failed` | WF4 `Table: write verify result` | the owner rebooted by hand: the host runs the new system, or booted the old one again |
 
 - `analyzing` is retired and no longer written. It stays in WF1's open set so that old rows can still be closed.
 - A verdict that was not obtained (agent error, unusable answer) and a failed Telegram send write nothing: the row stays
@@ -194,7 +203,7 @@ columns, and a new table needs the same 28. 28 columns plus the system columns `
 | `DecisionBy` | string | WF3 buttons `install`, `skip`; auto-install (**target**, phase 4) | `user` / `auto` |
 | `InstalledAt` | date | WF4 `Table: mark installing` | install start |
 | `BackupSlug` | string | WF4 `Table: write verify result` | pre-install backup; written empty: Supervisor answers `/backups` with 403 (§8) |
-| `VerifyResult` | string | WF4; WF3 «💥 Problem» | `ok` / `ok_not_running` (installed; the add-on was not running before and is not now) / `failed` (call refused) / `timeout`; for core also `rolled_back` (HA restarted on the old version) and `recovery_mode`; `problem` — the owner reported a problem after a `done` install, the date is `updatedAt` |
+| `VerifyResult` | string | WF4; WF3 «💥 Problem», «🔄 Reboot» | `ok` / `ok_not_running` (installed; the add-on was not running before and is not now) / `failed` (call refused) / `timeout`; for core also `rolled_back` (HA restarted on the old version) and `recovery_mode`, for os `rolled_back` (the host booted the old system again) and `recovery_mode`; `problem` — the owner reported a problem after a `done` install, the date is `updatedAt`; `reboot` — on a `verifying` os row: the owner pressed «🔄 Reboot», the date is `updatedAt` |
 | `Error` | string | WF4 | ≤ 500 characters. `failed`: the error text. The log check of `Table: write verify result` (§8), on a `done` row alone, on a `failed` row after `; `: `log: new=N repeated=M lines=L window=Wm[ \| <line> ‖ <line>]` (N / M distinct error lines of the new container never / also logged before it, L its log lines, W minutes since its start, up to two new lines, masked) or `log: not read (<reason>)` / `log: unparsed` / `log: window short`. A `done` core row carries the integration check instead: `ha: missing=N loaded=M[ \| <domain>, <domain>, …]` (N integration domains loaded at analysis and not loaded now, M domains loaded now, sorted) or `ha: no baseline` / `ha: safe mode` / `ha: not read (<reason>)`. One check per row: `log:` for an add-on, `ha:` for core. Empty on a row that was not checked. WF3 does not write it, so a «💥» press keeps it |
 
 Write rules:
@@ -348,12 +357,17 @@ Until phase 4 `autoAllowed` is a measuring instrument: it shows how often the pi
 **Built 22.09** as one workflow, HASS Updates 4 · Install and verify, every 20 minutes ([`wf4-installer.md`](wf4-installer.md)). Owner
 decisions of 22.09: one workflow instead of two, installs only 10:00–19:59, add-ons only, `backup: true` where
 supported. **Published 22.09** by the owner. **Core added 30.09** (owner decision, [`history.md`](history.md) §8 item 40).
+**OS added 05.11** (owner decision, [`history.md`](history.md) §8 item 72): the host reboots when the owner presses
+«🔄 Reboot».
 
-**Every run** reads the rows in `approved` / `installing` / `verifying` and does one thing:
+**Every run** reads the rows in `approved` / `installing` / `verifying` / `awaiting_reboot`, and the rows installed in
+the last day, and does one thing:
 
-1. **Lock.** A row in `installing` / `verifying` → the run only verifies. The lock sits right before
+1. **Lock.** A row in `installing` / `verifying` / `awaiting_reboot` → the run only verifies. The lock sits right before
    `update.install`, not in the evaluator.
-2. **Install**, one `approved` row of an installable class (`addon`, `core`) per run, oldest first, inside the window:
+2. **Install**, one `approved` row of an installable class (`addon`, `core`, `os`) per run, oldest first, inside the
+   window. Core and OS are not installed within a day after each other: if something breaks, it is clear which
+   update did it.
    - re-read the entity: if HA offers a different version or the update is already installed, do not install and
      do not write — WF1 closes the row on its next run (decision of 16.09);
    - write `installing` and `InstalledAt` **before** the call, compare-and-set from `approved` (§5);
@@ -369,6 +383,13 @@ supported. **Published 22.09** by the owner. **Core added 30.09** (owner decisio
      line and the `ha:` value of `Error` (§5), advice only. HA back on the old version after a restart → `failed` /
      `rolled_back` at once (Supervisor rolls a core update back when the new version does not start; nothing to
      restore); recovery mode → `failed` / `recovery_mode`;
+   - OS: Supervisor writes the new system next to the running one and waits for a reboot; the entity already shows the
+     target, so `Code: read os info` decides (`/os/info`: the running and the pending system; `/host/info`: when the
+     host booted). Written and the host on the old system → `awaiting_reboot` and the 🔄 message with «Reboot»; the
+     owner presses it (WF3 reboots the host) or reboots by hand, and nothing times out meanwhile. The host on the new
+     system and HA up 10 minutes → `done` with the integration check of core; the host booted after the ask and runs
+     the old system → `failed` / `rolled_back` (the bootloader went back); not written 90 minutes after `InstalledAt`,
+     or not on the new system 4 hours after the press → `failed` / `timeout`;
    - the add-on log of the new container (read through the HA core proxy, §10): new error lines since its start are a
      ⚠️ line in the confirmation and the `log:` value of `Error` (§5). Advice only — status unchanged, start-up errors
      only; later breakage is «💥 Problem» ([`wf4-installer.md`](wf4-installer.md) §5, [`history.md`](history.md) §8 item 67);
@@ -389,13 +410,9 @@ proposed an earlier end): a core install started at 19:59 with a slow backup can
 longer asks and writes the column empty; the backup itself is requested from HA. Not pursued (owner decision
 26.09): HA makes the backup, and automatic backups run on a schedule — [`history.md`](history.md) §8 item 31.
 
-**Classes not installed** — `os`, `supervisor`, `hacs`: «Install» on such a row is not written, WF3 answers
-"install by hand" and the row waits until WF1 sees the update installed ([`wf3-buttons.md`](wf3-buttons.md) §4). Why
-each stays out ([`history.md`](history.md) §8 items 72 and 74):
-- `os` — the Supervisor update writes the image to the other slot and asks for a reboot; the entity shows the new
-  version while the old OS still runs, so "version matches" would be a false `done`. WF4 would have to reboot the
-  host itself and verify the booted slot, and a host that does not come back needs an alert that does not depend on
-  n8n. The next step after a clean core install;
+**Classes not installed** — `supervisor`, `hacs`: WF2 labels the first button «🖐 By hand» instead of «Install», a
+press on it is not written, WF3 answers "install by hand" and the row waits until WF1 sees the update installed
+([`wf3-buttons.md`](wf3-buttons.md) §4). Why each stays out ([`history.md`](history.md) §8 item 74):
 - `hacs` — the entity shows the new version once the files are downloaded, an integration runs the new code only
   after an HA restart, and there is no backup: an honest install is "download and restart HA". Phase 5;
 - `supervisor` — updates itself; its rows close as `resolved_externally` before the aging gate.
@@ -420,8 +437,11 @@ language of `HASS_UPDATES_LOCALE` ([`locales/README.md`](../../locales/README.md
 - The buttons are drawn under every verdict, `wait` included; WF3 acts on `awaiting_approval` and on `waiting`, so the
   owner can override a `wait` (§4).
 - After «Install» WF3 leaves one button under the message, «↩️ Cancel» (`<row id>:cancel`): it takes the approval
-  back until WF4 starts. «Install» on a class WF4 does not install answers "install by hand" and leaves «Skip» and
-  «+7 days». WF3 labels the buttons it draws from the same keys as WF2 (`tests/contracts/buttons.test.js`).
+  back until WF4 starts. Under a class WF4 does not install the first button is «🖐 By hand» (`button.by_hand`, the
+  same `<row id>:install`): its press answers "install by hand" and leaves «Skip» and «+7 days». WF3 labels the
+  buttons it draws from the same keys as WF2 (`tests/contracts/buttons.test.js`).
+- «🔄 Reboot» under WF4's message about a new OS that waits for a reboot (`<row id>:reboot`): WF3 answers, writes
+  `verifying` with `VerifyResult = reboot`, takes the button away and then asks HA to reboot the host (§8).
 - «💥 Problem» under WF4's «✅ Installed» reply: WF3 sets
   `VerifyResult = problem` on the `done` row (§5, §12).
 - Operation *Send a text message*: the execution is not kept open.
@@ -481,8 +501,9 @@ the helpers and the automation were made by hand in the HA UI (26.09), the autom
 notification every hour ([`history.md`](history.md) §8 item 83).
 
 **The heartbeat does not cover a dead host.** HA and n8n run on the same machine; when it is down, nobody sends the
-alert. That needs an external uptime monitor, outside this pipeline (with the alert §8 item 72 asks for before OS
-installs). What the heartbeat does cover: n8n down, the workflow unpublished, a run that crashed or never started —
+alert. That needs an external uptime monitor, outside this pipeline; an OS install reboots the host only when the
+owner presses «🔄 Reboot», so the owner is there when it does not come back (§8 item 72). What the heartbeat does
+cover: n8n down, the workflow unpublished, a run that crashed or never started —
 cases the Error Workflow cannot see.
 
 **Add-on auto-update is left on** (decision of 07.09) — a deliberate deviation from phase 0. Some add-ons update

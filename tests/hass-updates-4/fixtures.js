@@ -103,4 +103,48 @@ function haConfig({ state = 'RUNNING', version = '2026.9.5', recovery = false, s
   return { components, recovery_mode: recovery, safe_mode: safe, state, version, time_zone: 'Europe/Berlin' };
 }
 
-module.exports = { WF, NOW, row, entity, httpError, addonInfo, coreRow, coreEntity, haConfig };
+// ── os (history §8 item 72) ──
+// The row follows HassUpdates row 3005 (OS 18.2 → 18.4, 27.10); the Supervisor answers are those of the source of
+// /os/info and /host/info, cut by Code: read os info.
+
+function osRow(over = {}) {
+  return row({
+    id: 3005,
+    EntityId: 'update.home_assistant_operating_system_update',
+    FriendlyName: 'Home Assistant Operating System Update',
+    UpdateClass: 'os',
+    Slug: '',
+    InstalledVersion: '18.2',
+    TargetVersion: '18.4',
+    TgMessageId: 79,
+    Signals: JSON.stringify({ update_class: 'os', loaded_components: ['bluetooth', 'hacs', 'http', 'mqtt', 'sonoff', 'zha'] }),
+    ...over,
+  });
+}
+
+function osEntity({ state = 'on', installed = '18.2', latest = '18.4', lastChanged = '2026-09-22T09:00:00.000Z' } = {}) {
+  return {
+    entity_id: 'update.home_assistant_operating_system_update',
+    state,
+    attributes: {
+      auto_update: false,
+      installed_version: installed,
+      in_progress: false,
+      latest_version: latest,
+      release_url: 'https://github.com/home-assistant/operating-system/releases/tag/18.4',
+      skipped_version: null,
+      title: 'Home Assistant Operating System',
+      supported_features: 27,   // install, specific version, backup, release notes (HA hassio/update.py)
+      friendly_name: 'Home Assistant Operating System Update',
+    },
+    last_changed: lastChanged,
+    last_updated: lastChanged,
+  };
+}
+
+/** Output of Code: read os info. */
+const osInfo = ({ version = '18.2', pending = null, slot = 'A', bootedAt = '2026-09-20T07:00:00.000Z' } = {}) =>
+  ({ result: 'ok', data: { version, version_pending: pending, boot_slot: slot, booted_at: bootedAt } });
+const notOs = () => ({ error: { message: 'Not an OS row.' } });
+
+module.exports = { WF, NOW, row, entity, httpError, addonInfo, coreRow, coreEntity, haConfig, osRow, osEntity, osInfo, notOs };

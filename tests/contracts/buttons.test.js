@@ -33,6 +33,7 @@ const parse = data => runCode({ workflow: WF3, node: 'Code: parse press', input:
 const SENDERS = [
   { wf: WF2, name: 'Telegram: send verdict', item: { id: 2925 }, actions: ['install', 'skip', 'snooze7'] },
   { wf: WF4, name: 'Telegram: send done', item: { rowId: 2925 }, actions: ['problem'] },
+  { wf: WF4, name: 'Telegram: send reboot', item: { rowId: 2925 }, actions: ['reboot'] },
 ];
 
 test('every button renders to data that HASS Updates 3 · Verdict buttons accepts', async () => {
@@ -51,7 +52,8 @@ test('every button renders to data that HASS Updates 3 · Verdict buttons accept
 });
 
 // HASS Updates 3 redraws the keyboard itself after a press (Code: build reply → HTTP POST: Telegram remove buttons):
-// Cancel after Install, the verdict buttons after a cancel, skip and snooze on a class that is installed by hand.
+// Cancel after Install, the verdict buttons after a cancel, skip and snooze on a class that is installed by hand,
+// Reboot while a new OS waits for it.
 // Both workflows label the buttons from the locale: the labels must agree in every locale.
 const f2 = require('../hass-updates-2/fixtures');
 const f3 = require('../hass-updates-3/fixtures');
@@ -72,6 +74,7 @@ const REDRAWN = [
   { name: 'after Install', plan: {}, written: true, actions: ['cancel'] },
   { name: 'after Cancel', plan: { _action: 'cancel', Status: 'awaiting_approval' }, written: true, actions: ['install', 'skip', 'snooze7'] },
   { name: 'manual class', plan: { _actionable: false, _manual: true, _installable: false, _currentStatus: 'awaiting_approval' }, written: false, actions: ['skip', 'snooze7'] },
+  { name: 'OS waits for a reboot', plan: { _actionable: false, _action: 'reboot', Status: 'verifying', _currentStatus: 'awaiting_reboot' }, written: false, actions: ['reboot'] },
 ];
 
 // What HASS Updates 2 sends: Code: format telegram labels the buttons, Telegram: send verdict renders them.
@@ -97,7 +100,9 @@ test('every button HASS Updates 3 redraws parses, and the verdict buttons equal 
         assert.equal(out._valid, true, `${name}: "${b.callback_data}" rejected (${out._problem})`);
         assert.equal(out.rowId, 2925);
         seen.push(out.action);
-        if (out.action !== 'cancel') assert.deepEqual(b, verdict.find(s => s.callback_data === b.callback_data), name);
+        if (['install', 'skip', 'snooze7'].includes(out.action)) {
+          assert.deepEqual(b, verdict.find(s => s.callback_data === b.callback_data), name);
+        }
       }
       assert.deepEqual(seen, r.actions, name);
     }
@@ -129,7 +134,7 @@ test('every message of the updates bot goes to the chat HASS Updates 3 accepts p
       checked++;
     }
   }
-  assert.equal(checked, 7);   // setup report, send verdict, hardware alert, press lost, send result, send done, audit digest
+  assert.equal(checked, 8);   // setup report, send verdict, hardware alert, press lost, send result, send done, send reboot, audit digest
 });
 
 test('the webhook alert of HASS Updates 2 goes where the Global Error Handler sends, and the setup check tests that very node', () => {

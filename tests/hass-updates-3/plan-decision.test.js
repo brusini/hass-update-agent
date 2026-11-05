@@ -77,6 +77,29 @@ test('Problem acts only on a done row', async () => {
   assert.equal(twice.VerifyResult, 'problem');
 });
 
+// ── Reboot under the message of a new OS (history §8 item 72) ──
+
+test('Reboot on a row that waits for it: verifying, VerifyResult reboot, the rest as read', async () => {
+  const waiting = row({ UpdateClass: 'os', Status: 'awaiting_reboot', DecisionBy: 'user', VerifyResult: null,
+    SnoozeUntil: null, TargetVersion: '18.4', FriendlyName: 'Home Assistant Operating System Update' });
+  const out = await plan(waiting, { action: 'reboot' });
+  assert.equal(out._actionable, true);
+  assert.equal(out._expectedStatus, 'awaiting_reboot');
+  assert.equal(out.Status, 'verifying');
+  assert.equal(out.VerifyResult, 'reboot');
+  assert.equal(out.DecisionBy, 'user');
+  assert.equal(out.SnoozeUntil, null);
+});
+
+test('Reboot on a row in any other status writes nothing', async () => {
+  for (const Status of ['verifying', 'done', 'failed', 'approved', 'awaiting_approval']) {
+    const out = await plan(row({ UpdateClass: 'os', Status }), { action: 'reboot' });
+    assert.equal(out._actionable, false, Status);
+    assert.equal(out._manual, false, Status);
+    assert.equal(out._currentStatus, Status);
+  }
+});
+
 // ── classes the Installer does not handle (history §8 item 40) ──
 
 test('Install on core is approved like an add-on', async () => {
@@ -87,8 +110,19 @@ test('Install on core is approved like an add-on', async () => {
   assert.equal(out.Status, 'approved');
 });
 
-test('Install on os, supervisor or hacs writes nothing and is marked manual', async () => {
-  for (const UpdateClass of ['os', 'supervisor', 'hacs', 'OS', '', null]) {
+// History §8 item 72: the Installer writes a new OS and asks for a reboot with a button.
+test('Install on os is approved like an add-on', async () => {
+  for (const UpdateClass of ['os', 'OS']) {
+    const out = await plan(row({ UpdateClass, EntityId: 'update.home_assistant_operating_system_update' }));
+    assert.equal(out._actionable, true, UpdateClass);
+    assert.equal(out._manual, false);
+    assert.equal(out._installable, true);
+    assert.equal(out.Status, 'approved');
+  }
+});
+
+test('Install on supervisor or hacs writes nothing and is marked manual', async () => {
+  for (const UpdateClass of ['supervisor', 'hacs', '', null]) {
     for (const Status of ['awaiting_approval', 'waiting']) {
       const out = await plan(row({ UpdateClass, Status }));
       assert.equal(out._actionable, false, `${UpdateClass} ${Status}`);

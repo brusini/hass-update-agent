@@ -13,6 +13,7 @@ const COVERED = {
   'Code: check install': 'check-install.test.js',
   'Code: install result': 'install-result.test.js',
   'Code: read addon info': '../contracts/addon-info.test.js',
+  'Code: read os info': 'read-os-info.test.js',
   'Code: check verify': 'check-verify.test.js',
   'Code: build message': 'build-message.test.js',
 };

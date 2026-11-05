@@ -4,8 +4,9 @@
 The deployed version is the `versionId` in `workflows/hass-updates-3.json`; what changed when is in
 [`history.md`](history.md).
 **Built:** the handler of the three buttons under the verdict messages of HASS Updates 2 · AI verdict, of
-«↩️ Cancel» that it draws itself after «Install», and of «💥 Problem» under the "installed" messages of HASS Updates
-4 · Install and verify. The answers and the labels come from the catalogue in the language of
+«↩️ Cancel» that it draws itself after «Install», and of «💥 Problem» under the "installed" messages and «🔄 Reboot»
+under the messages about a new OS of HASS Updates 4 · Install and verify. The answers and the labels come from the
+catalogue in the language of
 `HASS_UPDATES_LOCALE` ([`locales/README.md`](../../locales/README.md)); the English ones are quoted here.
 
 Related: [`architecture.md`](architecture.md) · [`wf2-evaluator.md`](wf2-evaluator.md) · [`history.md`](history.md)
@@ -36,7 +37,11 @@ Trigger: button press (Telegram Trigger, credential Updates Bot, updates: callba
                        └─ false ──────────────────────────────────────────────┤
  → Code: build reply ◄────────────────────────────────────────────────────────┘
  → HTTP POST: Telegram remove buttons
- → Skip: press handled
+ → IF: press lost ─ true → Telegram: press lost ─┐
+ → IF: reboot press ◄────────────────────────────┘
+      ├─ true  → HTTP POST: HA host reboot (15 s, errors as items) → Code: check reboot ─┐
+      └─ false ──────────────────────────────────────────────────────────────────────────┤
+ → Skip: press handled ◄─────────────────────────────────────────────────────────────────┘
 ```
 
 Settings: Error Workflow Global Error Handler, the time zone of n8n, execution order v1.
@@ -52,8 +57,8 @@ Settings: Error Workflow Global Error Handler, the time zone of n8n, execution o
   rather than trust any press. The trigger has no chat restriction: *Restrict to Chat IDs* dropped every press (no
   execution at all), apparently because it looks for the chat of a message, not of a callback query;
 - `data` matches `^<row id>:(install|skip|snooze7)$`, as written by `Telegram: send verdict` in WF2,
-  `<row id>:problem`, as written by `Telegram: send done` in WF4, or `<row id>:cancel`, as drawn by
-  `Code: build reply` here (§5).
+  `<row id>:problem`, as written by `Telegram: send done` in WF4, `<row id>:reboot`, as written by
+  `Telegram: send reboot` in WF4, or `<row id>:cancel`, as drawn by `Code: build reply` here (§5).
 
 Anything else goes to `Telegram: answer unknown` (`toast.unknown`, «Button not recognised», read from
 `Code: pick locale` in the node's expression): the press is answered so the client stops
@@ -74,10 +79,11 @@ answer (§5).
 | `snooze7` | `awaiting_approval`, `waiting` | `discovered` | empty | now + 7 days | as read | `toast.snoozed` |
 | `cancel` | `approved` | `awaiting_approval`, or `waiting` when the row's `Verdict` is `wait` | empty | as read | as read | `toast.cancelled` |
 | `problem` | `done` | `done` | as read | as read | `problem` | `toast.problem` |
+| `reboot` | `awaiting_reboot` | `verifying` | as read | as read | `reboot` | `toast.rebooting`: «Rebooting the host for <name> <version>. Home Assistant and n8n will be away for a few minutes; the result follows in this chat» |
 
 - **Classes.** `install` approves only a class HASS Updates 4 · Install and verify installs — `INSTALL_CLASSES`
-  (`addon`, `core`), the same list as in its `Code: plan run` (`tests/contracts/classes.test.js`). On another class
-  (`os`, `supervisor`, `hacs`, or none) nothing is written: the answer is `toast.manual_class` («<name> <version>: this class is
+  (`addon`, `core`, `os`), the same list as in its `Code: plan run` (`tests/contracts/classes.test.js`). On another class
+  (`supervisor`, `hacs`, or none; WF2 labels that button «🖐 By hand») nothing is written: the answer is `toast.manual_class` («<name> <version>: this class is
   installed by hand in HA (Settings → System → Updates)…»), and the row keeps its status — WF1
   closes it as `resolved_externally` once the update is installed. Before, such a row went to `approved` and hung
   ([`history.md`](history.md) §8 item 40). `skip` and `snooze7` work on every class.
@@ -89,6 +95,9 @@ answer (§5).
   audit needs most ([`architecture.md`](architecture.md) §12).
 - «💥 Problem» marks a finished install as having caused a problem. The row stays `done`; the date of the report is
   the row's `updatedAt` — nothing else writes a `done` row. No rollback is triggered.
+- «🔄 Reboot» (owner decision 05.11, [`history.md`](history.md) §8 item 72) acts on a new OS that HASS Updates 4 has
+  written and that waits for the host to reboot. The row goes back to `verifying` with `VerifyResult = reboot`, whose
+  `updatedAt` is the moment of the press; HASS Updates 4 then waits for the host to come back on the new system.
 
 - `approved` installs nothing here: HASS Updates 4 · Install and verify picks the row up ([`wf4-installer.md`](wf4-installer.md)).
 - `skipped` is terminal: the pair `EntityId|TargetVersion` is never inserted again. A misclick is fixed by hand in the
@@ -133,6 +142,7 @@ Filter: `id` **and** `Status` equal to the status just read — compare-and-set
   | --- | --- |
   | `approved` | «↩️ Cancel» (`<row id>:cancel`) |
   | `awaiting_approval`, `waiting` | the three verdict buttons, as WF2 sent them; «⏭ Skip» and «😴 +7 days» for a class installed by hand |
+  | `awaiting_reboot` | «🔄 Reboot» (`<row id>:reboot`) |
   | anything else | none |
 
   The labels are `button.*` with the icons in front, the same as HASS Updates 2 · AI verdict → `Code: format telegram`
@@ -142,6 +152,15 @@ Filter: `id` **and** `Status` equal to the status just read — compare-and-set
   the Installer has started; a press then is answered as not current and removes it. The token comes from
   `$env.TELEGRAM_UPDATES_BOT_TOKEN` (Telegram accepts it only in the URL path; the n8n Telegram node has no
   "edit reply markup" operation; owner decision 17.09).
+
+- **`IF: reboot press`, `HTTP POST: HA host reboot`, `Code: check reboot`** — a written «🔄 Reboot» press (`_reboot` of
+  `Code: build reply`) asks HA to reboot the host: `POST http://supervisor/core/api/services/hassio/host_reboot`, an
+  admin action that HA accepts through the Supervisor proxy (probe run 9835). It comes last, after the answer, the
+  write and the keyboard, because the reboot takes HA, n8n and this run down. The node continues on error, without
+  retries. `Code: check reboot` takes an answer, a timeout, a dropped connection and 502/503/504 of the proxy as sent;
+  any other HTTP status is a refusal of HA: the run fails with "Home Assistant refused to reboot the host … Reboot it by
+  hand: `ha host reboot` …", Global Error Handler alerts, and the row waits in `verifying` until the host runs the new
+  OS — a reboot by hand counts — or HASS Updates 4 gives up after 4 hours.
 
 The answer goes first also because Telegram expects it within seconds.
 
@@ -159,7 +178,7 @@ The answer goes first also because Telegram expects it within seconds.
 
 ## 7. Tests
 
-- **Local:** `tests/hass-updates-3/` — `Code: parse press`, `Code: plan decision`, `Code: build answer`, `Code: restore plan`, `Code: build reply`; the
+- **Local:** `tests/hass-updates-3/` — `Code: parse press`, `Code: plan decision`, `Code: build answer`, `Code: restore plan`, `Code: build reply`, `Code: check reboot`; the
   press fixture follows the verdict message of WF2 live run 3037. `Code: pick locale`: `tests/contracts/locales.test.js`.
 - **Mock run 3756** (25.09): «💥 Problem» on a `done` row — planned `VerifyResult = problem`, `DecisionBy`
   kept, answer «Problem after the install noted: Plex Media Server Update 4.1.1».
@@ -177,5 +196,9 @@ The answer goes first also because Telegram expects it within seconds.
 - **Mock runs of 22.10** (texts from the locale; the trigger, the table and Telegram pinned): 7275 — `install`
   → «Approved for install: … between 10:00 and 19:59…», keyboard «↩️ Cancel»; 7276 — `cancel` → «Install cancelled: …»,
   the three verdict buttons back in English; 7277 — unknown data → `Telegram: answer unknown`, no table read.
+- **Mock runs of 05.11** (the trigger, the table, Telegram and the reboot pinned): 9840 — «🔄 Reboot» on an
+  `awaiting_reboot` row → `verifying` with `VerifyResult = reboot`, the answer «Rebooting the host…», no buttons left,
+  then the reboot call (a dropped connection counts as sent); 9841 — the reboot refused with 401 → the run fails with
+  the message to reboot by hand.
 - Not verified live: a press on a row that is no longer current, a write that matches no row, `cancel`, a press on a
-  class installed by hand.
+  class installed by hand, «🔄 Reboot».
