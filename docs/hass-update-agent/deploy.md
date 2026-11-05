@@ -263,7 +263,7 @@ agent needs. It changes nothing else, so you can run it as often as you like.
 | Home Assistant | n8n reaches Home Assistant, Home Assistant is version 2026.9 or later, Home Assistant and n8n use the same time zone, the package from step 2 is installed, and the `HA (local)` token can read logs. |
 | GitHub | The `GitHub PAT` token is accepted, has requests left, and doesn't expire within 30 days. The monthly audit can read its documents. |
 | Anthropic | The API key is accepted, and the two AI models the agent uses are available to it. |
-| Telegram | The bot answers, and Telegram sends your button presses to `WEBHOOK_URL`. From the internet, only `/webhook/` reaches n8n; if the editor answers there, the check warns. `TELEGRAM_UPDATES_BOT_TOKEN` and the credential `Updates Bot` are the same bot. The summary reaches your chat, and Global Error Handler delivers the test alert to the alert chat. |
+| Telegram | The bot answers, and Telegram sends your button presses to `WEBHOOK_URL`. Only `/webhook/` reaches n8n at the public address: n8n can ask it only from your own network, so only the 502 of the proxy from step 3 passes, and any other answer warns and asks you to open the address on a phone without Wi-Fi. `TELEGRAM_UPDATES_BOT_TOKEN` and the credential `Updates Bot` are the same bot. The summary reaches your chat, and Global Error Handler delivers the test alert to the alert chat. |
 
 ## Step 7: Turn on the workflows
 

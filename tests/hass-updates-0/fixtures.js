@@ -55,7 +55,7 @@ function answers(over = {}) {
     'HTTP GET: Telegram get me': { ok: true, result: { id: 1, is_bot: true, username: 'example_updates_bot' } },
     'HTTP GET: Telegram webhook info': { ok: true, result: { url: 'https://ha.example:8443/webhook/abc/webhook', pending_update_count: 0 } },
     // what NPM answers with the recipe of the guide: only /webhook/ gets through
-    'HTTP GET: n8n public editor': httpError('The resource you are requesting could not be found', '404'),
+    'HTTP GET: n8n public editor': httpError('Bad gateway - the service failed to handle your request', '502'),
     'Telegram: send report': { ok: true, result: { message_id: 11, from: { id: 1, is_bot: true, username: 'example_updates_bot' },
       chat: { id: 100000001 } } },
     // the answer of Send a text message in Global Error Handler, passed back by the sub-workflow

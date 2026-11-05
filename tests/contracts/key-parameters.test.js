@@ -101,8 +101,8 @@ test('Global Error Handler: both triggers lead to the message, and the message g
   assert.equal(node(GEH, 'Send a text message').parameters.chatId, '={{ $env.HASS_UPDATES_ALERT_CHAT_ID }}');
 });
 
-// The setup check answers "Closed" for any HTTP status at this address (history §8 item 86): pointed anywhere else,
-// it would report a closed editor that it never asked about.
+// The setup check answers "Closed" for the 502 of the proxy of the guide at this address (history §8 items 86, 87):
+// pointed anywhere else, it would report a closed editor that it never asked about.
 test('HASS Updates 0 · Setup check → HTTP GET: n8n public editor asks WEBHOOK_URL for rest/settings', () => {
   assert.equal(node(WF0, 'HTTP GET: n8n public editor').parameters.url,
     "={{ String($env.WEBHOOK_URL || '').trim().replace(/\\/*$/, '/') + 'rest/settings' }}");

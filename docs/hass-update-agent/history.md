@@ -674,6 +674,15 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     `Table: get verdicts` and `Table: get updates` had no Always Output Data, so on an instance without a single
     verdict the audit ended green at the first empty table, without a digest or a `HassAudits` row. Both have it now;
     `Code: build audit facts` already dropped rows without an `id`, and a flow test runs the audit on empty tables.
+    The low findings (owner, 05.11): the public address check of WF0 asked the address from inside the network and
+    called any HTTP status closed, though a router without NAT loopback or a CDN rule can answer this host alone. It
+    now passes only the 502 of the proxy of the guide, says it is seen from this host, and turns any other answer, and
+    a page that is not the editor, into a warning that asks for the test from a phone (WF0 mock runs 9801, 9802). Left
+    as they are: the Telegram summary of WF0 goes out before its last three checks (the summary itself, the test alert,
+    one bot), so it can say that everything is ready while the run turns red, but WF0 is run by hand in n8n, where the
+    red run shows; the first push of the HA package comes a day late when no hourly run falls into the first hour of a
+    silence, while the notification in Home Assistant comes on time. A refused press still alerts once per POST, as the
+    review recommended.
     Evidence: the labels are the frontend strings of HA 2026.10.4 (`hass_frontend/static/translations`), not a screen;
     no "add-on" is left in the settings strings. A check on a clean install is open.
 
@@ -743,3 +752,4 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 30.10.2026 | WF0 | Any HTTP status at the public address counts as closed, so a proxy that answers 502 for everything but `/webhook/` no longer reads as "Not checked"; the guide takes a recipe for the UI of Nginx Proxy Manager (§8 item 86; live run 8476, mock run 8493) | — (run by hand; `2f9ab3ea`) |
 | 03.11.2026 | WF0, WF2–WF5 | Review of 30.10 (§8 item 87): WF3 draws the keyboard from the status the row has now (`Table: reread row`) and corrects a press that lost its write in the chat (`IF: press lost`, `Telegram: press lost`, new text `alert.press_lost`, so `Code: pick locale` changes in WF0 and WF2–WF5); after a delivery error with nothing waiting WF2 alerts and WF0 warns that the press may be lost; WF4 takes a timeout only when no HTTP answer came. The guide takes the labels of HA 2026.2 and later, `HASS_UPDATES_HA_URL` in step 3, a whole settings table and multi-factor authentication on the HA sign-in instead of 2FA in n8n, which needs a paid plan; tests of key parameters and of the orphan check of WF1 (mock runs 9360–9364) | WF0 — (run by hand; `08a26ee0`), WF2 `f090096a`, WF3 `714a6c61`, WF4 `48474330`, WF5 `4383dfea` |
 | 04.11.2026 | WF5 | `Table: get verdicts` and `Table: get updates` pass an empty table on (Always Output Data), so a new instance gets its first digest, with no cases, instead of a silent green run (§8 item 87) | WF5 `0506bffa` |
+| 05.11.2026 | WF0 | The public address passes only the 502 of the proxy of the guide, seen from this host; any other answer warns and asks for the test from a phone (§8 item 87; mock runs 9801, 9802) | WF0 — (run by hand; `c7f80e66`) |

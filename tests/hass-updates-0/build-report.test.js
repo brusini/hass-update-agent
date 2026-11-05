@@ -203,24 +203,40 @@ test('the audit documents: listed in the repository of HASS_UPDATES_DOCS_REPO, o
   assert.match(node.parameters.url, /\/git\/trees\/main:docs\/hass-update-agent' \}\}$/);
 });
 
-test('the public address: only /webhook/ from the internet; an editor that answers is a warning', async () => {
+// n8n asks its own public address from inside the network, so it sees only what this host sees: a router without NAT
+// loopback or a CDN rule for this host alone can answer while the internet still reaches the editor. Only the answer of
+// the proxy of the guide counts as closed; any other answer asks for the test from a phone (history §8 item 87).
+test('the public address: closed only as the proxy of the guide answers, as seen from this host; other answers ask for the phone', async () => {
   const pub = async (answer) => row(await report({ 'HTTP GET: n8n public editor': answer }), 'Telegram', 'Public address');
-  assert.equal((await pub(httpError('The resource you are requesting could not be found', '404'))).detail,
-    'Closed: rest/settings answers 404 at WEBHOOK_URL, the n8n editor does not answer there.');
-  // a proxy that forwards everything but /webhook/ to a closed port (live run 8476, 30.10)
+  const PHONE = /^Open https:\/\/ha\.example:8443\/rest\/settings on a phone without Wi-Fi: it must not show the settings of n8n/;
+  // the proxy of the guide forwards everything but /webhook/ to a closed port (live run 8476, 30.10)
   const proxy = await pub(httpError('Bad gateway - the service failed to handle your request', '502'));
   assert.equal(proxy.status, 'ok');
-  assert.equal(proxy.detail, 'Closed: rest/settings answers 502 at WEBHOOK_URL, the n8n editor does not answer there.');
+  assert.equal(proxy.detail, 'Closed, as seen from this host: rest/settings answers 502 at WEBHOOK_URL, as the proxy of the guide does.');
+  assert.equal(proxy.fix, '');
+  for (const [message, code] of [['The resource you are requesting could not be found', '404'], ['Forbidden', '403'],
+    ['429 - Too Many Requests', undefined], ['Service unavailable', '503']]) {
+    const other = await pub(httpError(message, code));
+    const status = code || '429';
+    assert.equal(other.status, 'warn', status);
+    assert.equal(other.detail, `Not the n8n editor, as seen from this host: rest/settings answers ${status} at WEBHOOK_URL. From the internet the answer may differ.`);
+    assert.match(other.fix, PHONE);
+  }
+  const page = await pub({ data: '<html>Congratulations</html>' });
+  assert.equal(page.status, 'warn');
+  assert.equal(page.detail, 'Answers, but not as the n8n editor, as seen from this host. From the internet the answer may differ.');
+  assert.match(page.fix, PHONE);
   const open = await pub(editorSettings());
   assert.equal(open.status, 'warn');
   assert.equal(open.detail, 'The n8n editor answers at WEBHOOK_URL: its sign-in is reachable from the internet.');
   assert.match(open.fix, /^Let only \/webhook\/ through the proxy/);
   const loop = await pub(httpError('connect ECONNREFUSED 203.0.113.7:8443'));
   assert.equal(loop.status, 'warn');
-  assert.match(loop.fix, /^Open https:\/\/ha\.example:8443\/rest\/settings on a phone without Wi-Fi: it must not show the settings of n8n/);
-  assert.equal((await pub({ data: '<html>Congratulations</html>' })).status, 'ok');
+  assert.match(loop.fix, PHONE);
   // a warning only: the run stays green
-  assert.equal((await report({ 'HTTP GET: n8n public editor': editorSettings() })).checks.filter(c => c.status === 'fail').length, 0);
+  for (const answer of [editorSettings(), httpError('Forbidden', '403')]) {
+    assert.equal((await report({ 'HTTP GET: n8n public editor': answer })).checks.filter(c => c.status === 'fail').length, 0);
+  }
 });
 
 test('the setup check reads the documents where HASS Updates 5 · Monthly audit does: one setting, one default', () => {

@@ -42,7 +42,7 @@ test('nothing answers: every check fails on its own, and the report names each g
   const r = await flow(Object.fromEntries(CHECKS.map(c => [c, httpError('connect ECONNREFUSED')])));
   for (const c of CHECKS) assert.ok(r.ran(c), c);
   assert.ok(r.ran('Telegram: send report'));
-  // The public editor that does not answer counts as closed: every other check is a gap.
+  // The public editor that does not answer is a warning, not a gap: every other check is a gap.
   const gaps = r.failed.split('\n').filter(l => l.startsWith('• '));
   assert.equal(gaps.length, CHECKS.length - 1, r.failed);
   assert.ok(gaps.every(g => g.includes('connect ECONNREFUSED')), r.failed);
