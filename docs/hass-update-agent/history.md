@@ -500,12 +500,29 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     setup fails logs `ERROR (MainThread) [homeassistant.setup] Setup failed for custom integration …`.
     Decision: candidate — the log check of item 67 for core rows: the core journal reads the same way
     (`/api/hassio/core/logs`, probe run 4416), with the same start marker. (adversarial senior)
-74. **HACS through the Installer.** `open` · 30.09.2026
+74. **HACS through the Installer.** `closed` · 12.11.2026 — built: WF4 installs `hacs`, and the owner restarts HA
+    with «🔄 Restart HA».
     Context: `update.install` works, but the entity shows the new version once the files are downloaded, an
     integration runs the new code only after an HA restart, and there is no backup.
     Decision: an honest `done` is installed + HA restarted after `InstalledAt` + the domain loaded. It needs the
     repository category and domain in the row (the device `model` of the update entity is the category; items 8, 24)
     and the owner's decision whether WF4 may restart HA. Phase 5.
+    Outcome (owner, 09.11): on 06.11 the owner pressed «🖐 By hand» under the Sonoff LAN v3.13.3 verdict (row 3011, WF3
+    run 10131), got "installed by hand" and then skipped the row (run 10132): he read the missing «Install» as a fault.
+    Decisions in the form of 09.11: WF4 installs `hacs`, `supervisor` keeps «🖐 By hand»; HA restarts from a button,
+    «🔄 Restart HA», as the host reboots for an OS, never from WF4 itself; a card or a theme needs no restart; no day
+    between HACS and core / OS, one install at a time. Built: WF4 `Code: read hacs info` (the category from the model of
+    the device, the start of HA from the oldest `last_changed` of all states, the config entries), the HACS path of
+    `Code: check verify` on the status `awaiting_reboot`, the HACS texts of `Code: build message`; WF3 `_class` in
+    `Code: plan decision`, `IF: host reboot` → `HTTP POST: HA core restart` (`homeassistant.restart`), the answer, the
+    label and the refusal by class; WF2 «Install» under `hacs`; new texts in `Code: pick locale` (WF0, WF2–WF5). Instead
+    of "the domain loaded" the check after the restart lists the config entries that did not set up, so neither the
+    domain nor the category is kept in the row: WF2 gives HACS rows no `loaded_components` (rule 9 of its prompt), and
+    the owner kept the prompt as it is (12.11).
+    Evidence: probe runs 10772 (the category: Sonoff LAN, Alarmo → `integration`, cards → `plugin`, themes → `theme`,
+    none for HACS itself; `supported_features` 23 on every HACS entity), 10773 (42 config entries through the
+    Supervisor proxy, none failed), 10776 (the start of HA, 15:09:10 UTC after a restart; the code as a whole); mock
+    runs 11458, 11459 (WF4) and 11460–11463 (WF3). The first HACS install with the press is the live test.
 75. **The Supervisor issue `no_current_backup` is not a pipeline check.** `open` · 30.09.2026
     Context: `resolution/info` can report `no_current_backup` and suggest `create_full_backup`; the pipeline leaves
     backups to HA (item 31).
@@ -770,3 +787,4 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 04.11.2026 | WF5 | `Table: get verdicts` and `Table: get updates` pass an empty table on (Always Output Data), so a new instance gets its first digest, with no cases, instead of a silent green run (§8 item 87) | WF5 `0506bffa` |
 | 05.11.2026 | WF0 | The public address passes only the 502 of the proxy of the guide, seen from this host; any other answer warns and asks for the test from a phone (§8 item 87; mock runs 9801, 9802) | WF0 — (run by hand; `c7f80e66`) |
 | 05.11.2026 | WF0–WF5 | WF4 installs the OS: the new system is written, the row waits in the new status `awaiting_reboot` with «🔄 Reboot», WF3 reboots the host on the press, WF4 checks the booted system (`Code: read os info`); core and OS a day apart; WF2 labels «🖐 By hand» under `supervisor` and `hacs`; WF1 and WF5 know the new status; new texts in `Code: pick locale` (§8 item 72; probe run 9835, mock runs 9837–9841) | WF0 — (run by hand; `ced546b7`), WF1 `c1761ca5`, WF2 `fde06cd8`, WF3 `4f6cd34b`, WF4 `ef395b83`, WF5 `3e489ece` |
+| 12.11.2026 | WF0, WF2–WF5 | WF4 installs HACS: a card or a theme is done once downloaded, an integration waits in `awaiting_reboot` with «🔄 Restart HA», WF3 restarts HA on the press (`IF: host reboot` → `HTTP POST: HA core restart`), WF4 checks the version after the restart and lists the config entries that did not set up (`Code: read hacs info`); no day between HACS and core / OS; WF2 labels «Install» under `hacs` again, «🖐 By hand» stays under `supervisor`; new texts in `Code: pick locale` (§8 item 74; probe runs 10772, 10773, 10776, mock runs 11458–11463) | WF0 — (run by hand; `11bc86ba`), WF2 `c911e6eb`, WF3 `b64503a7`, WF4 `d138357c`, WF5 `441d0f6d` |

@@ -2,7 +2,7 @@
 // Contract between HASS Updates 3 · Verdict buttons and HASS Updates 4 · Install and verify on the update classes:
 // «Install» approves exactly the classes the Installer installs. A class approved but not installed hangs in
 // `approved` (history §8 item 40); a class installed but not approved is dead code. HASS Updates 2 · AI verdict
-// labels the first button by the same list: «Install» where it installs, «By hand» elsewhere (history §8 item 72).
+// labels the first button by the same list: «Install» where it installs, «By hand» elsewhere (history §8 items 72, 74).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runCode } = require('../n8n-code-harness');
@@ -24,7 +24,7 @@ test('the three workflows name the same installable classes', () => {
   const wf4 = list(code(f4.WF, 'Code: plan run'), 'HASS Updates 4 → Code: plan run');
   assert.deepEqual(wf2, wf4);
   assert.deepEqual(wf3, wf4);
-  assert.deepEqual(wf4, ['addon', 'core', 'os']);
+  assert.deepEqual(wf4, ['addon', 'core', 'hacs', 'os']);
 });
 
 test('per class: what «Install» does and what the Installer does with an approved row', async () => {
@@ -49,6 +49,6 @@ test('per class: what «Install» does and what the Installer does with an appro
   }
   const auto = { approves: true, manual: false, installs: true, label: '✅ Install' };
   const byHand = { approves: false, manual: true, installs: false, label: '🖐 By hand' };
-  assert.deepEqual(got, { addon: auto, core: auto, os: auto, supervisor: byHand, hacs: byHand });
+  assert.deepEqual(got, { addon: auto, core: auto, os: auto, supervisor: byHand, hacs: auto });
   for (const c of CLASSES) assert.equal(got[c].approves, got[c].installs, `${c}: approved and installed must agree`);
 });

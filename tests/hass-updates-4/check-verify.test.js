@@ -2,7 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runCode } = require('../n8n-code-harness');
-const { WF, NOW, row, entity, httpError, addonInfo, coreRow, coreEntity, haConfig, osRow, osEntity, osInfo, notOs } = require('./fixtures');
+const { WF, NOW, row, entity, httpError, addonInfo, coreRow, coreEntity, haConfig, osRow, osEntity, osInfo, notOs,
+  hacsRow, hacsEntity, hacsInfo, notHacs } = require('./fixtures');
 const { journal, at, install, s6Start, DUCKDNS_INSTALLED_AT, DUCKDNS_INSTALL, LINES } = require('./logs');
 
 const STARTED = '2026-09-22T09:40:00.000Z'; // 20 min before NOW
@@ -13,10 +14,10 @@ const cleanLog = () => install(STARTED, { after: [PLEX_START] });
 // The Error grammar of the log check (architecture §5), and the column limit.
 const LOG_GRAMMAR = /^(?:[\s\S]*; )?log: (?:new=\d+ repeated=\d+ lines=\d+ window=\d+m(?: \| [\s\S]+)?|not read \([\s\S]+\)|unparsed|window short)$/;
 
-// The Error grammar of the integration check of a core row (architecture §5).
-const HA_GRAMMAR = /^ha: (?:missing=\d+ loaded=\d+(?: \| [\s\S]+)?|safe mode|no baseline|not read \([\s\S]+\))$/;
+// The Error grammar of the integration check of a core or OS row, and of a HACS integration (architecture §5).
+const HA_GRAMMAR = /^ha: (?:missing=\d+ loaded=\d+(?: \| [\s\S]+)?|entries failed=\d+ of (?:\d+|\?)(?: \| [\s\S]+)?|safe mode|no baseline|not read \([\s\S]+\))$/;
 
-async function verify({ rows = [busy()], ents, infos, logs, osInfos, confs, now = NOW }) {
+async function verify({ rows = [busy()], ents, infos, logs, osInfos, hacsInfos, confs, now = NOW }) {
   const { items } = await runCode({
     workflow: WF, node: 'Code: check verify', now,
     input: confs || rows.map(() => haConfig({ version: '2026.9.4' })),
@@ -26,6 +27,7 @@ async function verify({ rows = [busy()], ents, infos, logs, osInfos, confs, now 
       'Code: read addon info': infos || rows.map(() => addonInfo('started')),
       'HTTP GET: HA addon log': logs || rows.map(() => cleanLog()),
       'Code: read os info': osInfos || rows.map(() => notOs()),
+      'Code: read hacs info': hacsInfos || rows.map(() => notHacs()),
     },
   });
   for (const out of items) {
@@ -452,10 +454,11 @@ test('core: past the timeout while HA is down or the update is in progress: wait
   assert.equal(out.Error, 'not finished after 240 min: installed ?, entity unreadable, HA unreadable, 241 min since start');
 });
 
-test('wiring: HA config is read per row after the add-on log and the OS read, and passes its errors through', () => {
+test('wiring: HA config is read per row after the add-on log, the OS and the HACS read, and passes its errors through', () => {
   const next = name => WF.connections[name].main[0].map(t => t.node);
   assert.deepEqual(next('HTTP GET: HA addon log'), ['Code: read os info']);
-  assert.deepEqual(next('Code: read os info'), ['HTTP GET: HA config']);
+  assert.deepEqual(next('Code: read os info'), ['Code: read hacs info']);
+  assert.deepEqual(next('Code: read hacs info'), ['HTTP GET: HA config']);
   assert.deepEqual(next('HTTP GET: HA config'), ['Code: check verify']);
   const conf = WF.nodes.find(n => n.name === 'HTTP GET: HA config');
   assert.equal(conf.parameters.url, 'http://supervisor/core/api/config');
@@ -600,5 +603,146 @@ test('an OS row and an add-on row in one run pair by index with their own checks
     confs: [haConfig(), haConfig()],
   });
   assert.deepEqual(out.map(o => [o._rowId, o._decision]), [[3005, 'awaiting_reboot'], [2925, 'done']]);
+  assert.match(out[1].Error, /^log: new=0 /);
+});
+
+// ── HACS (history §8 item 74) ──
+// HACS downloads the new version at once and the entity shows it installed; an integration runs it only after HA
+// restarts. Code: read hacs info gives the category, when HA started and the config entries that failed to set up.
+const hacsBusy = (over = {}) => ({ _action: 'verify', ...hacsRow({ Status: 'verifying', InstalledAt: min(10), updatedAt: min(10), ...over }) });
+const hacsPressed = (minutes, over = {}) => hacsBusy({ VerifyResult: 'reboot', updatedAt: min(minutes), ...over });
+const hacsWaiting = (over = {}) => hacsBusy({ Status: 'awaiting_reboot', InstalledAt: min(3000), updatedAt: min(2990), ...over });
+const hacsOff = () => hacsEntity({ state: 'off', installed: 'v3.13.3' });
+
+function hacs({ rows = [hacsBusy()], ents, hacsInfos, confs }) {
+  return verify({
+    rows,
+    ents: ents || rows.map(() => hacsOff()),
+    infos: rows.map(() => httpError('No add-on slug: not an add-on row.')),
+    logs: rows.map(() => httpError('404 - Not Found')),
+    hacsInfos: hacsInfos || rows.map(() => hacsInfo()),
+    confs: confs || rows.map(() => haConfig({ version: '2026.10.4' })),
+  });
+}
+
+test('HACS: still downloading: wait; not downloaded 60 min after the start: failed as timeout', async () => {
+  assert.equal((await hacs({ ents: [hacsEntity({ inProgress: true })] }))[0]._decision, 'wait');
+  assert.equal((await hacs({ ents: [hacsEntity()] }))[0]._decision, 'wait');
+  const [out] = await hacs({ rows: [hacsBusy({ InstalledAt: min(61) })], ents: [hacsEntity()] });
+  assert.equal(out._decision, 'failed');
+  assert.equal(out.VerifyResult, 'timeout');
+  assert.equal(out.Error, 'not finished after 60 min: installed v3.13.1, entity on, HACS integration, HA RUNNING, 61 min since start');
+});
+
+test('HACS: an integration downloaded: awaiting_reboot, nothing else written', async () => {
+  for (const Status of ['verifying', 'installing']) {
+    const [out] = await hacs({ rows: [hacsBusy({ Status })] });
+    assert.equal(out._decision, 'awaiting_reboot', Status);
+    assert.equal(out._expectedStatus, Status);
+    assert.equal(out.Status, 'awaiting_reboot');
+    assert.equal(out.VerifyResult, null);
+    assert.equal(out.Error, null);
+  }
+  // HACS may keep the old version until the restart and say so in the release summary.
+  const pending = hacsEntity({ summary: '<ha-alert alert-type="error">Restart of Home Assistant required</ha-alert>' });
+  assert.equal((await hacs({ ents: [pending] }))[0]._decision, 'awaiting_reboot');
+});
+
+test('HACS: HACS itself (no category) and a category that could not be read also wait for the restart', async () => {
+  assert.equal((await hacs({ hacsInfos: [hacsInfo({ category: '' })] }))[0]._decision, 'awaiting_reboot');
+  assert.equal((await hacs({ hacsInfos: [hacsInfo({ category: null })] }))[0]._decision, 'awaiting_reboot');
+  assert.equal((await hacs({ hacsInfos: [httpError('timeout')] }))[0]._decision, 'awaiting_reboot');
+});
+
+test('HACS: a card or a theme needs no restart: done at once, no integration check', async () => {
+  for (const category of ['plugin', 'theme']) {
+    const [out] = await hacs({ hacsInfos: [hacsInfo({ category })] });
+    assert.equal(out._decision, 'done', category);
+    assert.equal(out.Status, 'done');
+    assert.equal(out.VerifyResult, 'ok');
+    assert.equal(out.Error, null);
+  }
+});
+
+test('HACS: awaiting_reboot waits for the owner, however long', async () => {
+  const [out] = await hacs({ rows: [hacsWaiting()], hacsInfos: [hacsInfo({ startedAt: min(5000) })] });
+  assert.equal(out._decision, 'wait');
+  // A newer release that appears meanwhile changes the entity, not the start of HA: still no restart.
+  const newer = hacsEntity({ state: 'on', installed: 'v3.13.3', latest: 'v3.13.4', lastChanged: min(30) });
+  assert.equal((await hacs({ rows: [hacsWaiting()], ents: [newer], hacsInfos: [hacsInfo({ startedAt: min(5000) })] }))[0]._decision, 'wait');
+});
+
+test('HACS: restarted by hand from awaiting_reboot, HA up 15 min: done, with the config entries that failed', async () => {
+  const [out] = await hacs({ rows: [hacsWaiting()], hacsInfos: [hacsInfo({ startedAt: min(15), failed: ['sonoff (setup_error)'] })] });
+  assert.equal(out._decision, 'done');
+  assert.equal(out._expectedStatus, 'awaiting_reboot');
+  assert.equal(out.Status, 'done');
+  assert.equal(out.VerifyResult, 'ok');
+  assert.equal(out.Error, 'ha: entries failed=1 of 42 | sonoff (setup_error)');
+  const [clean] = await hacs({ rows: [hacsWaiting()], hacsInfos: [hacsInfo({ startedAt: min(15) })] });
+  assert.equal(clean.Error, 'ha: entries failed=0 of 42');
+});
+
+test('HACS: pressed, HA not restarted yet: wait; still not after the hard cap: failed', async () => {
+  const before = hacsInfo({ startedAt: min(5000) });
+  assert.equal((await hacs({ rows: [hacsPressed(5)], hacsInfos: [before] }))[0]._decision, 'wait');
+  const [out] = await hacs({ rows: [hacsPressed(241)], hacsInfos: [before] });
+  assert.equal(out._decision, 'failed');
+  assert.equal(out.VerifyResult, 'timeout');
+  assert.match(out.Error, /^Home Assistant did not restart within 240 min after the restart press: installed v3\.13\.3, /);
+});
+
+test('HACS: restarted after the press: wait until HA is RUNNING and up 10 min, then done', async () => {
+  assert.equal((await hacs({ rows: [hacsPressed(20)], hacsInfos: [hacsInfo({ startedAt: min(5) })] }))[0]._decision, 'wait');
+  const starting = haConfig({ version: '2026.10.4', state: 'NOT_RUNNING' });
+  assert.equal((await hacs({ rows: [hacsPressed(20)], hacsInfos: [hacsInfo({ startedAt: min(12) })], confs: [starting] }))[0]._decision, 'wait');
+  const [out] = await hacs({ rows: [hacsPressed(20)], hacsInfos: [hacsInfo({ startedAt: min(12) })] });
+  assert.equal(out._decision, 'done');
+  assert.equal(out._expectedStatus, 'verifying');
+  assert.equal(out.Error, 'ha: entries failed=0 of 42');
+});
+
+test('HACS: after the restart HACS reports another version: failed', async () => {
+  const [out] = await hacs({ rows: [hacsPressed(20)], ents: [hacsEntity()], hacsInfos: [hacsInfo({ startedAt: min(12) })] });
+  assert.equal(out._decision, 'failed');
+  assert.equal(out.VerifyResult, 'failed');
+  assert.match(out.Error, /^HACS reports v3\.13\.1 after the restart, not v3\.13\.3: /);
+});
+
+test('HACS: HA restarts in recovery mode: failed as recovery_mode', async () => {
+  const [out] = await hacs({ rows: [hacsPressed(20)], hacsInfos: [hacsInfo({ startedAt: min(12) })],
+    confs: [haConfig({ version: '2026.10.4', recovery: true })] });
+  assert.equal(out._decision, 'failed');
+  assert.equal(out.VerifyResult, 'recovery_mode');
+});
+
+test('HACS: the download gone while waiting ends awaiting_reboot; an unreadable entity does not', async () => {
+  const [out] = await hacs({ rows: [hacsWaiting()], ents: [hacsEntity()], hacsInfos: [hacsInfo({ startedAt: min(5000) })] });
+  assert.equal(out._decision, 'failed');
+  assert.equal(out.VerifyResult, 'failed');
+  assert.match(out.Error, /^v3\.13\.3 is no longer downloaded: HACS reports v3\.13\.1: /);
+  assert.equal((await hacs({ rows: [hacsWaiting()], ents: [httpError('timeout')], hacsInfos: [hacsInfo({ startedAt: min(5000) })] }))[0]._decision, 'wait');
+});
+
+test('HACS: the config entries could not be read, or HA is in safe mode: said in Error', async () => {
+  const [out] = await hacs({ rows: [hacsPressed(20)], hacsInfos: [hacsInfo({ startedAt: min(12), failed: null })] });
+  assert.equal(out._decision, 'done');
+  assert.equal(out.Error, 'ha: not read (no config entries)');
+  const [safe] = await hacs({ rows: [hacsPressed(20)], hacsInfos: [hacsInfo({ startedAt: min(12) })],
+    confs: [haConfig({ version: '2026.10.4', safe: true })] });
+  assert.equal(safe.Error, 'ha: safe mode');
+});
+
+test('a HACS row and an add-on row in one run pair by index with their own checks', async () => {
+  const rows = [hacsBusy(), busy()];
+  const out = await verify({
+    rows,
+    ents: [hacsOff(), entity({ state: 'off', installed: '4.1.1' })],
+    infos: [httpError('No add-on slug: not an add-on row.'), addonInfo('started')],
+    logs: [httpError('404 - Not Found'), cleanLog()],
+    hacsInfos: [hacsInfo(), notHacs()],
+    confs: [haConfig(), haConfig()],
+  });
+  assert.deepEqual(out.map(o => [o._rowId, o._decision]), [[3011, 'awaiting_reboot'], [2925, 'done']]);
   assert.match(out[1].Error, /^log: new=0 /);
 });

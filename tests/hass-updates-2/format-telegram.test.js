@@ -132,13 +132,13 @@ test('the verdict buttons are labelled here, for Telegram: send verdict', async 
   assert.deepEqual((await format())._tg.buttons, { install: '✅ Install', skip: '⏭ Skip', snooze7: '😴 +7 days' });
 });
 
-// History §8 item 72: Telegram: send verdict always draws three buttons; under a class the Installer does not
+// History §8 items 72, 74: Telegram: send verdict always draws three buttons; under a class the Installer does not
 // handle the first one says so, and HASS Updates 3 answers its press with where to install it.
-test('«Install» only where the Installer installs; «By hand» under supervisor and hacs', async () => {
-  for (const UpdateClass of ['addon', 'core', 'os']) {
+test('«Install» only where the Installer installs; «By hand» under supervisor', async () => {
+  for (const UpdateClass of ['addon', 'core', 'os', 'hacs']) {
     assert.equal((await format({}, { UpdateClass }, { update_class: UpdateClass }))._tg.buttons.install, '✅ Install', UpdateClass);
   }
-  for (const UpdateClass of ['supervisor', 'hacs']) {
+  for (const UpdateClass of ['supervisor']) {
     const out = await format({}, { UpdateClass }, { update_class: UpdateClass });
     assert.deepEqual(out._tg.buttons, { install: '🖐 By hand', skip: '⏭ Skip', snooze7: '😴 +7 days' }, UpdateClass);
   }

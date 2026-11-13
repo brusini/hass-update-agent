@@ -54,6 +54,7 @@ const CALLS = {
   'HASS Updates 2 · AI verdict → HTTP POST: HA evaluator timestamp': 'POST http://supervisor/core/api/services/input_datetime/set_datetime',
   'HASS Updates 3 · Verdict buttons → HTTP POST: Telegram remove buttons': 'POST https://api.telegram.org/bot<bot token>/editMessageReplyMarkup',
   'HASS Updates 3 · Verdict buttons → HTTP POST: HA host reboot': 'POST http://supervisor/core/api/services/hassio/host_reboot · 15 s',
+  'HASS Updates 3 · Verdict buttons → HTTP POST: HA core restart': 'POST http://supervisor/core/api/services/homeassistant/restart · 15 s',
   'HASS Updates 4 · Install and verify → HTTP GET: HA config': 'GET http://supervisor/core/api/config · 15 s',
   'HASS Updates 4 · Install and verify → HTTP GET: HA check entity': 'GET http://supervisor/core/api/states/{EntityId}',
   'HASS Updates 4 · Install and verify → HTTP POST: HA update install': 'POST http://supervisor/core/api/services/update/install · 30 s',

@@ -90,9 +90,12 @@ test('wiring: nothing is written before Telegram accepted the answer, and a refu
   assert.deepEqual(next('HTTP POST: Telegram remove buttons'), [['IF: press lost']]);
   assert.deepEqual(next('IF: press lost'), [['Telegram: press lost'], ['IF: reboot press']]);
   assert.deepEqual(next('Telegram: press lost'), [['IF: reboot press']]);
-  // The reboot comes last: it takes the run down, so the answer, the write and the keyboard come first.
-  assert.deepEqual(next('IF: reboot press'), [['HTTP POST: HA host reboot'], ['Skip: press handled']]);
+  // The reboot comes last: it takes the run down, so the answer, the write and the keyboard come first. The host
+  // reboots for an OS row, Home Assistant restarts for a HACS row (history §8 item 74).
+  assert.deepEqual(next('IF: reboot press'), [['IF: host reboot'], ['Skip: press handled']]);
+  assert.deepEqual(next('IF: host reboot'), [['HTTP POST: HA host reboot'], ['HTTP POST: HA core restart']]);
   assert.deepEqual(next('HTTP POST: HA host reboot'), [['Code: check reboot']]);
+  assert.deepEqual(next('HTTP POST: HA core restart'), [['Code: check reboot']]);
   assert.deepEqual(next('Code: check reboot'), [['Skip: press handled']]);
   const press = WF.nodes.find(n => n.name === 'Telegram: answer press');
   assert.equal(press.onError, undefined, 'a refused answer must stop the run before the write');

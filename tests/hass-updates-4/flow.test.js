@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runFlow } = require('../n8n-flow');
-const { WF, NOW, row, entity, addonInfo, haConfig, coreRow, osRow, osEntity, osInfo } = require('./fixtures');
+const { WF, NOW, row, entity, addonInfo, haConfig, coreRow, osRow, osEntity, osInfo, hacsRow, hacsEntity, hacsInfo } = require('./fixtures');
 const { install } = require('./logs');
 
 const STARTED = '2026-09-22T09:40:00.000Z';
@@ -189,6 +189,40 @@ test('core waits a day after an OS install: the run is idle', async () => {
   const r = await flow({ rows: [coreRow(), osDone] });
   assert.ok(r.ran('Skip: nothing to do'));
   assert.ok(!r.ran('HTTP GET: HA check entity'));
+});
+
+// ── HACS (history §8 item 74) ──
+const hacsVerify = (info) => ({ rows: [hacsRow({ Status: 'verifying', InstalledAt: STARTED, updatedAt: STARTED })], extra: {
+  'HTTP GET: HA verify entity': [hacsEntity({ state: 'off', installed: 'v3.13.3' })],
+  'Code: read addon info': [{ error: { message: 'No add-on slug: not an add-on row.' } }],
+  'HTTP GET: HA addon log': [{ error: { message: '404 - Not Found' } }],
+  'Code: read hacs info': [info],
+  'HTTP GET: HA config': [haConfig({ version: '2026.10.4' })],
+} });
+
+test('an approved HACS row: installed without a backup, the "installing" message says a restart may be asked', async () => {
+  const r = await flow({ rows: [hacsRow()], ent: hacsEntity() });
+  assert.equal(r.failed, null);
+  assert.deepEqual(r.calls.slice(2).map(c => c.replace(/ \{.*$/, '')), ['mark installing', 'install', 'install result verifying', 'send result']);
+  assert.match(r.calls.find(c => c.startsWith('install ')), /"entity_id":"update\.sonoff_lan_update","backup":false/);
+  assert.match(r.output('Code: build message')[0].text, /An integration starts only after Home Assistant restarts/);
+});
+
+test('a HACS integration downloaded: awaiting_reboot, and the message with the Restart HA button', async () => {
+  const r = await flow(hacsVerify(hacsInfo()));
+  assert.equal(r.failed, null);
+  assert.ok(r.calls.includes('verify result awaiting_reboot'));
+  assert.ok(r.calls.includes('send reboot'));
+  assert.equal(r.output('Code: build message')[0].rebootLabel, '🔄 Restart HA');
+  assert.ok(!r.ran('Telegram: send done'));
+});
+
+test('a HACS card downloaded: done at once, the "installed" message with the Problem button', async () => {
+  const r = await flow(hacsVerify(hacsInfo({ category: 'plugin' })));
+  assert.equal(r.failed, null);
+  assert.ok(r.calls.includes('verify result done'));
+  assert.ok(r.calls.includes('send done'));
+  assert.ok(!r.calls.includes('send reboot'));
 });
 
 test('an action no rule knows ends at Fail: unknown action', async () => {

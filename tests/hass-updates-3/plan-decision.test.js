@@ -118,11 +118,22 @@ test('Install on os is approved like an add-on', async () => {
     assert.equal(out._manual, false);
     assert.equal(out._installable, true);
     assert.equal(out.Status, 'approved');
+    assert.equal(out._class, 'os');
   }
 });
 
-test('Install on supervisor or hacs writes nothing and is marked manual', async () => {
-  for (const UpdateClass of ['supervisor', 'hacs', '', null]) {
+// History §8 item 74: the Installer downloads a HACS update and asks for a restart of HA with a button.
+test('Install on hacs is approved like an add-on', async () => {
+  const out = await plan(row({ UpdateClass: 'hacs', EntityId: 'update.sonoff_lan_update' }));
+  assert.equal(out._actionable, true);
+  assert.equal(out._manual, false);
+  assert.equal(out._installable, true);
+  assert.equal(out.Status, 'approved');
+  assert.equal(out._class, 'hacs');
+});
+
+test('Install on supervisor writes nothing and is marked manual', async () => {
+  for (const UpdateClass of ['supervisor', '', null]) {
     for (const Status of ['awaiting_approval', 'waiting']) {
       const out = await plan(row({ UpdateClass, Status }));
       assert.equal(out._actionable, false, `${UpdateClass} ${Status}`);

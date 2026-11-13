@@ -56,9 +56,24 @@ test('HASS Updates 3 · Verdict buttons → HTTP POST: HA host reboot: after the
   assert.equal(n.onError, 'continueRegularOutput');
   assert.notEqual(n.retryOnFail, true, 'one reboot, never a second one');
   assert.deepEqual(next(WF3, n.name), ['Code: check reboot']);
-  assert.deepEqual(next(WF3, 'IF: reboot press'), ['HTTP POST: HA host reboot']);
+  assert.deepEqual(next(WF3, 'IF: reboot press'), ['IF: host reboot']);
   assert.equal(node(WF3, 'IF: reboot press').parameters.conditions.conditions[0].leftValue,
     "={{ $('Code: build reply').first().json._reboot }}");
+  // The same press restarts Home Assistant for a HACS row (history §8 item 74): only an OS row reboots the host.
+  assert.deepEqual(next(WF3, 'IF: host reboot'), ['HTTP POST: HA host reboot']);
+  assert.deepEqual(WF3.connections['IF: host reboot'].main[1].map(c => c.node), ['HTTP POST: HA core restart']);
+  assert.equal(node(WF3, 'IF: host reboot').parameters.conditions.conditions[0].leftValue,
+    "={{ $('Code: plan decision').first().json._class === 'os' }}");
+});
+
+test('HASS Updates 3 · Verdict buttons → HTTP POST: HA core restart: like the host reboot, for a HACS row', () => {
+  const n = node(WF3, 'HTTP POST: HA core restart');
+  const reboot = node(WF3, 'HTTP POST: HA host reboot');
+  assert.equal(n.parameters.url, 'http://supervisor/core/api/services/homeassistant/restart');
+  assert.deepEqual({ ...n.parameters, url: null }, { ...reboot.parameters, url: null });
+  assert.equal(n.onError, 'continueRegularOutput');
+  assert.notEqual(n.retryOnFail, true, 'one restart, never a second one');
+  assert.deepEqual(next(WF3, n.name), ['Code: check reboot']);
 });
 
 test('HASS Updates 3 · Verdict buttons → Trigger: button press: only presses, and no chat restriction', () => {

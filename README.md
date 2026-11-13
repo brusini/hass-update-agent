@@ -6,9 +6,10 @@ with the verdict and three buttons: **Install**, **Skip**, or **+7 days**. Nothi
 **Install**. Then the agent installs the update during the day and checks that it came up well.
 
 > [!WARNING]
-> The agent installs updates on your live Home Assistant: add-on, Home Assistant Core and Home Assistant OS updates,
-> after your press, between 10:00 and 19:59. A new OS starts only when you press **Reboot** under its message.
-> Supervisor and HACS updates it only analyses; you install them by hand.
+> The agent installs updates on your live Home Assistant: add-on, Home Assistant Core, Home Assistant OS and HACS
+> updates, after your press, between 10:00 and 19:59. A new OS starts only when you press **Reboot** under its
+> message, a HACS integration when you press **Restart HA**. Supervisor updates it only analyses; you install them by
+> hand.
 > The verdict is advice from a model. Read it before you press.
 
 ## How it works
@@ -18,8 +19,8 @@ with the verdict and three buttons: **Install**, **Skip**, or **+7 days**. Nothi
 | HASS Updates 0 · Setup check | Run by hand: creates the data tables and checks every setting, key and connection, with a fix for each gap. |
 | HASS Updates 1 · Poll HA | Every evening: records the pending updates of Home Assistant in a table. |
 | HASS Updates 2 · AI verdict | Every evening: for each update that has been out for about a week, reads the release notes, bug reports and the Home Assistant blog, weighs them against your system and hardware, and sends the verdict to Telegram. |
-| HASS Updates 3 · Verdict buttons | Records your button presses; **Reboot** reboots the host for a new OS. |
-| HASS Updates 4 · Install and verify | Every 20 minutes during the day: installs what you approved, one update at a time, then checks the add-on's log or, for Home Assistant Core and OS, the loaded integrations. A new OS waits for your **Reboot**. |
+| HASS Updates 3 · Verdict buttons | Records your button presses; **Reboot** reboots the host for a new OS, **Restart HA** restarts Home Assistant for a HACS integration. |
+| HASS Updates 4 · Install and verify | Every 20 minutes during the day: installs what you approved, one update at a time, then checks the add-on's log or, for Home Assistant Core and OS, the loaded integrations, for a HACS integration the integrations that did not set up. A new OS waits for your **Reboot**, a HACS integration for your **Restart HA**. |
 | HASS Updates 5 · Monthly audit | On the first of each month: reviews last month's verdicts against what happened and sends a digest. |
 | Global Error Handler | Sends an alert to Telegram when a workflow fails. |
 

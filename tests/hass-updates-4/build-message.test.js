@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runCode } = require('../n8n-code-harness');
-const { WF, NOW, row, coreRow, osRow } = require('./fixtures');
+const { WF, NOW, row, coreRow, osRow, hacsRow } = require('./fixtures');
 
 const build = (items) => runCode({ workflow: WF, node: 'Code: build message', input: items, now: NOW })
   .then(r => r.items);
@@ -217,6 +217,59 @@ test('OS, failed: rolled back, timed out or in recovery mode, each with its own 
   assert.match(late.text, /\nNo automatic rollback: the host runs 18\.2 until it boots the new system\. If Settings → System → Repairs asks for a reboot, <code>ha host reboot<\/code> in the terminal/);
   assert.match(recovery.text, /check configuration\.yaml and restart\. To go back to 18\.2: <code>ha os boot-slot other<\/code>/);
   for (const o of [rolled, late, recovery]) assert.doesNotMatch(o.text, /restore only this add-on/);
+});
+
+// ── HACS (history §8 item 74) ──
+
+test('HACS, install started: says that an integration needs a restart and a card does not', async () => {
+  const [out] = await build([hacsRow({ Status: 'verifying' })]);
+  assert.equal(out.text, '⏳ Installing <b>Sonoff LAN Update</b>: v3.13.1 → v3.13.3\n'
+    + 'An integration starts only after Home Assistant restarts: a message with a button will ask for it. '
+    + 'A card or a theme needs no restart.\n'
+    + 'No backup: not supported');
+  assert.equal(out.replyTo, 86);
+});
+
+test('HACS, downloaded: the restart message with the Restart HA button, as a reply to the verdict', async () => {
+  const [out] = await build([hacsRow({ Status: 'awaiting_reboot' })]);
+  assert.equal(out._send, true);
+  assert.equal(out._rebootButton, true);
+  assert.equal(out.text, '🔄 <b>Sonoff LAN Update</b> v3.13.3 is downloaded and starts after Home Assistant restarts. '
+    + 'Press the button when it suits you: Home Assistant will be away for a minute or two, n8n keeps running.');
+  assert.equal(out.rebootLabel, '🔄 Restart HA');
+  assert.equal(out.rowId, 3011);
+  assert.equal(out.replyTo, 86);
+});
+
+test('HACS, done after the restart: the entries that failed and the way back to the old release', async () => {
+  const [failed, clean] = await build([
+    hacsRow({ Status: 'done', VerifyResult: 'ok', Error: 'ha: entries failed=1 of 42 | sonoff (setup_error)' }),
+    hacsRow({ Status: 'done', VerifyResult: 'ok', Error: 'ha: entries failed=0 of 42' }),
+  ]);
+  assert.equal(failed.text, '✅ Installed: <b>Sonoff LAN Update</b> v3.13.3\n'
+    + '⚠️ Integrations that did not set up after the restart: 1 (for reference)\n<code>sonoff (setup_error)</code>\n'
+    + 'Backup: not supported\n'
+    + 'To go back to v3.13.1: HACS → this repository → menu → Redownload → v3.13.1, then restart Home Assistant.');
+  assert.equal(clean.text, '✅ Installed: <b>Sonoff LAN Update</b> v3.13.3\nBackup: not supported\n'
+    + 'To go back to v3.13.1: HACS → this repository → menu → Redownload → v3.13.1, then restart Home Assistant.');
+  assert.equal(failed._problemButton, true);
+  assert.equal(failed._rebootButton, false);
+});
+
+test('HACS, a card or a theme done without a restart: says so instead of the way back', async () => {
+  const [out] = await build([hacsRow({ Status: 'done', VerifyResult: 'ok', Error: null })]);
+  assert.equal(out.text, '✅ Installed: <b>Sonoff LAN Update</b> v3.13.3\nBackup: not supported\n'
+    + 'No restart needed: reload the dashboard in the browser or the app.');
+});
+
+test('HACS, failed: the way back with the restart command, or the recovery advice; never the add-on one', async () => {
+  const [late, recovery] = await build([
+    hacsRow({ Status: 'failed', VerifyResult: 'timeout', Error: 'Home Assistant did not restart within 240 min after the restart press' }),
+    hacsRow({ Status: 'failed', VerifyResult: 'recovery_mode', Error: 'Home Assistant started in recovery mode' }),
+  ]);
+  assert.match(late.text, /\nNo automatic rollback\. To go back to v3\.13\.1: HACS → this repository → menu → Redownload → v3\.13\.1, then <code>ha core restart<\/code> in the terminal of Home Assistant\.$/);
+  assert.match(recovery.text, /check configuration\.yaml and restart\. To go back to v3\.13\.1: HACS → this repository/);
+  for (const o of [late, recovery]) assert.doesNotMatch(o.text, /restore only this add-on/);
 });
 
 test('wiring: done messages go through Telegram: send done, a written OS through Telegram: send reboot, the rest as before', () => {

@@ -45,7 +45,7 @@ test('the window is 10:00-19:59 in the time zone of n8n (Europe/Berlin in the te
 });
 
 test('approved rows of other classes wait', async () => {
-  for (const UpdateClass of ['supervisor', 'hacs']) {
+  for (const UpdateClass of ['supervisor', '']) {
     const out = await plan([row({ UpdateClass, EntityId: 'update.other' })]);
     assert.equal(out[0]._action, 'idle', UpdateClass);
     assert.match(out[0].reason, /none of an installable class/);
@@ -54,9 +54,19 @@ test('approved rows of other classes wait', async () => {
 });
 
 test('an add-on is picked over an older row of a class that is not installed', async () => {
-  const out = await plan([row({ id: 2800, UpdateClass: 'hacs' }), row({ id: 2925 })]);
+  const out = await plan([row({ id: 2800, UpdateClass: 'supervisor' }), row({ id: 2925 })]);
   assert.equal(out[0]._action, 'install');
   assert.equal(out[0].id, 2925);
+});
+
+// History §8 item 74: a HACS row is installed like an add-on, and keeps no day apart from core and OS (owner, 09.11).
+test('an approved HACS row is installed like an add-on, the day after core or OS does not hold it', async () => {
+  const hacs = row({ id: 3011, UpdateClass: 'hacs', EntityId: 'update.sonoff_lan_update' });
+  const out = await plan([hacs]);
+  assert.equal(out[0]._action, 'install');
+  assert.equal(out[0].id, 3011);
+  const recentCore = row({ id: 2970, UpdateClass: 'core', Status: 'done', InstalledAt: '2026-09-22T08:00:00.000Z' });
+  assert.equal((await plan([recentCore, hacs]))[0].id, 3011);
 });
 
 // History §8 item 40.

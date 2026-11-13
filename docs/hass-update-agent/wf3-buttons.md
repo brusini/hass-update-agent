@@ -4,8 +4,9 @@
 The deployed version is the `versionId` in `workflows/hass-updates-3.json`; what changed when is in
 [`history.md`](history.md).
 **Built:** the handler of the three buttons under the verdict messages of HASS Updates 2 · AI verdict, of
-«↩️ Cancel» that it draws itself after «Install», and of «💥 Problem» under the "installed" messages and «🔄 Reboot»
-under the messages about a new OS of HASS Updates 4 · Install and verify. The answers and the labels come from the
+«↩️ Cancel» that it draws itself after «Install», and of «💥 Problem» under the "installed" messages, «🔄 Reboot»
+under the messages about a new OS and «🔄 Restart HA» under those about a downloaded HACS integration of HASS
+Updates 4 · Install and verify. The answers and the labels come from the
 catalogue in the language of
 `HASS_UPDATES_LOCALE` ([`locales/README.md`](../../locales/README.md)); the English ones are quoted here.
 
@@ -39,9 +40,11 @@ Trigger: button press (Telegram Trigger, credential Updates Bot, updates: callba
  → HTTP POST: Telegram remove buttons
  → IF: press lost ─ true → Telegram: press lost ─┐
  → IF: reboot press ◄────────────────────────────┘
-      ├─ true  → HTTP POST: HA host reboot (15 s, errors as items) → Code: check reboot ─┐
-      └─ false ──────────────────────────────────────────────────────────────────────────┤
- → Skip: press handled ◄─────────────────────────────────────────────────────────────────┘
+      ├─ true  → IF: host reboot ─┬─ true (os)    → HTTP POST: HA host reboot ───┬─→ Code: check reboot ─┐
+      │                           └─ false (hacs) → HTTP POST: HA core restart ──┘   (15 s, errors as      │
+      │                                                                               items)              │
+      └─ false ───────────────────────────────────────────────────────────────────────────────────────────┤
+ → Skip: press handled ◄──────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 Settings: Error Workflow Global Error Handler, the time zone of n8n, execution order v1.
@@ -79,11 +82,11 @@ answer (§5).
 | `snooze7` | `awaiting_approval`, `waiting` | `discovered` | empty | now + 7 days | as read | `toast.snoozed` |
 | `cancel` | `approved` | `awaiting_approval`, or `waiting` when the row's `Verdict` is `wait` | empty | as read | as read | `toast.cancelled` |
 | `problem` | `done` | `done` | as read | as read | `problem` | `toast.problem` |
-| `reboot` | `awaiting_reboot` | `verifying` | as read | as read | `reboot` | `toast.rebooting`: «Rebooting the host for <name> <version>. Home Assistant and n8n will be away for a few minutes; the result follows in this chat» |
+| `reboot` | `awaiting_reboot` | `verifying` | as read | as read | `reboot` | `toast.rebooting`: «Rebooting the host for <name> <version>. Home Assistant and n8n will be away for a few minutes; the result follows in this chat»; on a HACS row `toast.restarting`: «Restarting Home Assistant for <name> <version>. It will be away for a minute or two, n8n keeps running; the result follows in this chat» |
 
 - **Classes.** `install` approves only a class HASS Updates 4 · Install and verify installs — `INSTALL_CLASSES`
-  (`addon`, `core`, `os`), the same list as in its `Code: plan run` (`tests/contracts/classes.test.js`). On another class
-  (`supervisor`, `hacs`, or none; WF2 labels that button «🖐 By hand») nothing is written: the answer is `toast.manual_class` («<name> <version>: this class is
+  (`addon`, `core`, `os`, `hacs`), the same list as in its `Code: plan run` (`tests/contracts/classes.test.js`). On
+  another class (`supervisor`, or none; WF2 labels that button «🖐 By hand») nothing is written: the answer is `toast.manual_class` («<name> <version>: this class is
   installed by hand in HA (Settings → System → Updates)…»), and the row keeps its status — WF1
   closes it as `resolved_externally` once the update is installed. Before, such a row went to `approved` and hung
   ([`history.md`](history.md) §8 item 40). `skip` and `snooze7` work on every class.
@@ -98,6 +101,10 @@ answer (§5).
 - «🔄 Reboot» (owner decision 05.11, [`history.md`](history.md) §8 item 72) acts on a new OS that HASS Updates 4 has
   written and that waits for the host to reboot. The row goes back to `verifying` with `VerifyResult = reboot`, whose
   `updatedAt` is the moment of the press; HASS Updates 4 then waits for the host to come back on the new system.
+- «🔄 Restart HA» (owner decision 09.11, [`history.md`](history.md) §8 item 74) is the same `reboot` action under a
+  HACS integration that HASS Updates 4 has downloaded and that waits for HA to restart: the same write, then HA
+  restarts instead of the host, and HASS Updates 4 waits for HA to come back with the new version. `Code: plan decision`
+  passes the class of the row on as `_class`; the answer, the label of the button and what restarts follow it.
 
 - `approved` installs nothing here: HASS Updates 4 · Install and verify picks the row up ([`wf4-installer.md`](wf4-installer.md)).
 - `skipped` is terminal: the pair `EntityId|TargetVersion` is never inserted again. A misclick is fixed by hand in the
@@ -142,7 +149,7 @@ Filter: `id` **and** `Status` equal to the status just read — compare-and-set
   | --- | --- |
   | `approved` | «↩️ Cancel» (`<row id>:cancel`) |
   | `awaiting_approval`, `waiting` | the three verdict buttons, as WF2 sent them; «⏭ Skip» and «😴 +7 days» for a class installed by hand |
-  | `awaiting_reboot` | «🔄 Reboot» (`<row id>:reboot`) |
+  | `awaiting_reboot` | «🔄 Reboot» (`<row id>:reboot`); «🔄 Restart HA» on a HACS row |
   | anything else | none |
 
   The labels are `button.*` with the icons in front, the same as HASS Updates 2 · AI verdict → `Code: format telegram`
@@ -153,14 +160,19 @@ Filter: `id` **and** `Status` equal to the status just read — compare-and-set
   `$env.TELEGRAM_UPDATES_BOT_TOKEN` (Telegram accepts it only in the URL path; the n8n Telegram node has no
   "edit reply markup" operation; owner decision 17.09).
 
-- **`IF: reboot press`, `HTTP POST: HA host reboot`, `Code: check reboot`** — a written «🔄 Reboot» press (`_reboot` of
-  `Code: build reply`) asks HA to reboot the host: `POST http://supervisor/core/api/services/hassio/host_reboot`, an
-  admin action that HA accepts through the Supervisor proxy (probe run 9835). It comes last, after the answer, the
-  write and the keyboard, because the reboot takes HA, n8n and this run down. The node continues on error, without
-  retries. `Code: check reboot` takes an answer, a timeout, a dropped connection and 502/503/504 of the proxy as sent;
-  any other HTTP status is a refusal of HA: the run fails with "Home Assistant refused to reboot the host … Reboot it by
-  hand: `ha host reboot` …", Global Error Handler alerts, and the row waits in `verifying` until the host runs the new
-  OS — a reboot by hand counts — or HASS Updates 4 gives up after 4 hours.
+- **`IF: reboot press`, `IF: host reboot`, `HTTP POST: HA host reboot`, `HTTP POST: HA core restart`,
+  `Code: check reboot`** — a written reboot press (`_reboot` of `Code: build reply`) on an OS row (`IF: host reboot`:
+  `_class` of `Code: plan decision` is `os`) asks HA to reboot the host:
+  `POST http://supervisor/core/api/services/hassio/host_reboot`, an admin action that HA accepts through the
+  Supervisor proxy (probe run 9835). On a HACS row it asks HA to restart:
+  `POST http://supervisor/core/api/services/homeassistant/restart`; HA checks its configuration first and refuses
+  when the check fails. It comes last, after the answer, the write and the keyboard, because the reboot takes HA, n8n
+  and this run down, and the restart HA. Both nodes continue on error, without retries. `Code: check reboot` takes an
+  answer, a timeout, a dropped connection and 502/503/504 of the proxy as sent; any other HTTP status is a refusal of
+  HA: the run fails with "Home Assistant refused to reboot the host … Reboot it by hand: `ha host reboot` …", for HACS
+  "Home Assistant refused to restart … Restart it by hand: `ha core restart` …, after fixing what the configuration
+  check reports", Global Error Handler alerts, and the row waits in `verifying` until the host runs the new OS, or HA
+  the new version — a reboot or restart by hand counts — or HASS Updates 4 gives up after 4 hours.
 
 The answer goes first also because Telegram expects it within seconds.
 
@@ -200,5 +212,11 @@ The answer goes first also because Telegram expects it within seconds.
   `awaiting_reboot` row → `verifying` with `VerifyResult = reboot`, the answer «Rebooting the host…», no buttons left,
   then the reboot call (a dropped connection counts as sent); 9841 — the reboot refused with 401 → the run fails with
   the message to reboot by hand.
+- **Mock runs of 12.11** (the trigger, the table, Telegram, the reboot and the restart pinned): 11460 —
+  «🔄 Restart HA» on a HACS `awaiting_reboot` row → `verifying` with `VerifyResult = reboot`, the answer «Restarting
+  Home Assistant…», no buttons left, `IF: host reboot` false → the restart call; 11461 — the restart refused with 400
+  (invalid config) → the run fails with the message to restart by hand; 11462 — «🔄 Reboot» on an OS row still goes to
+  the host reboot; 11463 — a late Skip on a HACS `awaiting_reboot` row → «No longer relevant», «🔄 Restart HA» drawn
+  again.
 - Not verified live: a press on a row that is no longer current, a write that matches no row, `cancel`, a press on a
-  class installed by hand, «🔄 Reboot».
+  class installed by hand, «🔄 Reboot», «🔄 Restart HA».

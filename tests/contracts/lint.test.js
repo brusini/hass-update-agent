@@ -142,8 +142,9 @@ test('HA calls go through the Supervisor proxy; only the log reads use the HA ad
   const url = (file, name) => byFile(file).nodes.find(n => n.name === name).parameters.url;
   assert.match(url('hass-updates-4.json', 'HTTP GET: HA addon log'), new RegExp(BASE.source + "addons\\/'"));
   assert.match(url('hass-updates-0.json', 'HTTP GET: HA core log'), new RegExp(BASE.source + "core\\/logs' \\}\\}$"));
-  // 13 HA calls (the host reboot of WF3 among them), the 4 hardware info calls of WF2, and the 2 of the setup check
-  assert.equal(proxied.length, 13 + 4 + 2, proxied.join('\n'));
+  // 14 HA calls (the host reboot and the core restart of WF3 among them), the 4 hardware info calls of WF2, and the 2
+  // of the setup check
+  assert.equal(proxied.length, 14 + 4 + 2, proxied.join('\n'));
 });
 
 // The task runner gives a Code node the JavaScript built-ins and a few Node globals, not URL, URLSearchParams, fetch,

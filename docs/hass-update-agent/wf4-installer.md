@@ -3,8 +3,8 @@
 **Status:** September 2026 · **active** since 22.09, every 20 minutes.
 The deployed version is the `versionId` in `workflows/hass-updates-4.json`; what changed when is in
 [`history.md`](history.md).
-**Built:** installs the `approved` rows (add-ons, core and the OS) and verifies every installation; reports in
-Telegram. A new OS waits for the owner's «🔄 Reboot» (§5).
+**Built:** installs the `approved` rows (add-ons, core, the OS and HACS) and verifies every installation; reports in
+Telegram. A new OS waits for the owner's «🔄 Reboot», a HACS integration for «🔄 Restart HA» (§5).
 
 Related: [`architecture.md`](architecture.md) §8 · [`wf3-buttons.md`](wf3-buttons.md) · [`history.md`](history.md)
 
@@ -37,6 +37,12 @@ installations can never overlap.
 | Core and OS | never within a day after each other |
 | An alert for a host that does not come back | an outside watchdog; the reboot happens only on his press |
 
+| Owner decision (09.11, [`history.md`](history.md) §8 item 74) | Value |
+| --- | --- |
+| Classes | `addon`, `core`, `os` and `hacs`; `supervisor` stays manual, its first button says «🖐 By hand» |
+| HA restart after a HACS integration | by a button: the owner presses «🔄 Restart HA» under the message when it suits him; nothing times out while the row waits; a card or a theme needs no restart |
+| HACS and core / OS | no day apart: one install at a time, in the order of approval |
+
 The window keeps installs away from WF1 (21:00) and WF2 (21:30), and makes sure the
 owner is around when something breaks.
 
@@ -64,6 +70,7 @@ Trigger: every 20 min
                          │            → Code: read addon info (errors as items, state only)     │
                          │            → HTTP GET: HA addon log (30 s, errors as items)           │
                          │            → Code: read os info (errors as items, os rows only)       │
+                         │            → Code: read hacs info (errors as items, hacs rows only)   │
                          │            → HTTP GET: HA config (15 s, errors as items)              │
                          │            → Code: check verify                                       │
                          │            → IF: verify decided ─ false → Skip: still installing      │
@@ -74,7 +81,8 @@ Trigger: every 20 min
  → IF: message needed ─ false → Skip: nothing to send
  → IF: done message ─┬─ true  → Telegram: send done (retry, «💥 Problem») ─────────┐
                      └─ false → IF: reboot message ─┬─ true  → Telegram: send reboot │
-                                                    │          (retry, «🔄 Reboot») ─┤
+                                                    │          (retry, «🔄 Reboot» │
+                                                    │          or «🔄 Restart HA») ──┤
                                                     └─ false → Telegram: send result │
                                                                (retry) ─────────────┴─→ Skip: message sent
 ```
@@ -94,11 +102,12 @@ clutter the list); failed runs are.
 **`Code: plan run`** makes one decision per run:
 
 1. Any row in `installing` / `verifying` / `awaiting_reboot` → `verify`, one item per busy row. Nothing is installed
-   in this run. A new OS waiting for the owner's reboot holds the lock as long as it waits.
-2. Otherwise the `approved` rows of the classes in `INSTALL_CLASSES` (`addon`, `core`, `os`), oldest `id` first →
-   `install` with exactly one row, if the hour of `$now` (the time zone of n8n) is within `[10, 20)`. A `core` or `os`
-   row is held while a row of the other of the two has an `InstalledAt` less than 24 hours old (owner decision
-   05.11): the table read returns those rows too, by `InstalledAt`, whatever their status.
+   in this run. A new OS or a HACS integration waiting for the owner's press holds the lock as long as it waits.
+2. Otherwise the `approved` rows of the classes in `INSTALL_CLASSES` (`addon`, `core`, `os`, `hacs`), oldest `id`
+   first → `install` with exactly one row, if the hour of `$now` (the time zone of n8n) is within `[10, 20)`. A `core`
+   or `os` row is held while a row of the other of the two has an `InstalledAt` less than 24 hours old (owner decision
+   05.11): the table read returns those rows too, by `InstalledAt`, whatever their status. A `hacs` row is never held
+   and holds nothing (owner decision 09.11).
 3. Otherwise `idle` with the reason: nothing approved, no installable class, a restart class held ("row 3005 (os)
    waits: core row 2970 was installed less than 24 h ago"), or outside the window.
 
@@ -106,8 +115,8 @@ An empty table read gives no items and the run ends after `Table: get busy rows`
 
 `INSTALL_CLASSES` is repeated in HASS Updates 3 · Verdict buttons → `Code: plan decision`, which does not approve a row
 of another class, and in HASS Updates 2 · AI verdict → `Code: format telegram`, which labels the first button by it;
-`tests/contracts/classes.test.js` keeps the three lists equal. A busy core or OS row locks every other install, like
-any busy row.
+`tests/contracts/classes.test.js` keeps the three lists equal. A busy core, OS or HACS row locks every other install,
+like any busy row.
 
 ---
 
@@ -135,6 +144,10 @@ any busy row.
   times out after 30 s and the row goes to `verifying`. Supervisor does not reboot the host: the verify branch finds
   the new system waiting and asks the owner (§5).
 
+- **HACS.** HACS downloads the new version during the call; its update entities offer no backup
+  (`supported_features` 23), so `backup` is `false`. The row goes to `verifying` whether the call answers or times
+  out. An integration runs the new code only after HA restarts: the verify branch asks the owner (§5). Mock run 11459.
+
 A row stuck in `installing` (n8n died during the call, e.g. an update of the n8n add-on itself) is picked up by the
 verify branch exactly like `verifying`.
 
@@ -142,8 +155,8 @@ verify branch exactly like `verifying`.
 
 ## 5. Verify
 
-**`Code: check verify`** pairs the four HTTP answers with the rows by index (every HTTP node of the branch runs once
-per busy row and passes its error through as an item). For an add-on:
+**`Code: check verify`** pairs the answers of the six nodes before it with the rows by index (every node of the
+branch runs once per busy row and passes its error through as an item). For an add-on:
 
 | Decision | Condition | Write |
 | --- | --- | --- |
@@ -207,6 +220,44 @@ missing. The core log is not read ([`history.md`](history.md) §8 item 73).
 live run 3331), and the owner does not need the slug ([`history.md`](history.md) §8 item 31) — HA makes the backup
 requested with `backup: true`; whether it exists is checked in the HA UI.
 
+### HACS
+
+HACS downloads the new version during the install, and the update entity shows it installed at once; an integration
+runs the new code only after Home Assistant restarts, a dashboard card or a theme at once ([`history.md`](history.md)
+§8 item 74). **`Code: read hacs info`** reads, for a HACS row only, through the Supervisor proxy:
+
+- the category of the repository: HACS sets it as the model of the device of its update entity — `integration`,
+  `plugin` (a dashboard card), `theme`, `template`, `python_script`, `appdaemon`, `netdaemon`; HACS itself has none
+  (template `device_attr(device_id(<entity>), 'model')`, probe run 10772);
+- when HA started: HA has no start time of its own in the API, but every state is created anew when it starts, so the
+  oldest `last_changed` of all states is the start (probe run 10776). It comes from HA, not from the entity: a newer
+  release that appears meanwhile changes the entity too;
+- the config entries, `GET /api/config/config_entries/entry` (probe run 10773).
+
+Other rows make no call. The entity id goes into the template only when it is a plain `update.<id>`.
+
+| Decision | Condition | Write |
+| --- | --- | --- |
+| `done` | a category that needs no restart (`plugin`, `theme`, `template`, `python_script`, `appdaemon`, `netdaemon`), the target installed and not `in_progress` | `Status = done`, `VerifyResult = ok` |
+| `awaiting_reboot` | not pressed yet; an integration, HACS itself or a category that could not be read; downloaded: HACS reports the target, or its release summary asks for a restart | `Status = awaiting_reboot`; the 🔄 message with «Restart HA» |
+| `wait` | `awaiting_reboot`, the download still there: the owner decides when, nothing times out | nothing |
+| `done` | HA started after the ask or the press, is `RUNNING`, up `SETTLE_MIN` = 10 minutes, and HACS still reports the target — after the press or a restart by hand | `Status = done`, `VerifyResult = ok`, `Error` = the config entry check below |
+| `failed` | HA started in recovery mode after the ask | `VerifyResult = recovery_mode` |
+| `failed` | after the restart HACS reports another version; or the download gone while the row waits in `awaiting_reboot` | `VerifyResult = failed` |
+| `failed` | not downloaded `TIMEOUT_MIN` = 60 minutes after `InstalledAt`; HA not restarted 4 hours after the press | `VerifyResult = timeout` |
+| `wait` | anything else — still downloading, pressed and HA not back yet or up less than 10 minutes | nothing |
+
+"After the ask" is the row's `updatedAt`, as for an OS. The restart itself is HASS Updates 3's:
+[`wf3-buttons.md`](wf3-buttons.md) §5.
+
+**Config entry check.** Once a HACS integration is `done`, every config entry that is not disabled and stands in
+`setup_error`, `setup_retry`, `migration_error` or `failed_unload` goes into `Error` —
+`ha: entries failed=N of M | domain (state), …` — and into the message as a ⚠️ line; `ha: not read (…)` when the read
+failed, `ha: safe mode` in safe mode. All failed entries are listed, not only those of the repository: HACS does not
+say which domain it installs. Advice only. Unlike the integration check of core it sees an entry whose setup failed,
+and it needs no list from the analysis: WF2 gives HACS rows none (rule 9 of its prompt). A card or a theme gets no
+check.
+
 ### Log check
 
 The last gap of the verifier: an add-on that is `started` but broken inside — a service looping in a running
@@ -259,9 +310,9 @@ the markup and the escaping.
 
 | Status | Message (keys) |
 | --- | --- |
-| `verifying` | ⏳ `result.installing` (name, from → to) + `result.backup_requested` or `result.no_backup`; for core also `result.core_restart` — HA restarts, worry when no ✅ comes within 2 hours; for an OS `result.os_reboot` — a button will ask for the reboot |
-| `awaiting_reboot` | 🔄 `result.os.reboot_ready` with the button «🔄 Reboot» (`button.reboot`, `<row id>:reboot`) through `Telegram: send reboot` |
-| `done` | ✅ `result.installed` + ⚠️ `result.log.new_errors` with up to two lines, or `result.log.unchecked`; for core and OS ⚠️ `result.ha.missing_integrations` with the domains, or why they were not compared (`result.ha.*`) + the backup line (`result.backup.*`); for an OS also the way back, `result.os.rollback` with `ha os boot-slot other` |
+| `verifying` | ⏳ `result.installing` (name, from → to) + `result.backup_requested` or `result.no_backup`; for core also `result.core_restart` — HA restarts, worry when no ✅ comes within 2 hours; for an OS `result.os_reboot` — a button will ask for the reboot; for HACS `result.hacs_restart` — an integration needs a restart, a button will ask for it |
+| `awaiting_reboot` | 🔄 `result.os.reboot_ready` with the button «🔄 Reboot» (`button.reboot`, `<row id>:reboot`) through `Telegram: send reboot`; for HACS `result.hacs.restart_ready` with «🔄 Restart HA» (`button.restart`, the same callback). `Code: build message` labels the button (`rebootLabel`) |
+| `done` | ✅ `result.installed` + ⚠️ `result.log.new_errors` with up to two lines, or `result.log.unchecked`; for core and OS ⚠️ `result.ha.missing_integrations` with the domains, or why they were not compared (`result.ha.*`); for a HACS integration ⚠️ `result.ha.failed_entries` with the entries + the backup line (`result.backup.*`); for an OS also the way back, `result.os.rollback` with `ha os boot-slot other`; for a HACS integration `result.hacs.rollback` (HACS → the repository → Redownload), for a card or a theme `result.hacs.no_restart` |
 | `failed` | ❌ `result.failed`, `result.reason`, `result.from_log` with up to two lines, the backup line and the manual rollback path `result.addon.restore` (no automatic rollback — [`architecture.md`](architecture.md) §2) |
 
 A failed core update gets its own advice instead of "restore only this add-on": `rolled_back` — HA runs the old
@@ -270,7 +321,9 @@ version again, nothing to restore, the reason is in Repairs and the Supervisor l
 made before the update (restore only Home Assistant) or `ha core update --version <old>` (`result.core.*`). A failed
 OS: `rolled_back` — the host runs the old system again, nothing to restore (`result.os.rolled_back`);
 `recovery_mode` — check `configuration.yaml`, then `ha os boot-slot other`; `timeout` — the old system runs until the
-host boots the new one, `ha host reboot` if Repairs asks for a reboot (`result.os.timeout`).
+host boots the new one, `ha host reboot` if Repairs asks for a reboot (`result.os.timeout`). A failed HACS row:
+`recovery_mode` — check `configuration.yaml`, then the way back through HACS (`result.hacs.rollback`); otherwise
+`result.hacs.no_rollback` — HACS → the repository → Redownload of the old version, then `ha core restart`.
 
 **The Problem button** (owner decisions 25.09): `Code: build message` marks a `done` message
 (`_problemButton`) and labels the button (`problemLabel`: 💥 and `button.problem`); `IF: done message` sends it through
@@ -284,10 +337,12 @@ through `Telegram: send done`.
 
 ## 7. Tests
 
-- **Local:** `tests/hass-updates-4/` — all six Code nodes: window in summer and winter time, lock, class
+- **Local:** `tests/hass-updates-4/` — every Code node: window in summer and winter time, lock, class
   filter, stale entity, backup flag, timeout vs refusal vs dropped connection, done / wait / timeout, the core rules
   (settling, rollback, recovery mode, the integration check), the OS rules (awaiting_reboot, a reboot by hand or by
-  the button, the old system booted again, the day between core and OS, `Code: read os info`), message texts. The log check on the
+  the button, the old system booted again, the day between core and OS, `Code: read os info`), the HACS rules (the
+  category, awaiting_reboot, a restart by hand or by the button, the config entry check, no day to core and OS,
+  `Code: read hacs info`), message texts. The log check on the
   formats of the probe runs 4291, 4292, 4297 (`tests/hass-updates-4/logs.js`), including the real Duck DNS install of
   24.09: the new container, error formats and non-errors, new vs repeated, masking, tracebacks, a second start, the
   banner, `\r`, an empty body, unparsed lines, a short window, journal times read in another time zone.
@@ -318,5 +373,16 @@ through `Telegram: send done`.
   on 18.4 → `done` with the integration check and the way back; 9839 — the real table read with the new filter (no row
   in it today; the `InstalledAt` "greater than" filter checked on the table: it returned only the install of 30.10 of
   the last week).
-- Not verified live: a core install (pins cannot reproduce an HA restart), a refused call, a timeout, a stuck row, a
-  compare-and-set that matches nothing, an OS install with the reboot press.
+- **HACS** (09.11–12.11): probe runs 10772, 10773, 10776 (temporary workflows, archived) — the category in the model
+  of the device (Sonoff LAN, Alarmo → `integration`, cards → `plugin`, themes → `theme`, HACS itself → none;
+  `supported_features` 23 on every HACS entity), the config entries through the Supervisor proxy (42, none failed),
+  the start of HA from the oldest `last_changed`, the code of `Code: read hacs info` as a whole. Mock runs, everything
+  outside pinned, `Code: read hacs info` live: 11458 — five busy HACS rows: an integration downloaded →
+  `awaiting_reboot`, the 🔄 message with «🔄 Restart HA»; an integration after the restart → `done`,
+  `ha: entries failed=0 of 42`; a card → `done` without a restart; the download gone while waiting → `failed`; no
+  restart 4 hours after the press → `failed` / `timeout`. 11459 — an `approved` HACS row is installed 2 hours after a
+  core install, without a backup, «⏳» with `result.hacs_restart`.
+- **Core live:** 2026.10.1 on 16.10 (row 2984) and 2026.10.4 on 28.10 (row 3003), both `done` / `ok` with the
+  integration check ([`history.md`](history.md) §8 item 82).
+- Not verified live: a refused call, a timeout, a stuck row, a compare-and-set that matches nothing, an OS install
+  with the reboot press, a HACS install with the restart press.

@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { runFlow } = require('../n8n-flow');
 const { WF, NOW, ENV, press, row } = require('./fixtures');
 
-function flow({ data = '2925:install', chatId, read = row(), written, reread, reboot = [{}] }) {
+function flow({ data = '2925:install', chatId, read = row(), written, reread, reboot = [{}], restart = [{}] }) {
   const calls = [];
   const keyboards = [];
   const pins = {
@@ -23,6 +23,7 @@ function flow({ data = '2925:install', chatId, read = row(), written, reread, re
     },
     'Telegram: press lost': (items, run) => { calls.push('press lost'); return [{ ok: true, result: { message_id: 15 } }]; },
     'HTTP POST: HA host reboot': (items) => { calls.push('reboot'); return reboot; },
+    'HTTP POST: HA core restart': (items) => { calls.push('restart'); return restart; },
   };
   return runFlow({ workflow: WF, start: 'Trigger: button press', pins, env: ENV, now: NOW }).then(r => ({ ...r, calls, keyboards }));
 }
@@ -93,6 +94,41 @@ test('HA refuses the reboot: the run fails after the button is gone, so Global E
     reboot: [{ error: { message: '401 - "Unauthorized"' } }] }).catch(e => ({ thrown: e }));
   const failure = r.thrown ? r.thrown.message : r.failed;
   assert.match(String(failure), /Home Assistant refused to reboot the host for row 2925/);
+});
+
+// History §8 item 74: «🔄 Restart HA» under the message of HASS Updates 4 · Install and verify about a HACS integration.
+const hacsWaiting = (over = {}) => row({ UpdateClass: 'hacs', Status: 'awaiting_reboot', DecisionBy: 'user',
+  TargetVersion: 'v3.13.3', FriendlyName: 'Sonoff LAN Update', EntityId: 'update.sonoff_lan_update', ...over });
+
+test('Restart HA for HACS: answered, written verifying, the button gone, then HA restarts and the host does not', async () => {
+  const r = await flow({ data: '2925:reboot', read: hacsWaiting(), reread: hacsWaiting({ Status: 'verifying', VerifyResult: 'reboot' }) });
+  assert.equal(r.failed, null);
+  assert.match(r.calls[0], /^answer: Restarting Home Assistant for Sonoff LAN Update v3\.13\.3/);
+  assert.deepEqual(r.calls.slice(1), ['write verifying', 'restart']);
+  assert.deepEqual(keyboard(r), []);
+  const at = (n) => r.order.indexOf(n);
+  assert.ok(at('HTTP POST: Telegram remove buttons') < at('HTTP POST: HA core restart'));
+  assert.ok(!r.ran('HTTP POST: HA host reboot'));
+  assert.ok(r.ran('Code: check reboot'));
+  assert.ok(r.ran('Skip: press handled'));
+});
+
+test('Restart HA that lost its write: the chat is told in the words of the button, nothing restarts', async () => {
+  const r = await flow({ data: '2925:reboot', read: hacsWaiting(), written: [], reread: hacsWaiting() });
+  assert.deepEqual(r.calls.slice(1), ['write verifying', 'press lost']);
+  assert.deepEqual(keyboard(r), ['2925:reboot']);
+  assert.equal(r.output('Code: build reply')[0].telegramBody.reply_markup.inline_keyboard[0][0].text, '🔄 Restart HA');
+  assert.match(r.output('Code: build reply')[0].lostText, /“Restart HA” did not go through/);
+  assert.ok(!r.calls.includes('restart'));
+});
+
+test('HA refuses the restart: the run fails with its words after the button is gone', async () => {
+  const r = await flow({ data: '2925:reboot', read: hacsWaiting(), reread: hacsWaiting({ Status: 'verifying', VerifyResult: 'reboot' }),
+    restart: [{ error: { message: '500 - "The system cannot restart because the configuration is not valid"' } }] })
+    .catch(e => ({ thrown: e }));
+  const failure = String(r.thrown ? r.thrown.message : r.failed);
+  assert.match(failure, /Home Assistant refused to restart for row 2925 \(Sonoff LAN Update v3\.13\.3\): 500 - "The system cannot restart/);
+  assert.match(failure, /ha core restart/);
 });
 
 test('Cancel that lost to the Installer: no buttons, and the chat is told', async () => {

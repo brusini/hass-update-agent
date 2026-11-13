@@ -147,4 +147,52 @@ const osInfo = ({ version = '18.2', pending = null, slot = 'A', bootedAt = '2026
   ({ result: 'ok', data: { version, version_pending: pending, boot_slot: slot, booted_at: bootedAt } });
 const notOs = () => ({ error: { message: 'Not an OS row.' } });
 
-module.exports = { WF, NOW, row, entity, httpError, addonInfo, coreRow, coreEntity, haConfig, osRow, osEntity, osInfo, notOs };
+// ── hacs (history §8 item 74) ──
+// The row follows HassUpdates row 3011 (Sonoff LAN v3.13.1 → v3.13.3, 04.11); the entity and the category are those of
+// probe run 10772, the config entries those of probe run 10773, cut by Code: read hacs info.
+
+function hacsRow(over = {}) {
+  return row({
+    id: 3011,
+    EntityId: 'update.sonoff_lan_update',
+    FriendlyName: 'Sonoff LAN Update',
+    UpdateClass: 'hacs',
+    Slug: '',
+    InstalledVersion: 'v3.13.1',
+    TargetVersion: 'v3.13.3',
+    SupportsBackup: false,
+    TgMessageId: 86,
+    Signals: JSON.stringify({ update_class: 'hacs', loaded_components: null }),
+    ...over,
+  });
+}
+
+function hacsEntity({ state = 'on', installed = 'v3.13.1', latest = 'v3.13.3', inProgress = false, summary = null,
+  lastChanged = '2026-09-22T09:00:00.000Z' } = {}) {
+  return {
+    entity_id: 'update.sonoff_lan_update',
+    state,
+    attributes: {
+      auto_update: false,
+      installed_version: installed,
+      in_progress: inProgress,
+      latest_version: latest,
+      release_summary: summary,
+      release_url: 'https://github.com/AlexxIT/SonoffLAN/releases/v3.13.3',
+      skipped_version: null,
+      title: 'Sonoff LAN',
+      supported_features: 23,   // install, specific version, progress, release notes; no backup (HACS update.py)
+      friendly_name: 'Sonoff LAN Update',
+    },
+    last_changed: lastChanged,
+    last_updated: lastChanged,
+  };
+}
+
+/** Output of Code: read hacs info. */
+const hacsInfo = ({ category = 'integration', startedAt = '2026-09-20T07:00:00.000Z', entries = 42, failed = [] } = {}) =>
+  ({ result: 'ok', data: { category, started_at: startedAt, entries, failed_entries: failed } });
+const notHacs = () => ({ error: { message: 'Not a HACS row.' } });
+
+module.exports = { WF, NOW, row, entity, httpError, addonInfo, coreRow, coreEntity, haConfig, osRow, osEntity, osInfo, notOs,
+  hacsRow, hacsEntity, hacsInfo, notHacs };
