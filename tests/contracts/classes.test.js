@@ -35,7 +35,8 @@ test('per class: what «Install» does and what the Installer does with an appro
 
   const label = UpdateClass => runCode({ workflow: f2.WF, node: 'Code: format telegram',
     input: [{ ...f2.row({ id: 2925, UpdateClass }), _signals: f2.signals({ update_class: UpdateClass }),
-      _verdict: { verdict: 'install', confidence: 'high', risk: 'low', _valid: true } }] })
+      _verdict: { verdict: 'install', confidence: 'high', risk: 'low', _valid: true } }],
+    refs: { 'Table: get all': [] } })
     .then(r => r.items[0]._tg.buttons.install);
 
   const got = {};

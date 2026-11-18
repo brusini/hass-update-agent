@@ -43,6 +43,11 @@ installations can never overlap.
 | HA restart after a HACS integration | by a button: the owner presses «🔄 Restart HA» under the message when it suits him; nothing times out while the row waits; a card or a theme needs no restart |
 | HACS and core / OS | no day apart: one install at a time, in the order of approval |
 
+| Owner decision (13.11, [`history.md`](history.md) §8 item 88) | Value |
+| --- | --- |
+| Order | HACS first among the approved rows, before older rows of any other class: an integration from HACS may need its update to run on a new core |
+| Under a core verdict | the HACS updates still waiting ([`wf2-evaluator.md`](wf2-evaluator.md) §8) |
+
 The window keeps installs away from WF1 (21:00) and WF2 (21:30), and makes sure the
 owner is around when something breaks.
 
@@ -107,7 +112,9 @@ clutter the list); failed runs are.
    first → `install` with exactly one row, if the hour of `$now` (the time zone of n8n) is within `[10, 20)`. A `core`
    or `os` row is held while a row of the other of the two has an `InstalledAt` less than 24 hours old (owner decision
    05.11): the table read returns those rows too, by `InstalledAt`, whatever their status. A `hacs` row is never held
-   and holds nothing (owner decision 09.11).
+   and holds nothing (owner decision 09.11), and it goes first: the approved `hacs` rows, oldest first, before the
+   rows of every other class (`FIRST_CLASSES`, owner decision 13.11). Installed, a HACS integration waits in
+   `awaiting_reboot` and holds the lock, so a core row approved with it follows only after HA has restarted.
 3. Otherwise `idle` with the reason: nothing approved, no installable class, a restart class held ("row 3005 (os)
    waits: core row 2970 was installed less than 24 h ago"), or outside the window.
 
@@ -381,7 +388,8 @@ through `Telegram: send done`.
   `awaiting_reboot`, the 🔄 message with «🔄 Restart HA»; an integration after the restart → `done`,
   `ha: entries failed=0 of 42`; a card → `done` without a restart; the download gone while waiting → `failed`; no
   restart 4 hours after the press → `failed` / `timeout`. 11459 — an `approved` HACS row is installed 2 hours after a
-  core install, without a backup, «⏳» with `result.hacs_restart`.
+  core install, without a backup, «⏳» with `result.hacs_restart`. 11685 (13.11) — three approved rows: an add-on, a
+  core row and the newest of the three, a HACS row; the HACS row is installed.
 - **Core live:** 2026.10.1 on 16.10 (row 2984) and 2026.10.4 on 28.10 (row 3003), both `done` / `ok` with the
   integration check ([`history.md`](history.md) §8 item 82).
 - Not verified live: a refused call, a timeout, a stuck row, a compare-and-set that matches nothing, an OS install

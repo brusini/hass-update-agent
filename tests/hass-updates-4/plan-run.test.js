@@ -138,3 +138,20 @@ test('the window follows the time zone of n8n, not a zone of its own', async () 
   assert.equal((await plan([row()], '2026-09-22T08:00:00.000Z', 'America/New_York'))[0]._action, 'idle');
   assert.equal((await plan([row()], '2026-09-22T14:00:00.000Z', 'America/New_York'))[0]._action, 'install');
 });
+
+// History §8 item 88 (owner, 13.11): HACS goes first among the approved rows, before older ones of any other class, so
+// an integration that needs its update for a new core gets it before core.
+test('an approved HACS row is installed before older approved rows of other classes', async () => {
+  const hacs = row({ id: 3011, UpdateClass: 'hacs', EntityId: 'update.sonoff_lan_update' });
+  const out = await plan([coreRow({ id: 2990 }), row({ id: 2995 }), osRow({ id: 2999 }), hacs]);
+  assert.equal(out.length, 1);
+  assert.deepEqual([out[0]._action, out[0].id], ['install', 3011]);
+  // Two HACS rows: the older first; without HACS the oldest of the rest, as before.
+  assert.equal((await plan([hacs, row({ id: 3005, UpdateClass: 'hacs' }), coreRow({ id: 2990 })]))[0].id, 3005);
+  assert.equal((await plan([coreRow({ id: 2990 }), row({ id: 2995 })]))[0].id, 2990);
+});
+
+test('a HACS integration waiting for the restart holds an approved core row', async () => {
+  const out = await plan([coreRow({ id: 2990 }), row({ id: 3011, UpdateClass: 'hacs', Status: 'awaiting_reboot' })]);
+  assert.deepEqual(out.map(i => [i._action, i.id]), [['verify', 3011]]);
+});

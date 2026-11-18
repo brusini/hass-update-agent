@@ -718,6 +718,20 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     review recommended.
     Evidence: the labels are the frontend strings of HA 2026.10.4 (`hass_frontend/static/translations`), not a screen;
     no "add-on" is left in the settings strings. A check on a clean install is open.
+88. **HACS before core.** `closed` · 13.11.2026 — built: WF4 installs an approved HACS row first, and a core verdict
+    names the HACS updates still waiting.
+    Context: core 2026.11 broke Sonoff LAN before 3.13.3, a HACS integration (item 74). Since WF4 installs HACS
+    (12.11) it took the approved rows by id, so a core row older than the HACS fix went first. The core verdict saw
+    `hacs` and `sonoff` loaded, not which HACS updates wait: on 12.11 it found issues about HACS integrations failing
+    on 2026.11.x without knowing whether one of them waited here (row 3016).
+    Decision (owner, 13.11, by form): WF4 `Code: plan run` takes the approved `hacs` rows first (`FIRST_CLASSES`); a
+    HACS integration in `awaiting_reboot` holds core until HA has restarted on it. WF2 `Code: format telegram` adds a
+    ⚠️ line under a core verdict with the HACS rows still live in the table (`card.hacs_pending`). Not chosen: the same
+    list as a signal for the model (testable only on live verdicts, changes `SignalsHash`), and holding core while any
+    HACS update waits, approved or not (one unwanted HACS update would hold core for ever).
+    Evidence: mock runs 11685 (WF4: an add-on, a core row and a newer HACS row approved; the HACS row is installed)
+    and 11688 (WF2: inside the real loop, the line under a core verdict names the two waiting HACS rows, not the
+    skipped one or the add-on).
 
 ---
 
@@ -788,3 +802,4 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 05.11.2026 | WF0 | The public address passes only the 502 of the proxy of the guide, seen from this host; any other answer warns and asks for the test from a phone (§8 item 87; mock runs 9801, 9802) | WF0 — (run by hand; `c7f80e66`) |
 | 05.11.2026 | WF0–WF5 | WF4 installs the OS: the new system is written, the row waits in the new status `awaiting_reboot` with «🔄 Reboot», WF3 reboots the host on the press, WF4 checks the booted system (`Code: read os info`); core and OS a day apart; WF2 labels «🖐 By hand» under `supervisor` and `hacs`; WF1 and WF5 know the new status; new texts in `Code: pick locale` (§8 item 72; probe run 9835, mock runs 9837–9841) | WF0 — (run by hand; `ced546b7`), WF1 `c1761ca5`, WF2 `fde06cd8`, WF3 `4f6cd34b`, WF4 `ef395b83`, WF5 `3e489ece` |
 | 12.11.2026 | WF0, WF2–WF5 | WF4 installs HACS: a card or a theme is done once downloaded, an integration waits in `awaiting_reboot` with «🔄 Restart HA», WF3 restarts HA on the press (`IF: host reboot` → `HTTP POST: HA core restart`), WF4 checks the version after the restart and lists the config entries that did not set up (`Code: read hacs info`); no day between HACS and core / OS; WF2 labels «Install» under `hacs` again, «🖐 By hand» stays under `supervisor`; new texts in `Code: pick locale` (§8 item 74; probe runs 10772, 10773, 10776, mock runs 11458–11463) | WF0 — (run by hand; `11bc86ba`), WF2 `c911e6eb`, WF3 `b64503a7`, WF4 `d138357c`, WF5 `441d0f6d` |
+| 13.11.2026 | WF0, WF2–WF5 | WF4 installs an approved HACS row before the other classes; under a core verdict WF2 names the HACS updates still waiting (`card.hacs_pending`, so `Code: pick locale` changes in WF0 and WF2–WF5) (§8 item 88; mock runs 11685, 11688) | WF0 — (run by hand; `57d06f86`), WF2 `35085fc0`, WF3 `7ec87e12`, WF4 `fbb0a865`, WF5 `edc2acba` |

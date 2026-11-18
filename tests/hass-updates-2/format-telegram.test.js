@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const EN = require('../../locales/en.json');
 const { runCode } = require('../n8n-code-harness');
-const { WF, row, signals } = require('./fixtures');
+const { WF, row, coreRow, hacsRow, signals } = require('./fixtures');
 
 const baseVerdict = (over = {}) => ({
   verdict: 'install', confidence: 'high', risk: 'low', autoAllowed: true, _valid: true,
@@ -16,11 +16,11 @@ const baseVerdict = (over = {}) => ({
   ...over,
 });
 
-// `i18n` replaces the output of Code: pick locale outright.
-const format = (verdictOver = {}, rowOver = {}, sigOver = {}, i18n = null) => runCode({
+// `i18n` replaces the output of Code: pick locale outright; `table` is what Table: get all read.
+const format = (verdictOver = {}, rowOver = {}, sigOver = {}, i18n = null, table = []) => runCode({
   workflow: WF, node: 'Code: format telegram',
   input: [{ ...row(rowOver), _signals: signals(sigOver), _verdict: baseVerdict(verdictOver) }],
-  refs: i18n ? { 'Code: pick locale': [{ _i18n: i18n }] } : {},
+  refs: { 'Table: get all': table, ...(i18n ? { 'Code: pick locale': [{ _i18n: i18n }] } : {}) },
 }).then(r => r.items[0]);
 
 const lines = (out) => out._tg.text.split('\n');
@@ -181,4 +181,51 @@ test('the codes of the validator are worded from the locale', async () => {
     strings: Object.fromEntries(Object.entries(EN).filter(([k]) => k !== '_meta').map(([k, v]) => [k, `⟦${v}⟧`])) };
   const worded = await format({ blocker: null, _fallback: 'no_verdict', _fallbackReason: 'x < y' }, {}, {}, pseudo);
   assert.equal(lines(worded)[5], '⟦No verdict received: x &lt; y⟧');
+});
+
+// History §8 item 88 (owner, 13.11): an integration from HACS may need its update to run on a new core, as Sonoff LAN
+// 3.13.3 did for core 2026.11. A core verdict names the HACS updates still waiting in the table.
+const sonoff = (over = {}) => hacsRow({ id: 3011, EntityId: 'update.sonoff_lan_update', FriendlyName: 'Sonoff LAN update',
+  InstalledVersion: 'v3.13.2', TargetVersion: 'v3.13.3', ...over });
+const coreCard = (table) => format({ verdict: 'wait', autoAllowed: false }, coreRow(), { update_class: 'core' }, null, table);
+const hacsLine = (out) => lines(out).find(l => l.includes('HACS updates not installed yet'));
+
+test('a core verdict names the HACS updates still waiting, one per entity, the newest row', async () => {
+  const out = await coreCard([
+    sonoff({ id: 2990, Status: 'superseded', TargetVersion: 'v3.13.1' }),
+    sonoff({ Status: 'discovered' }),
+    hacsRow({ Status: 'awaiting_approval' }),
+    hacsRow({ id: 2950, EntityId: 'update.mushroom_update', FriendlyName: 'Mushroom Update', Status: 'skipped' }),
+    hacsRow({ id: 2960, EntityId: 'update.card_mod_update', FriendlyName: 'card-mod Update', Status: 'done' }),
+    row({ id: 3020, Status: 'awaiting_approval' }),
+  ]);
+  assert.equal(hacsLine(out), '⚠️ HACS updates not installed yet: apexcharts-card v2.2.3 → v2.2.4, '
+    + 'Sonoff LAN v3.13.2 → v3.13.3. An integration from HACS may need its update to run on the new core; '
+    + 'approved, HACS is installed first.');
+});
+
+test('every live status counts as waiting; a newer live row of the same entity wins', async () => {
+  for (const Status of ['discovered', 'waiting', 'awaiting_approval', 'approved', 'installing', 'verifying', 'awaiting_reboot']) {
+    assert.ok(hacsLine(await coreCard([sonoff({ Status })])), Status);
+  }
+  const out = await coreCard([sonoff({ Status: 'waiting' }), sonoff({ id: 3015, Status: 'discovered', TargetVersion: 'v3.13.4' })]);
+  assert.match(hacsLine(out), /: Sonoff LAN v3\.13\.2 → v3\.13\.4\. /);
+});
+
+test('no HACS line without a waiting HACS update, and none under another class', async () => {
+  assert.equal(hacsLine(await coreCard([])), undefined);
+  assert.equal(hacsLine(await coreCard([sonoff({ Status: 'skipped' }), sonoff({ id: 3012, Status: 'resolved_externally' })])), undefined);
+  for (const UpdateClass of ['addon', 'os', 'hacs', 'supervisor']) {
+    const out = await format({}, { UpdateClass }, { update_class: UpdateClass }, null, [sonoff({ Status: 'discovered' })]);
+    assert.equal(hacsLine(out), undefined, UpdateClass);
+  }
+});
+
+test('the HACS line is escaped and stays when the message is shortened', async () => {
+  const out = await coreCard([sonoff({ Status: 'discovered', FriendlyName: 'A<b> update' })]);
+  assert.match(hacsLine(out), /A&lt;b&gt; v3\.13\.2/);
+  const long = await format({ verdict: 'wait', autoAllowed: false, reasons: ['x'.repeat(390)].concat(Array(12).fill('y'.repeat(390))) },
+    coreRow(), { update_class: 'core' }, null, [sonoff({ Status: 'discovered' })]);
+  assert.match(long._tg.text, /Shortened/);
+  assert.ok(hacsLine(long));
 });

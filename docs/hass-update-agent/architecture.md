@@ -369,7 +369,10 @@ the last day, and does one thing:
    `update.install`, not in the evaluator.
 2. **Install**, one `approved` row of an installable class (`addon`, `core`, `os`, `hacs`) per run, oldest first,
    inside the window. Core and OS are not installed within a day after each other: if something breaks, it is clear
-   which update did it. HACS keeps no such day (owner decision 09.11): one install at a time is enough.
+   which update did it. HACS keeps no such day (owner decision 09.11): one install at a time is enough. HACS goes
+   first among the approved rows (owner decision 13.11, [`history.md`](history.md) §8 item 88): an integration from
+   HACS may need its update to run on a new core, and its wait in `awaiting_reboot` holds core back until HA has
+   restarted on the new code.
    - re-read the entity: if HA offers a different version or the update is already installed, do not install and
      do not write — WF1 closes the row on its next run (decision of 16.09);
    - write `installing` and `InstalledAt` **before** the call, compare-and-set from `approved` (§5);
@@ -448,6 +451,8 @@ language of `HASS_UPDATES_LOCALE` ([`locales/README.md`](../../locales/README.md
 - No `details` button — details are folded into the message itself.
 - The buttons are drawn under every verdict, `wait` included; WF3 acts on `awaiting_approval` and on `waiting`, so the
   owner can override a `wait` (§4).
+- Under a core verdict a ⚠️ line names the HACS updates still waiting in the table (`card.hacs_pending`; §8 item 88 of
+  [`history.md`](history.md)).
 - After «Install» WF3 leaves one button under the message, «↩️ Cancel» (`<row id>:cancel`): it takes the approval
   back until WF4 starts. Under a class WF4 does not install the first button is «🖐 By hand» (`button.by_hand`, the
   same `<row id>:install`): its press answers "install by hand" and leaves «Skip» and «+7 days». WF3 labels the

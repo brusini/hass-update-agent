@@ -461,6 +461,8 @@ Contract and validation: [`architecture.md`](architecture.md) §7.
   `Table: write verdict`.
 - **`$('Node').first()` inside the loop** reads that node's output of the current iteration (mock run 3031: the write
   of each iteration took its own row).
+- **`$('Table: get all').all()` inside the loop** reads the one run of that node before the loop: every row of the
+  table (mock run 11688, `Code: format telegram`).
 
 ---
 
@@ -482,6 +484,12 @@ shown as written.
   line; `card.age.release`, issue count.
 - `blocker`; affected components (`card.affected`); validator and detector corrections with ⚠️; hosts of off-domain
   sources with 🌐 (`card.foreign_sources`).
+- Under a core verdict, ⚠️ `card.hacs_pending`: the HACS updates still waiting in the table (`Table: get all`, every
+  live status from `discovered` to `awaiting_reboot`, one row per entity, the newest; `skipped` and closed rows
+  left out), as `name installed → target`. An integration from HACS may need its update to run on the new core, as
+  Sonoff LAN 3.13.3 did for core 2026.11; approved, HACS is installed before core (HASS Updates 4 · Install and
+  verify → `Code: plan run`). The line sits in the always visible part, so a shortened message keeps it
+  ([`history.md`](history.md) §8 item 88). The model does not get the list.
 - In `<blockquote expandable>`: `card.why` (`reasons`) and `card.manual` (`manual_steps`). The reason the model starts
   with the prompt's marker "Dismissed:" shows `card.dismissed` in its place.
 - Sources: up to 5 links. Labels: `/issues/N` and `/pull/N` → `repo #N`, `/releases/tag/X` → `release X`, anything
@@ -640,7 +648,9 @@ Open items are kept in [`history.md`](history.md) §7–§8. (An earlier note he
   (error output → note → check) cannot be pinned and is covered by the local tests only. 3758
   (Mosquitto with both releases 404 and the real `CHANGELOG.md`: notes from the changelog, §5). 7140 (an os row, the
   four Supervisor info nodes pinned with probe-shaped answers and fake identifiers: one item through
-  `Code: build signals`, `system_hardware` as in the local tests, no identifier leaked, §5).
+  `Code: build signals`, `system_hardware` as in the local tests, no identifier leaked, §5). 11688 (a core verdict with
+  two waiting HACS rows, a skipped one and an add-on in `Table: get all`: the ⚠️ line names the two waiting ones, §8;
+  every node but the IF nodes, the loop, `Code: pick locale` and `Code: format telegram` pinned).
 - **First production run with the log additions:** 3748 (25.09, `c852a931`, Mosquitto `wait`): the log row carried the
   trace, the model answer, `ExecutionMode = production` and the full `ConfigText`; `ConfigHash` `146cca382bbee4`
   equal to the hash computed from the export; both searches stayed in `home-assistant/addons` (7 and 1 results).
