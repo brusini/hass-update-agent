@@ -732,6 +732,21 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     Evidence: mock runs 11685 (WF4: an add-on, a core row and a newer HACS row approved; the HACS row is installed)
     and 11688 (WF2: inside the real loop, the line under a core verdict names the two waiting HACS rows, not the
     skipped one or the add-on).
+89. **The journal time carries an offset.** `closed` · 18.11.2026 — fixed: WF4 reads the journal time with and without
+    an offset.
+    Context: the log check (item 67) read the `?verbose` journal line as UTC without a zone. Between 27.10 (Nginx
+    Proxy Manager, read) and 30.10 (Mosquitto 7.1.3, `log: unparsed`) the Supervisor began to write local time with its
+    offset (`2026-11-17 11:57:30.272+01:00`); Supervisor 2026.10.5 came out on 28.10, its notes do not name the change.
+    From then on no line was read and every log check said `log: unparsed`: Mosquitto 7.1.3 (30.10, its journal no
+    longer kept) and TimescaleDB 6.1.1 (17.11, 941 lines, row 3017; the owner asked about «Log not checked: format not
+    recognised»). Both installs stayed `done` / `ok`: the add-ons started; their logs went unchecked.
+    Decision (owner, 18.11): the line takes an optional `Z` or `±hh:mm` after the time, and the offset is taken off the
+    instant; a line without one is UTC as before. Not chosen now: reading PostgreSQL error lines (`… UTC [pid] FATAL:`),
+    which would have shown the `no pg_hba.conf entry` lines of the migration window of TimescaleDB, transient there; and,
+    for later, a cheap model (Claude Haiku 5.5) that reads the masked log instead of per-format patterns.
+    Evidence: the TimescaleDB journal of 17.11, read again over SSH: `log: unparsed` before, `new=1 … | container
+    started again` after (one restart after the database upgrade; no error after it, the add-on `started`); tests with
+    `+01:00`, `+02:00`, `-05:00`, `+0530` and `Z` give the result of UTC; mock run 12762.
 
 ---
 
@@ -803,3 +818,4 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 05.11.2026 | WF0–WF5 | WF4 installs the OS: the new system is written, the row waits in the new status `awaiting_reboot` with «🔄 Reboot», WF3 reboots the host on the press, WF4 checks the booted system (`Code: read os info`); core and OS a day apart; WF2 labels «🖐 By hand» under `supervisor` and `hacs`; WF1 and WF5 know the new status; new texts in `Code: pick locale` (§8 item 72; probe run 9835, mock runs 9837–9841) | WF0 — (run by hand; `ced546b7`), WF1 `c1761ca5`, WF2 `fde06cd8`, WF3 `4f6cd34b`, WF4 `ef395b83`, WF5 `3e489ece` |
 | 12.11.2026 | WF0, WF2–WF5 | WF4 installs HACS: a card or a theme is done once downloaded, an integration waits in `awaiting_reboot` with «🔄 Restart HA», WF3 restarts HA on the press (`IF: host reboot` → `HTTP POST: HA core restart`), WF4 checks the version after the restart and lists the config entries that did not set up (`Code: read hacs info`); no day between HACS and core / OS; WF2 labels «Install» under `hacs` again, «🖐 By hand» stays under `supervisor`; new texts in `Code: pick locale` (§8 item 74; probe runs 10772, 10773, 10776, mock runs 11458–11463) | WF0 — (run by hand; `11bc86ba`), WF2 `c911e6eb`, WF3 `b64503a7`, WF4 `d138357c`, WF5 `441d0f6d` |
 | 13.11.2026 | WF0, WF2–WF5 | WF4 installs an approved HACS row before the other classes; under a core verdict WF2 names the HACS updates still waiting (`card.hacs_pending`, so `Code: pick locale` changes in WF0 and WF2–WF5) (§8 item 88; mock runs 11685, 11688) | WF0 — (run by hand; `57d06f86`), WF2 `35085fc0`, WF3 `7ec87e12`, WF4 `fbb0a865`, WF5 `edc2acba` |
+| 18.11.2026 | WF4 | The log check reads the journal time with its offset, which the Supervisor writes since the end of October; from 30.10 every log check had said `log: unparsed` (§8 item 89; mock run 12762) | `5a9802e8` |

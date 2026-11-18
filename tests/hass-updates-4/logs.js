@@ -1,10 +1,23 @@
 'use strict';
 // Add-on journal for HTTP GET: HA addon log (?verbose&no_colors) in the formats seen by the probe runs 4291, 4292 and
-// 4297 (29.09): "<UTC time without a zone> <host> <ident>[<dockerd pid>]: <message>".
+// 4297 (29.09): "<UTC time without a zone> <host> <ident>[<dockerd pid>]: <message>". Since the end of October the
+// Supervisor writes local time with its offset instead (journalZoned; history §8 item 89).
 
 /** Log response body: [ISO time, message] pairs → journal lines. */
 function journal(entries, ident = 'app_a0d7b954_plex') {
   const lines = entries.map(([at, msg]) => `${at.replace('T', ' ').replace('Z', '')} homeassistant ${ident}[698]: ${msg}`);
+  return { data: lines.join('\n') + '\n' };
+}
+
+/** The same lines as the Supervisor writes them since the end of October: local time with its offset
+ * ("2026-11-17 11:57:30.272+01:00 homeassistant app_77b2833f_timescaledb[725]: …"); `zone` is "+01:00", "-0530" or "Z". */
+function journalZoned(entries, zone = '+01:00', ident = 'app_a0d7b954_plex') {
+  const z = /^([+-])(\d\d):?(\d\d)$/.exec(zone);
+  const minutes = z ? (z[1] === '-' ? -1 : 1) * (+z[2] * 60 + +z[3]) : 0;
+  const lines = entries.map(([at, msg]) => {
+    const local = new Date(Date.parse(at) + minutes * 60000).toISOString().replace('T', ' ').replace('Z', '');
+    return `${local}${zone} homeassistant ${ident}[725]: ${msg}`;
+  });
   return { data: lines.join('\n') + '\n' };
 }
 
@@ -103,4 +116,4 @@ const LINES = {
   uvicornWarning: 'WARNING:  Invalid HTTP request received.',
 };
 
-module.exports = { journal, at, install, s6Start, DUCKDNS_INSTALLED_AT, DUCKDNS_INSTALL, LINES };
+module.exports = { journal, journalZoned, at, install, s6Start, DUCKDNS_INSTALLED_AT, DUCKDNS_INSTALL, LINES };

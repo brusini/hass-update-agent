@@ -276,9 +276,11 @@ the agent uses, answers 403 for add-on logs. Header
 `done` add-on and one that `failed` by not starting are checked. Not checked: no `Slug`, the n8n add-on itself (its
 update stops the run), `done_not_running`, the 60-minute timeout.
 
-1. **Parse.** `?verbose` lines are `<UTC time without a zone> <host> <ident>[<pid>]: <message>`; the time is built
-   with `Date.UTC` (`Date.parse` would read it as n8n's local time). `\r` and ANSI codes are removed; a line without the
-   prefix belongs to the previous entry.
+1. **Parse.** `?verbose` lines are `<time> <host> <ident>[<pid>]: <message>`. The Supervisor writes the time as local
+   time with its offset since the end of October (`2026-11-17 11:57:30.272+01:00`), as UTC without one before
+   (`2026-09-24 08:00:57.955`); both are read: the time is built with `Date.UTC` (`Date.parse` would read it as n8n's
+   local time) and the offset taken off ([`history.md`](history.md) §8 item 89). `\r` and ANSI codes are removed; a line
+   without the prefix belongs to the previous entry.
 2. **The new container.** `InstalledAt` is stamped before the backup and the image pull, so the old container stops
    after it. The check starts at the first start marker after `InstalledAt` — s6-overlay `preinit` or
    `s6rc-oneshot-runner: starting`, or the banner line ` App version:` — else at `InstalledAt`. Everything earlier is
@@ -357,6 +359,10 @@ through `Telegram: send done`.
   started with an error line («From the log»); 4300 — the log read live: Mosquitto `new=0` after a real container start,
   the Duck DNS install of 24.09 `container started again ×2` (two host restarts on 29.09), an unknown slug → `log: not
   read (404 …)`, still `done`.
+- **Journal time with an offset** (18.11, [`history.md`](history.md) §8 item 89): the journal of the TimescaleDB install
+  of 17.11, read again over SSH, gave `log: unparsed` before the fix and `new=1 … | container started again` after it
+  (the add-on restarts once after upgrading its databases); mock run 12762 — a journal with `+01:00`, a new error after
+  the start and a repeated one → `log: new=1 repeated=1 lines=5`.
 - **Mock runs** (every Data Table, HTTP and Telegram node pinned): 3323 (install, call timed out → `verifying`, core row
   ignored), 3324 (three busy rows: done, timeout, still installing; an `approved` row not installed; a write that
   matched nothing sends nothing), 3325 (`update.install` refused → `failed`, HTML escaped), 3326 (HA offers 4.1.2 →

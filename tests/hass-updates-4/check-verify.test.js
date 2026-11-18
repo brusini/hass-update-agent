@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { runCode } = require('../n8n-code-harness');
 const { WF, NOW, row, entity, httpError, addonInfo, coreRow, coreEntity, haConfig, osRow, osEntity, osInfo, notOs,
   hacsRow, hacsEntity, hacsInfo, notHacs } = require('./fixtures');
-const { journal, at, install, s6Start, DUCKDNS_INSTALLED_AT, DUCKDNS_INSTALL, LINES } = require('./logs');
+const { journal, journalZoned, at, install, s6Start, DUCKDNS_INSTALLED_AT, DUCKDNS_INSTALL, LINES } = require('./logs');
 
 const STARTED = '2026-09-22T09:40:00.000Z'; // 20 min before NOW
 const busy = (over = {}) => ({ _action: 'verify', ...row({ Status: 'verifying', InstalledAt: STARTED, ...over }) });
@@ -745,4 +745,38 @@ test('a HACS row and an add-on row in one run pair by index with their own check
   });
   assert.deepEqual(out.map(o => [o._rowId, o._decision]), [[3011, 'awaiting_reboot'], [2925, 'done']]);
   assert.match(out[1].Error, /^log: new=0 /);
+});
+
+// History §8 item 89: since the end of October the Supervisor writes the journal time as local time with its offset
+// ("2026-11-17 11:57:30.272+01:00 …"); before, as UTC without one. Not one of the 941 lines of the TimescaleDB install of
+// 17.11 was read, and every log check from 30.10 on said "log: unparsed".
+test('journal times with an offset are read as the same instants as UTC ones', async () => {
+  const entries = [[at(STARTED, -7140), '[09:41:00] ERROR: Old failure']];
+  s6Start('plex').forEach(msg => entries.push([at(STARTED, 23), msg]));
+  entries.push([at(STARTED, 600), '[11:50:00] ERROR: Old failure']);
+  entries.push([at(STARTED, 650), '[11:50:50] ERROR: New failure']);
+  const [utc] = await verify({ logs: [journal(entries)] });
+  assert.match(utc.Error, /^log: new=1 repeated=1 lines=10 window=20m \| \[11:50:50\] ERROR: New failure$/);
+  for (const zone of ['+01:00', '+02:00', '-05:00', '+0530', 'Z']) {
+    const [out] = await verify({ logs: [journalZoned(entries, zone)] });
+    assert.equal(out.Error, utc.Error, zone);
+  }
+});
+
+test('an offset is not read as UTC: the split at InstalledAt follows the instant', async () => {
+  // 09:45 local at +01:00 is 08:45 UTC, an hour before the install: the error is old, not new.
+  const entries = [[at(STARTED, -3300), '[08:45:00] ERROR: Early failure']];
+  s6Start('plex').forEach(msg => entries.push([at(STARTED, 23), msg]));
+  const [out] = await verify({ logs: [journalZoned(entries, '+01:00')] });
+  assert.equal(out.Error, 'log: new=0 repeated=0 lines=8 window=20m');
+});
+
+test('TimescaleDB 6.1.1 (17.11): the new container starts twice; the restart is reported', async () => {
+  const entries = [[at(STARTED, -600), 'LOG:  checkpoint starting: time']];
+  s6Start('timescaledb').forEach(msg => entries.push([at(STARTED, 80), msg]));
+  entries.push([at(STARTED, 95), 'LOG:  database system is shut down']);
+  s6Start('timescaledb').forEach(msg => entries.push([at(STARTED, 99), msg]));
+  entries.push([at(STARTED, 110), 'LOG:  database system is ready to accept connections']);
+  const [out] = await verify({ logs: [journalZoned(entries, '+01:00', 'app_77b2833f_timescaledb')] });
+  assert.match(out.Error, /^log: new=1 repeated=0 lines=\d+ window=\d+m \| container started again$/);
 });
