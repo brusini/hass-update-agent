@@ -747,6 +747,32 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     Evidence: the TimescaleDB journal of 17.11, read again over SSH: `log: unparsed` before, `new=1 … | container
     started again` after (one restart after the database upgrade; no error after it, the add-on `started`); tests with
     `+01:00`, `+02:00`, `-05:00`, `+0530` and `Z` give the result of UTC; mock run 12762.
+90. **HACS became the Marketplace.** `closed` · 03.12.2026 — fixed: WF1 classifies the update entities of the
+    Marketplace as `hacs`, the Marketplace warning is accepted for the user Supervisor, and WF0 checks that it is.
+    Context: Home Assistant 2026.11 ships the Marketplace, a core integration (`marketplace`) that takes over HACS on
+    the first start and removes it with its files from `custom_components`. The update entities keep their ids and
+    what WF2–WF4 read from them: the release URL on GitHub, the category as the model of the device,
+    `supported_features` 23 (no backup). What changed: `integration_entities('hacs')` is empty, the release summary
+    is empty (a `restart_required` repair asks for the restart instead), and `update.install` answers
+    `warning_not_accepted` until the calling user has accepted the warning the Marketplace shows on its first opening
+    (`marketplace/warning/accept`, kept per user in the config entry). WF4 calls through the Supervisor proxy as the
+    system user Supervisor, which cannot open the UI. On the home instance the Marketplace took over on 20.11 with core 2026.11;
+    WF1 then classified its nine update entities as firmware and dropped them, so Alarmo 1.10.20 (out 28.11) got no
+    verdict.
+    Decision (owner, 03.12, by form): WF1 `HTTP POST: HA classify entities` takes `integration_entities('hacs') +
+    integration_entities('marketplace')`; the class stays `hacs`, so WF2–WF5, the table and the class lists keep it.
+    The warning is accepted once for Supervisor over the websocket of HA, from the terminal of an app whose token
+    the Supervisor proxy passes on as that user ([`deploy.md`](deploy.md) step 2, Python without extra packages:
+    the `curl` of the SSH app sends binary frames, which HA rejects), and WF0 `Code: probe marketplace` checks it: it asks to install the version an update entity of the
+    Marketplace has installed already, which the Marketplace refuses either for the warning (a gap) or as installed
+    (passes), and installs nothing. `card.hacs_pending`, `result.hacs.rollback` and `result.hacs.no_rollback` name the
+    Marketplace and its menu item «Install another version». WF4 verifies as before: the installed version reaches the
+    target at once, an integration waits in `awaiting_reboot` for «🔄 Restart HA».
+    Not chosen: renaming the class to `marketplace` (a change of every class list, the table rows and the tests for a
+    name only), and calling `update.install` as an admin user with a token of its own (a second HA credential in WF4).
+    Evidence: the template API of the home instance on 2026.11.2 — 0 entities of `hacs`, 9 of `marketplace`, the categories in
+    the device model; the probe before the acceptance answered `warning_not_accepted`, after it `already installed`;
+    mock run 16143 of WF0 (`Marketplace installs` ✓, the probe live, everything else pinned).
 
 ---
 
@@ -819,3 +845,4 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 12.11.2026 | WF0, WF2–WF5 | WF4 installs HACS: a card or a theme is done once downloaded, an integration waits in `awaiting_reboot` with «🔄 Restart HA», WF3 restarts HA on the press (`IF: host reboot` → `HTTP POST: HA core restart`), WF4 checks the version after the restart and lists the config entries that did not set up (`Code: read hacs info`); no day between HACS and core / OS; WF2 labels «Install» under `hacs` again, «🖐 By hand» stays under `supervisor`; new texts in `Code: pick locale` (§8 item 74; probe runs 10772, 10773, 10776, mock runs 11458–11463) | WF0 — (run by hand; `11bc86ba`), WF2 `c911e6eb`, WF3 `b64503a7`, WF4 `d138357c`, WF5 `441d0f6d` |
 | 13.11.2026 | WF0, WF2–WF5 | WF4 installs an approved HACS row before the other classes; under a core verdict WF2 names the HACS updates still waiting (`card.hacs_pending`, so `Code: pick locale` changes in WF0 and WF2–WF5) (§8 item 88; mock runs 11685, 11688) | WF0 — (run by hand; `57d06f86`), WF2 `35085fc0`, WF3 `7ec87e12`, WF4 `fbb0a865`, WF5 `edc2acba` |
 | 18.11.2026 | WF4 | The log check reads the journal time with its offset, which the Supervisor writes since the end of October; from 30.10 every log check had said `log: unparsed` (§8 item 89; mock run 12762) | `5a9802e8` |
+| 03.12.2026 | WF0–WF5 | HACS became the Marketplace in HA 2026.11: WF1 classifies the update entities of `marketplace` as `hacs`; WF0 checks that the Marketplace installs for the user Supervisor (`Code: probe marketplace`, 27 checks); the HACS texts of `Code: pick locale` name the Marketplace (WF0, WF2–WF5). Upgrade: accept the Marketplace warning for Supervisor ([`deploy.md`](deploy.md) step 2) (§8 item 90; mock run 16143) | WF0 — (run by hand; `40a66959`), WF1 `4f387486`, WF2 `37382d7d`, WF3 `df2b923f`, WF4 `695d939c`, WF5 `85aaca88` |

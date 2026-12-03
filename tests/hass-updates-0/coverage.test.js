@@ -13,6 +13,7 @@ const COVERED = {
   'Code: build report': 'build-report.test.js',
   'Code: final report': 'final-report.test.js',
   'Code: build alert test': 'build-alert-test.test.js',
+  'Code: probe marketplace': 'probe-marketplace.test.js',
 };
 
 test('every Code node is covered', () => {

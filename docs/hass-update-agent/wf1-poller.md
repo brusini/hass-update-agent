@@ -36,7 +36,7 @@ Trigger: daily poll → HTTP POST: HA classify entities → Table: get all → H
 | Node | Type | Role |
 | --- | --- | --- |
 | `Trigger: daily poll` | Schedule | daily 21:00 (08:00 until 18.09) |
-| `HTTP POST: HA classify entities` | HTTP POST `/api/template` | entity lists of the `hassio` and `hacs` integrations and the add-on slugs (`slugs`: `[entity, slug]`) in one template |
+| `HTTP POST: HA classify entities` | HTTP POST `/api/template` | entity lists of the `hassio` integration and of `hacs` with `marketplace` (the Marketplace of HA 2026.11 that replaced HACS) and the add-on slugs (`slugs`: `[entity, slug]`) in one template |
 | `Table: get all` | Data Table Get, Return All, **Always Output Data** | the whole table |
 | `HTTP GET: HA states` | HTTP GET `/api/states`, **Execute Once** | ~466 entities |
 | `Code: build rows` | Code | `update.*` filter, class, version delta, slug |
@@ -61,7 +61,9 @@ HTTP nodes to HA: `http://supervisor/core/api` with the Supervisor token of the 
 - **Class** — by integration membership, not by the shape of the version:
   - `core` / `os` / `supervisor` — first, by three fixed `entity_id`s
     (`update.home_assistant_core_update`, `…_operating_system_update`, `…_supervisor_update`);
-  - `hacs` — entity in `integration_entities('hacs')`;
+  - `hacs` — entity in `integration_entities('hacs')` or `integration_entities('marketplace')`: since HA 2026.11
+    the Marketplace, a core integration, replaced HACS with the same entity ids ([`history.md`](history.md) §8
+    item 90); the class keeps its name;
   - `addon` — entity in `integration_entities('hassio')`;
   - everything else is device firmware and is dropped. Filtering by `installed_version = -1` would be wrong: a device
     with a normal version string would slip into the pipeline.

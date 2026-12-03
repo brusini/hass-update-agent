@@ -48,6 +48,9 @@ function answers(over = {}) {
     'Table: create HassAudits': table('HassAudits'),
     'HTTP GET: HA config': { version: '2026.10.1', time_zone: 'Europe/Berlin' },
     'HTTP POST: HA setup template': { data: '{"missing": []}' },
+    // the Marketplace refuses the installed version once its warning has passed (live probe, 03.12)
+    'Code: probe marketplace': { result: 'ok', data: { entity: 'update.flex_slider_card_update', version: 'v3.1.0',
+      status: 500, accepted: true, message: 'Version v3.1.0 of marsoupilami25/flex-slider-card is already installed' } },
     'HTTP GET: HA core log': { data: '2026-10-27 13:00:00.000 INFO (MainThread) [homeassistant.core] Starting' },
     'HTTP GET: GitHub rate limit': rateLimit(),
     'HTTP GET: GitHub docs': docsListing(),

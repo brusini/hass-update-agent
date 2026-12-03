@@ -8,7 +8,7 @@ const { runFlow } = require('../n8n-flow');
 const { WF, NOW, ENV, answers, httpError } = require('./fixtures');
 
 const CHECKS = ['Table: create HassUpdates', 'Table: create HassVerdicts', 'Table: create HassAudits', 'HTTP GET: HA config',
-  'HTTP POST: HA setup template', 'HTTP GET: HA core log', 'HTTP GET: GitHub rate limit', 'HTTP GET: GitHub docs',
+  'HTTP POST: HA setup template', 'Code: probe marketplace', 'HTTP GET: HA core log', 'HTTP GET: GitHub rate limit', 'HTTP GET: GitHub docs',
   'HTTP GET: Anthropic models', 'HTTP GET: Telegram get me', 'HTTP GET: Telegram webhook info', 'HTTP GET: n8n public editor'];
 
 function flow(over = {}) {
@@ -42,9 +42,9 @@ test('nothing answers: every check fails on its own, and the report names each g
   const r = await flow(Object.fromEntries(CHECKS.map(c => [c, httpError('connect ECONNREFUSED')])));
   for (const c of CHECKS) assert.ok(r.ran(c), c);
   assert.ok(r.ran('Telegram: send report'));
-  // The public editor that does not answer is a warning, not a gap: every other check is a gap.
+  // The public editor and the Marketplace probe that do not answer are warnings, not gaps: every other check is a gap.
   const gaps = r.failed.split('\n').filter(l => l.startsWith('• '));
-  assert.equal(gaps.length, CHECKS.length - 1, r.failed);
+  assert.equal(gaps.length, CHECKS.length - 2, r.failed);
   assert.ok(gaps.every(g => g.includes('connect ECONNREFUSED')), r.failed);
   assert.match(r.failed, /^Fail: setup gaps: 11 checks failed/);
 });

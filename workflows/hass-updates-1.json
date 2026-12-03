@@ -1583,7 +1583,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\"template\": \"{% set h = integration_entities('hassio') %}{% set ns = namespace(slugs=[]) %}{% for e in h if e.startswith('update.') %}{% for i in (device_attr(e, 'identifiers') or []) if i[0] == 'hassio' %}{% set ns.slugs = ns.slugs + [[e, i[1]]] %}{% endfor %}{% endfor %}{{ {'hassio': h, 'hacs': integration_entities('hacs'), 'slugs': ns.slugs} | to_json }}\"}",
+        "jsonBody": "{\"template\": \"{% set h = integration_entities('hassio') %}{% set ns = namespace(slugs=[]) %}{% for e in h if e.startswith('update.') %}{% for i in (device_attr(e, 'identifiers') or []) if i[0] == 'hassio' %}{% set ns.slugs = ns.slugs + [[e, i[1]]] %}{% endfor %}{% endfor %}{{ {'hassio': h, 'hacs': integration_entities('hacs') + integration_entities('marketplace'), 'slugs': ns.slugs} | to_json }}\"}",
         "options": {
           "response": {
             "response": {
@@ -1868,7 +1868,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "errorWorkflow": "workflow-or-table-id-7"
   },
-  "versionId": "c1761ca5-6399-4ea1-bafb-50acfad5cc34",
+  "versionId": "4f387486-8423-4054-aae3-c52acdddce67",
   "meta": {
     "aiBuilderAssisted": true,
     "builderVariant": "mcp"

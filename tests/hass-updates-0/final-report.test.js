@@ -5,11 +5,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { WF, httpError, finalReport } = require('./fixtures');
 
-test('all delivered: 26 rows, all passed', async () => {
+test('all delivered: 27 rows, all passed', async () => {
   const rows = await finalReport();
-  assert.equal(rows.length, 26);
+  assert.equal(rows.length, 27);
   assert.deepEqual(Object.keys(rows[0]), ['Area', 'Check', 'Status', 'Detail', 'Fix', '_allPassed', '_message']);
-  assert.ok(rows.every(r => r._allPassed === true && r._message === 'All 26 checks passed.'));
+  assert.ok(rows.every(r => r._allPassed === true && r._message === 'All 27 checks passed.'));
   assert.deepEqual(rows.slice(-3).map(r => [r.Check, r.Status, r.Detail]), [
     ['Message to HASS_UPDATES_CHAT_ID', '✓ ok', 'Delivered.'],
     ['Message to HASS_UPDATES_ALERT_CHAT_ID', '✓ ok', 'Delivered by Global Error Handler.'],

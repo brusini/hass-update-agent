@@ -249,9 +249,9 @@ test('HACS, done after the restart: the entries that failed and the way back to 
   assert.equal(failed.text, '✅ Installed: <b>Sonoff LAN Update</b> v3.13.3\n'
     + '⚠️ Integrations that did not set up after the restart: 1 (for reference)\n<code>sonoff (setup_error)</code>\n'
     + 'Backup: not supported\n'
-    + 'To go back to v3.13.1: HACS → this repository → menu → Redownload → v3.13.1, then restart Home Assistant.');
+    + 'To go back to v3.13.1: Settings → Marketplace → this repository → menu → Install another version → v3.13.1, then restart Home Assistant.');
   assert.equal(clean.text, '✅ Installed: <b>Sonoff LAN Update</b> v3.13.3\nBackup: not supported\n'
-    + 'To go back to v3.13.1: HACS → this repository → menu → Redownload → v3.13.1, then restart Home Assistant.');
+    + 'To go back to v3.13.1: Settings → Marketplace → this repository → menu → Install another version → v3.13.1, then restart Home Assistant.');
   assert.equal(failed._problemButton, true);
   assert.equal(failed._rebootButton, false);
 });
@@ -267,8 +267,8 @@ test('HACS, failed: the way back with the restart command, or the recovery advic
     hacsRow({ Status: 'failed', VerifyResult: 'timeout', Error: 'Home Assistant did not restart within 240 min after the restart press' }),
     hacsRow({ Status: 'failed', VerifyResult: 'recovery_mode', Error: 'Home Assistant started in recovery mode' }),
   ]);
-  assert.match(late.text, /\nNo automatic rollback\. To go back to v3\.13\.1: HACS → this repository → menu → Redownload → v3\.13\.1, then <code>ha core restart<\/code> in the terminal of Home Assistant\.$/);
-  assert.match(recovery.text, /check configuration\.yaml and restart\. To go back to v3\.13\.1: HACS → this repository/);
+  assert.match(late.text, /\nNo automatic rollback\. To go back to v3\.13\.1: Settings → Marketplace → this repository → menu → Install another version → v3\.13\.1, then <code>ha core restart<\/code> in the terminal of Home Assistant\.$/);
+  assert.match(recovery.text, /check configuration\.yaml and restart\. To go back to v3\.13\.1: Settings → Marketplace → this repository/);
   for (const o of [late, recovery]) assert.doesNotMatch(o.text, /restore only this add-on/);
 });
 

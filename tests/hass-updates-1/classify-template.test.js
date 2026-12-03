@@ -43,3 +43,15 @@ test('an update entity without a device has no slug, and nothing breaks', { skip
   assert.ok(!out.slugs.some(([e]) => e === 'update.glances_update'));
   assert.equal(out.slugs.length, 5);
 });
+
+// Home Assistant 2026.11 replaced HACS with its built-in Marketplace: the update entities of the repositories moved to
+// the integration marketplace with their entity ids. Both belong to the class hacs, so an HA before and after 2026.11
+// gives the same rows.
+test('the update entities of the Marketplace join those of HACS', { skip }, () => {
+  const integrations = { ...HA.integrations, hacs: [], marketplace: ['update.sonoff_lan_update', 'update.alarmo_update'] };
+  const out = JSON.parse(render({ ...HA, integrations, steps: [['classify', body.template]] }).classify);
+  assert.deepEqual(out.hacs, ['update.sonoff_lan_update', 'update.alarmo_update']);
+  const both = { ...HA.integrations, marketplace: ['update.alarmo_update'] };
+  assert.deepEqual(JSON.parse(render({ ...HA, integrations: both, steps: [['classify', body.template]] }).classify).hacs,
+    ['update.sonoff_lan_update', 'update.alarmo_update']);
+});

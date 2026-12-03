@@ -229,9 +229,15 @@ requested with `backup: true`; whether it exists is checked in the HA UI.
 
 ### HACS
 
+The class `hacs` covers the update entities of HACS and, since Home Assistant 2026.11, of the Marketplace, the core
+integration that replaced HACS with the same entity ids, categories and features ([`history.md`](history.md) §8
+item 90). "HACS" below stands for either. The Marketplace installs only for a user who has accepted its warning, and
+WF4 calls as the user Supervisor: without that acceptance `update.install` answers `warning_not_accepted` and the row
+fails ([`deploy.md`](deploy.md) step 2; HASS Updates 0 · Setup check → `Code: probe marketplace` checks it).
 HACS downloads the new version during the install, and the update entity shows it installed at once; an integration
 runs the new code only after Home Assistant restarts, a dashboard card or a theme at once ([`history.md`](history.md)
-§8 item 74). **`Code: read hacs info`** reads, for a HACS row only, through the Supervisor proxy:
+§8 item 74). The Marketplace leaves the release summary empty and asks for the restart in a repair instead; the
+installed version reaching the target is enough for `awaiting_reboot`. **`Code: read hacs info`** reads, for a HACS row only, through the Supervisor proxy:
 
 - the category of the repository: HACS sets it as the model of the device of its update entity — `integration`,
   `plugin` (a dashboard card), `theme`, `template`, `python_script`, `appdaemon`, `netdaemon`; HACS itself has none
@@ -331,8 +337,9 @@ made before the update (restore only Home Assistant) or `ha core update --versio
 OS: `rolled_back` — the host runs the old system again, nothing to restore (`result.os.rolled_back`);
 `recovery_mode` — check `configuration.yaml`, then `ha os boot-slot other`; `timeout` — the old system runs until the
 host boots the new one, `ha host reboot` if Repairs asks for a reboot (`result.os.timeout`). A failed HACS row:
-`recovery_mode` — check `configuration.yaml`, then the way back through HACS (`result.hacs.rollback`); otherwise
-`result.hacs.no_rollback` — HACS → the repository → Redownload of the old version, then `ha core restart`.
+`recovery_mode` — check `configuration.yaml`, then the way back through the Marketplace (`result.hacs.rollback`); otherwise
+`result.hacs.no_rollback` — Settings → Marketplace → the repository → menu → Install another version, then
+`ha core restart`.
 
 **The Problem button** (owner decisions 25.09): `Code: build message` marks a `done` message
 (`_problemButton`) and labels the button (`problemLabel`: 💥 and `button.problem`); `IF: done message` sends it through

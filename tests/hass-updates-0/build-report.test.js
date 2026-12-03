@@ -7,11 +7,11 @@ const { WF, TOKEN, TABLES, ENV, table, httpError, rateLimit, docsListing, editor
 
 const row = (out, area, check) => out.checks.find(c => c.area === area && c.check === check);
 
-test('a healthy instance: 23 checks pass and the summary says so, with the test of the button below it', async () => {
+test('a healthy instance: 24 checks pass and the summary says so, with the test of the button below it', async () => {
   const out = await report();
-  assert.equal(out.checks.length, 23);
+  assert.equal(out.checks.length, 24);
   assert.deepEqual(out.checks.filter(c => c.status !== 'ok'), []);
-  assert.equal(out.text, 'HASS Updates setup check: 23 of 23 checks passed.\nEverything is ready.\n\n' +
+  assert.equal(out.text, 'HASS Updates setup check: 24 of 24 checks passed.\nEverything is ready.\n\n' +
     'Press "Test the buttons": when Telegram shows "Button not recognised", your presses reach n8n.');
   assert.equal(row(out, 'Data tables', 'HassVerdicts').detail, 'Exists with 40 columns.');
   assert.equal(row(out, 'Telegram', 'Bot').detail, 'Bot @example_updates_bot answers.');
@@ -25,7 +25,7 @@ test('Telegram unreachable: the bot and the presses fail with a network fix', as
     assert.equal(r.status, 'fail');
     assert.match(r.fix, /^n8n cannot reach api\.telegram\.org\. Check the internet connection and the DNS/);
   }
-  assert.match(out.text, /^HASS Updates setup check: 21 of 23 checks passed\.\n2 checks failed; the run in n8n shows what to fix:\n✗ Telegram · Bot:/);
+  assert.match(out.text, /^HASS Updates setup check: 22 of 24 checks passed\.\n2 checks failed; the run in n8n shows what to fix:\n✗ Telegram · Bot:/);
 });
 
 test('a refused bot token: the fix points at BotFather, and the token never appears', async () => {
@@ -71,13 +71,38 @@ test('Home Assistant: an old version, a missing package, and the reasons the add
     /^Home Assistant does not answer at https:\/\/homeassistant:8123\. If it does not use HTTPS, add HASS_UPDATES_HA_URL: http:\/\/homeassistant:8123/);
 });
 
+test('Marketplace installs: accepted, refused, nothing to probe, an odd answer, and a probe that failed', async () => {
+  const probe = async (data) => row(await report({ 'Code: probe marketplace': data }), 'Home Assistant', 'Marketplace installs');
+  const ok = row(await report(), 'Home Assistant', 'Marketplace installs');
+  assert.equal(ok.status, 'ok');
+  assert.equal(ok.detail, 'HASS Updates 4 may install Marketplace updates (asked for the installed v3.1.0 of update.flex_slider_card_update; nothing installed).');
+  const refused = await report({ 'Code: probe marketplace': { result: 'ok', data: { entity: 'update.alarmo_update',
+    version: 'v1.10.19', status: 500, accepted: false,
+    message: 'Open the Marketplace and read the warning first, installing and updating work once it is accepted' } } });
+  const r = row(refused, 'Home Assistant', 'Marketplace installs');
+  assert.equal(r.status, 'fail');
+  assert.equal(r.fix, 'Accept the Marketplace warning for the user Supervisor (step 2 of the guide).');
+  assert.match(refused.text, /✗ Home Assistant · Marketplace installs: The Marketplace refuses to install for HASS Updates 4/);
+  // HACS before 2026.11, or nothing installed from the Marketplace
+  const none = await probe({ result: 'ok', data: { entity: null, accepted: null } });
+  assert.equal(none.status, 'ok');
+  assert.equal(none.detail, 'No update entity of the Marketplace: nothing of it to install.');
+  const odd = await probe({ result: 'ok', data: { entity: 'update.alarmo_update', version: 'v1.10.19', status: 400,
+    accepted: null, message: 'Version v1.10.19 is not valid' } });
+  assert.equal(odd.status, 'warn');
+  assert.equal(odd.detail, 'Unexpected answer to the probe of update.alarmo_update: 400 Version v1.10.19 is not valid.');
+  const failed = await probe({ error: { message: 'template API answered 401' } });
+  assert.equal(failed.status, 'warn');
+  assert.equal(failed.detail, 'Not checked: template API answered 401.');
+});
+
 test('the Supervisor: checked through the HA proxy, never asked about the add-on itself', async () => {
   const ok = await report();
   assert.equal(row(ok, 'Home Assistant', 'Supervisor').detail, 'n8n reaches Home Assistant through the Supervisor.');
   const fix = async (message) => {
     const out = await report({ 'HTTP GET: HA config': httpError(message) });
     assert.equal(row(out, 'Home Assistant', 'Version').status, 'warn');
-    assert.equal(out.checks.length, 23);
+    assert.equal(out.checks.length, 24);
     assert.equal(row(out, 'Home Assistant', 'Time zone').status, 'warn');
     return row(out, 'Home Assistant', 'Supervisor');
   };

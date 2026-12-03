@@ -6,7 +6,7 @@ with the verdict and three buttons: **Install**, **Skip**, or **+7 days**. Nothi
 **Install**. Then the agent installs the update during the day and checks that it came up well.
 
 > [!WARNING]
-> The agent installs updates on your live Home Assistant: add-on, Home Assistant Core, Home Assistant OS and HACS
+> The agent installs updates on your live Home Assistant: add-on, Home Assistant Core, Home Assistant OS and HACS (the Marketplace since Home Assistant 2026.11)
 > updates, after your press, between 10:00 and 19:59. A new OS starts only when you press **Reboot** under its
 > message, a HACS integration when you press **Restart HA**. Supervisor updates it only analyses; you install them by
 > hand.

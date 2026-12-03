@@ -484,7 +484,8 @@ shown as written.
   line; `card.age.release`, issue count.
 - `blocker`; affected components (`card.affected`); validator and detector corrections with ⚠️; hosts of off-domain
   sources with 🌐 (`card.foreign_sources`).
-- Under a core verdict, ⚠️ `card.hacs_pending`: the HACS updates still waiting in the table (`Table: get all`, every
+- Under a core verdict, ⚠️ `card.hacs_pending`: the HACS updates (class `hacs`, the Marketplace since HA 2026.11;
+  the text names the Marketplace, [`history.md`](history.md) §8 item 90) still waiting in the table (`Table: get all`, every
   live status from `discovered` to `awaiting_reboot`, one row per entity, the newest; `skipped` and closed rows
   left out), as `name installed → target`. An integration from HACS may need its update to run on the new core, as
   Sonoff LAN 3.13.3 did for core 2026.11; approved, HACS is installed before core (HASS Updates 4 · Install and

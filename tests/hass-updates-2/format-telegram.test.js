@@ -188,7 +188,7 @@ test('the codes of the validator are worded from the locale', async () => {
 const sonoff = (over = {}) => hacsRow({ id: 3011, EntityId: 'update.sonoff_lan_update', FriendlyName: 'Sonoff LAN update',
   InstalledVersion: 'v3.13.2', TargetVersion: 'v3.13.3', ...over });
 const coreCard = (table) => format({ verdict: 'wait', autoAllowed: false }, coreRow(), { update_class: 'core' }, null, table);
-const hacsLine = (out) => lines(out).find(l => l.includes('HACS updates not installed yet'));
+const hacsLine = (out) => lines(out).find(l => l.includes('Marketplace updates not installed yet'));
 
 test('a core verdict names the HACS updates still waiting, one per entity, the newest row', async () => {
   const out = await coreCard([
@@ -199,9 +199,9 @@ test('a core verdict names the HACS updates still waiting, one per entity, the n
     hacsRow({ id: 2960, EntityId: 'update.card_mod_update', FriendlyName: 'card-mod Update', Status: 'done' }),
     row({ id: 3020, Status: 'awaiting_approval' }),
   ]);
-  assert.equal(hacsLine(out), '⚠️ HACS updates not installed yet: apexcharts-card v2.2.3 → v2.2.4, '
-    + 'Sonoff LAN v3.13.2 → v3.13.3. An integration from HACS may need its update to run on the new core; '
-    + 'approved, HACS is installed first.');
+  assert.equal(hacsLine(out), '⚠️ Marketplace updates not installed yet: apexcharts-card v2.2.3 → v2.2.4, '
+    + 'Sonoff LAN v3.13.2 → v3.13.3. An integration from the Marketplace may need its update to run on the new core; '
+    + 'approved, it is installed first.');
 });
 
 test('every live status counts as waiting; a newer live row of the same entity wins', async () => {

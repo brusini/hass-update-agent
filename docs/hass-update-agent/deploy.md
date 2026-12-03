@@ -77,6 +77,55 @@ The fourth helper can send the same alarm to your phone (step 8).
 Until the agent runs for the first time in step 7, Home Assistant shows the notification **Not stamped in time**.
 That's expected: it goes away by itself after the first runs.
 
+### Let the agent install from the Marketplace
+
+Since version 2026.11, Home Assistant installs community integrations, cards, and themes through the **Marketplace**
+(it replaced HACS). The Marketplace installs only for a user who has accepted its warning about community code. The
+agent installs as the system user **Supervisor**, which can't open the Marketplace, so you accept the warning for it
+once. Skip this if your Home Assistant is older than 2026.11 or you don't use the Marketplace.
+
+1. Install the **Advanced SSH & Web Terminal** app if you don't have it, and start it. You can uninstall it afterwards.
+2. Open its **Web UI**, paste the following, and press **Enter**:
+
+   ```sh
+   python3 - <<'EOF'
+   import base64, json, os, socket, struct
+   token = os.environ.get('SUPERVISOR_TOKEN') or open('/run/s6/container_environment/SUPERVISOR_TOKEN').read().strip()
+   s = socket.create_connection(('supervisor', 80), timeout=15)
+   s.sendall(b'GET /core/websocket HTTP/1.1\r\nHost: supervisor\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
+             b'Sec-WebSocket-Key: ' + base64.b64encode(os.urandom(16)) + b'\r\nSec-WebSocket-Version: 13\r\n\r\n')
+   buf = b''
+   while b'\r\n\r\n' not in buf: buf += s.recv(4096)
+   buf = buf.split(b'\r\n\r\n', 1)[1]
+   def read(n):
+       global buf
+       while len(buf) < n: buf += s.recv(4096)
+       out, buf = buf[:n], buf[n:]
+       return out
+   def recv():
+       n = read(2)[1] & 127
+       if n == 126: n = struct.unpack('>H', read(2))[0]
+       elif n == 127: n = struct.unpack('>Q', read(8))[0]
+       return json.loads(read(n))
+   def send(msg):
+       data, mask = json.dumps(msg).encode(), os.urandom(4)
+       head = bytes([0x81, 0x80 | len(data)]) if len(data) < 126 else bytes([0x81, 0xFE]) + struct.pack('>H', len(data))
+       s.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+   recv()
+   send({'type': 'auth', 'access_token': token})
+   recv()
+   send({'id': 1, 'type': 'auth/current_user'})
+   user = recv()['result']['name']
+   send({'id': 2, 'type': 'marketplace/warning/accept'})
+   answer = recv()
+   print('Accepted for the user ' + user + '.' if answer['success'] else 'Not accepted: ' + json.dumps(answer.get('error')))
+   EOF
+   ```
+
+3. The terminal shows **Accepted for the user Supervisor.** The acceptance stays across restarts and updates.
+
+The setup check in step 6 tests it without installing anything (**Marketplace installs**).
+
 ## Step 3: Install and set up n8n
 
 n8n runs the agent. It is an app for Home Assistant.
@@ -260,7 +309,7 @@ agent needs. It changes nothing else, so you can run it as often as you like.
 |---|---|
 | Settings | The values in **env_vars_list**: the chat IDs are numbers and the update chat is your own chat, not a group; the bot token looks right; `WEBHOOK_URL` starts with `https://` and uses a port Telegram accepts; `HASS_UPDATES_DOCS_REPO`, if set, names a repository; and n8n runs as a Home Assistant app. It never shows a secret. |
 | Data tables | The three tables exist and have all their columns with the right types. A missing table is created. |
-| Home Assistant | n8n reaches Home Assistant, Home Assistant is version 2026.9 or later, Home Assistant and n8n use the same time zone, the package from step 2 is installed, and the `HA (local)` token can read logs. |
+| Home Assistant | n8n reaches Home Assistant, Home Assistant is version 2026.9 or later, Home Assistant and n8n use the same time zone, the package from step 2 is installed, the Marketplace installs for the agent (it asks to install a version that is installed already, so nothing changes), and the `HA (local)` token can read logs. |
 | GitHub | The `GitHub PAT` token is accepted, has requests left, and doesn't expire within 30 days. The monthly audit can read its documents. |
 | Anthropic | The API key is accepted, and the two AI models the agent uses are available to it. |
 | Telegram | The bot answers, and Telegram sends your button presses to `WEBHOOK_URL`. Only `/webhook/` reaches n8n at the public address: n8n can ask it only from your own network, so only the 502 of the proxy from step 3 passes, and any other answer warns and asks you to open the address on a phone without Wi-Fi. `TELEGRAM_UPDATES_BOT_TOKEN` and the credential `Updates Bot` are the same bot. The summary reaches your chat, and Global Error Handler delivers the test alert to the alert chat. |
@@ -289,7 +338,7 @@ the language of the messages): your presses reach n8n. If nothing appears, see
 > from the published workflow, and the buttons stop working until you unpublish the workflow and publish it again.
 
 > [!NOTE]
-> An update gets a message only after it has been out for about a week (two weeks for HACS). Your first messages
+> An update gets a message only after it has been out for about a week (two weeks from the Marketplace). Your first messages
 > may take a few days.
 
 ## Step 8: Check that it works
@@ -354,6 +403,7 @@ This way each workflow keeps its settings, such as the error workflow, and the d
 | An error message in the alert chat | It names the workflow and the node. Open that node in n8n; a missing credential is the most common cause. |
 | An error message names a node that starts with `HTTP GET: GitHub` and says `Bad credentials` or `401` | The GitHub token has expired. Create a new one (step 4) and paste it into the credential `GitHub PAT`. |
 | No messages at all | Check `HASS_UPDATES_CHAT_ID` and that you sent your bot a message first. |
+| The setup check fails **Marketplace installs**, or an install from the Marketplace fails with `warning_not_accepted` | Accept the Marketplace warning for the user Supervisor (step 2). |
 | After an app update, the message says **Log not checked** | If your Home Assistant doesn't use HTTPS, add `HASS_UPDATES_HA_URL: http://homeassistant:8123` to **env_vars_list** (step 3) and restart the app. Otherwise check the `HA (local)` credential. |
 
 ## Appendix A: Other ways to create the data tables

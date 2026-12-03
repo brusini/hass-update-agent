@@ -22,7 +22,9 @@ not built yet, this document defines the target; they are marked **target**.
 The agent decides whether a specific Home Assistant update is safe to install on this specific system, and takes
 the decision through to installation and verification.
 
-- **Scope:** add-ons, `core` / `os` / `supervisor`, HACS integrations.
+- **Scope:** add-ons, `core` / `os` / `supervisor`, HACS integrations, cards and themes. Since HA 2026.11 the
+  Marketplace, a core integration, replaced HACS with the same update entities; the class stays `hacs` and covers both
+  (`history.md` §8 item 90).
 - **Out of scope:** device firmware (Shelly, Zigbee, …).
 - **Inventory:** HA has 47 `update.*` entities: 20 from the `hassio` integration (3 system + 17 add-ons), 7 from
   `hacs`, 20 firmware. 27 are tracked.
