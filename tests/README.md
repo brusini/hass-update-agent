@@ -97,8 +97,8 @@ from one node onwards:
 - The branches of one output run top to bottom by canvas position, as n8n runs them.
 
 ```js
-const r = await runFlow({ workflow: WF, start: 'Trigger: button press', env: ENV, now: NOW, pins: {
-  'Trigger: button press': [press()],
+const r = await runFlow({ workflow: WF, start: 'Trigger: press', env: ENV, now: NOW, pins: {
+  'Trigger: press': [fetched(press())],
   'Table: get row': [row()],
   // … every node outside n8n that the run reaches
 } });

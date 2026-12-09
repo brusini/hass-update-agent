@@ -1,18 +1,29 @@
 'use strict';
 // HASS Updates 3 · Verdict buttons from the trigger to the end: which nodes run, in which order, for a press that is
 // not ours, a written press, a press that lost its write, and a press that is no longer current (tests/n8n-flow.js).
+// A press arrives at Trigger: button webhook (HASS_UPDATES_BUTTONS webhook) or, fetched by Code: sync buttons, at
+// Trigger: press (poll); both lead to the same chain.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runFlow } = require('../n8n-flow');
-const { WF, NOW, ENV, press, row } = require('./fixtures');
+const { WF, NOW, ENV, SECRET, press, row, delivered, fetched } = require('./fixtures');
 
-function flow({ data = '2925:install', chatId, read = row(), written, reread, reboot = [{}], restart = [{}] }) {
+const EXPIRED = 'Bad Request: query is too old and response timeout expired or query ID is invalid';
+const WEBHOOK_ENV = { ...ENV, HASS_UPDATES_BUTTONS: 'webhook' };
+
+// source: 'webhook' starts at Trigger: button webhook, 'poll' at Trigger: press. answered: false makes Telegram refuse
+// the answer, as for an expired query (Telegram: answer press continues on error with { error }).
+function flow({ data = '2925:install', chatId, read = row(), written, reread, reboot = [{}], restart = [{}],
+  source = 'webhook', late = false, answered = true, secret = SECRET, env = source === 'webhook' ? WEBHOOK_ENV : ENV }) {
   const calls = [];
   const keyboards = [];
+  const update = press({ data, ...(chatId ? { chatId } : {}) });
+  const start = source === 'webhook' ? 'Trigger: button webhook' : 'Trigger: press';
   const pins = {
-    'Trigger: button press': [press({ data, ...(chatId ? { chatId } : {}) })],
-    'Telegram: answer unknown': (items) => { calls.push('answer unknown'); return [{ ok: true, result: true }]; },
-    'Telegram: answer press': (items) => { calls.push(`answer: ${items[0].text}`); return [{ ok: true, result: true }]; },
+    [start]: [source === 'webhook' ? delivered(update, secret) : fetched(update, late)],
+    'Telegram: answer unknown': (items) => { calls.push('answer unknown'); return [answered ? { ok: true, result: true } : { error: EXPIRED }]; },
+    'Telegram: answer press': (items) => { calls.push(`answer: ${items[0].text}`); return [answered ? { ok: true, result: true } : { error: EXPIRED }]; },
+    'Telegram: test reply': (items, run) => { calls.push(`test reply: ${run.param('Telegram: test reply', 'text', items[0])}`); return [{ ok: true, result: { message_id: 16 } }]; },
     'Table: get row': read ? [read] : [],
     'Table: write decision': (items) => { calls.push(`write ${items[0].Status}`); return written === undefined ? [row({ Status: items[0].Status })] : written; },
     'Table: reread row': reread ? [reread] : [],
@@ -25,7 +36,7 @@ function flow({ data = '2925:install', chatId, read = row(), written, reread, re
     'HTTP POST: HA host reboot': (items) => { calls.push('reboot'); return reboot; },
     'HTTP POST: HA core restart': (items) => { calls.push('restart'); return restart; },
   };
-  return runFlow({ workflow: WF, start: 'Trigger: button press', pins, env: ENV, now: NOW }).then(r => ({ ...r, calls, keyboards }));
+  return runFlow({ workflow: WF, start, pins, env, now: NOW }).then(r => ({ ...r, calls, keyboards }));
 }
 const keyboard = (r) => r.output('Code: build reply')[0].telegramBody.reply_markup.inline_keyboard.flat().map(b => b.callback_data);
 
@@ -156,11 +167,62 @@ test('a press on a row that does not exist: answered as not current, nothing wri
   assert.ok(!r.ran('Table: write decision'));
 });
 
-test('Telegram refuses the answer: the run stops before anything is written', async () => {
+test('Telegram refuses the answer to a webhook press: the run stops before anything is written', async () => {
+  const calls = [];
   const pins = {
-    'Trigger: button press': [press()],
+    'Trigger: button webhook': [delivered(press())],
     'Table: get row': [row()],
-    'Telegram: answer press': () => { throw new Error('Bad Request: query is too old and response timeout expired or query ID is invalid'); },
+    'Telegram: answer press': () => [{ error: EXPIRED }],
+    'Table: write decision': () => { calls.push('write'); return [row()]; },
   };
-  await assert.rejects(runFlow({ workflow: WF, start: 'Trigger: button press', pins, env: ENV, now: NOW }), /query ID is invalid/);
+  await assert.rejects(runFlow({ workflow: WF, start: 'Trigger: button webhook', pins, env: WEBHOOK_ENV, now: NOW }),
+    /Telegram refused the answer to the press \(Bad Request: query is too old.*query ID is invalid\): nothing was written/);
+  assert.deepEqual(calls, []);
+});
+
+// Poll mode (history §8 item 91): the press comes from Telegram itself, and its query has mostly expired by the time it
+// is fetched.
+test('a fetched press whose answer expired is still written, and the keyboard shows it', async () => {
+  const r = await flow({ source: 'poll', answered: false, reread: row({ Status: 'approved' }) });
+  assert.equal(r.failed, null);
+  assert.deepEqual(r.calls.slice(1), ['write approved']);
+  assert.deepEqual(keyboard(r), ['2925:cancel']);
+  assert.ok(r.ran('Skip: press handled'));
+});
+
+test('a late fetched press: nothing written, nothing rebooted, the chat asks to press again, the button stays', async () => {
+  const r = await flow({ source: 'poll', late: true, answered: false, data: '2925:reboot', read: osWaiting() });
+  assert.equal(r.failed, null);
+  assert.match(r.calls[0], /^answer: Not applied: the press arrived late/);
+  assert.deepEqual(r.calls.slice(1), ['press lost']);
+  assert.ok(!r.ran('Table: write decision'));
+  assert.ok(!r.ran('HTTP POST: HA host reboot'));
+  assert.deepEqual(keyboard(r), ['2925:reboot']);
+  assert.equal(r.output('Code: build reply')[0].lostText, '⚠️ “Reboot” for Home Assistant Operating System Update 18.4 '
+    + 'was not applied: n8n had not fetched button presses for a while, so the press may be old. Press it again if it still applies.');
+});
+
+test('a fetched press from another chat is ignored, also when its answer expired', async () => {
+  const r = await flow({ source: 'poll', answered: false, chatId: 555 });
+  assert.equal(r.failed, null);
+  assert.deepEqual(r.calls, ['answer unknown']);
+  assert.ok(r.ran('Skip: press ignored'));
+});
+
+test('the button under the setup check report: a reply in the chat, no row read', async () => {
+  for (const source of ['webhook', 'poll']) {
+    const r = await flow({ source, data: 'setup:test', answered: false });
+    assert.equal(r.failed, null, source);
+    assert.deepEqual(r.calls, ['test reply: HASS Updates setup check: your button press reached n8n.'], source);
+    assert.ok(!r.ran('Table: get row'), source);
+    assert.equal(r.output('Code: parse press')[0].action, 'test');
+  }
+});
+
+test('a webhook request with another secret token, or while the mode is poll, starts nothing after the check', async () => {
+  for (const [secret, env] of [['someone_else', WEBHOOK_ENV], [SECRET, ENV], [SECRET, { ...ENV, HASS_UPDATES_BUTTONS: 'poll' }]]) {
+    const r = await flow({ secret, env });
+    assert.deepEqual(r.order, ['Trigger: button webhook', 'Code: check webhook press'], `${secret} ${env.HASS_UPDATES_BUTTONS}`);
+    assert.deepEqual(r.calls, []);
+  }
 });

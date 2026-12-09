@@ -3,30 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "updates": [
-          "callback_query"
-        ],
-        "additionalFields": {}
-      },
-      "id": "9e418be5-2de1-4185-acf8-1095a7ff12ab",
-      "name": "Trigger: button press",
-      "type": "n8n-nodes-base.telegramTrigger",
-      "typeVersion": 1.2,
-      "position": [
-        -176,
-        0
-      ],
-      "webhookId": "00000000-0000-4000-8000-000000000014",
-      "credentials": {
-        "telegramApi": {
-          "id": "credential-id-4",
-          "name": "Updates Bot"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "jsCode": "// ── WF3 · Code: parse press ──────────────────────────────────────────────────\n// A button under a HASS Updates 2 · AI verdict message — callback_data\n// \"<row id>:install|skip|snooze7\", and \"<row id>:cancel\" once Install was\n// pressed (the button is drawn by Code: build reply) — or under a HASS Updates\n// 4 · Install and verify \"installed\" message — \"<row id>:problem\" — or under its\n// message of a new OS that waits for a reboot — \"<row id>:reboot\". Only the\n// owner's chat and the six known actions are accepted; anything else is\n// answered and ignored. The owner's chat is HASS_UPDATES_CHAT_ID in the n8n\n// environment, the chat every message of the updates bot goes to\n// (tests/contracts/buttons.test.js); without it no press can be trusted.\n\nlet CHAT_ID = '';\ntry { CHAT_ID = String($env.HASS_UPDATES_CHAT_ID ?? '').trim(); } catch (e) { /* $env blocked */ }\nif (!CHAT_ID) throw new Error('HASS_UPDATES_CHAT_ID is not set in the n8n environment');\nconst ACTIONS = ['install', 'skip', 'snooze7', 'problem', 'cancel', 'reboot'];\n\nconst q   = ($json && $json.callback_query) || {};\nconst msg = q.message || {};\nconst chatId = msg.chat && msg.chat.id != null ? String(msg.chat.id) : null;\nconst m = String(q.data ?? '').match(/^(\\d+):([a-z0-9]+)$/);\n\nlet problem = null;\nif (!q.id) problem = 'not a button press';\nelse if (chatId !== CHAT_ID) problem = 'foreign chat';\nelse if (!m || !ACTIONS.includes(m[2])) problem = 'unknown button data: ' + String(q.data ?? '').slice(0, 64);\n\nreturn { json: {\n  _valid:    problem === null,\n  _problem:  problem,\n  queryId:   q.id ?? null,\n  chatId,\n  messageId: msg.message_id ?? null,\n  rowId:     problem === null ? Number(m[1]) : null,\n  action:    problem === null ? m[2] : null,\n} };"
+        "jsCode": "// ── WF3 · Code: parse press ──────────────────────────────────────────────────\n// A button under a HASS Updates 2 · AI verdict message — callback_data\n// \"<row id>:install|skip|snooze7\", and \"<row id>:cancel\" once Install was\n// pressed (the button is drawn by Code: build reply) — or under a HASS Updates\n// 4 · Install and verify \"installed\" message — \"<row id>:problem\" — or under its\n// message of a new OS that waits for a reboot — \"<row id>:reboot\". \"setup:test\"\n// is the button under the report of HASS Updates 0 · Setup check: action test,\n// answered in the chat (IF: test press). Only the owner's chat and these\n// actions are accepted; anything else is answered and ignored. The owner's chat\n// is HASS_UPDATES_CHAT_ID in the n8n environment, the chat every message of the\n// updates bot goes to (tests/contracts/buttons.test.js); without it no press\n// can be trusted.\n// The press comes from Code: check webhook press or, through Trigger: press,\n// from Code: sync buttons: _source (webhook or poll) and _late are passed on.\n// A press without _source is treated as a webhook press, the stricter of the two\n// (Code: restore plan).\n\nlet CHAT_ID = '';\ntry { CHAT_ID = String($env.HASS_UPDATES_CHAT_ID ?? '').trim(); } catch (e) { /* $env blocked */ }\nif (!CHAT_ID) throw new Error('HASS_UPDATES_CHAT_ID is not set in the n8n environment');\nconst ACTIONS = ['install', 'skip', 'snooze7', 'problem', 'cancel', 'reboot'];\nconst TEST = 'setup:test';\n\nconst q   = ($json && $json.callback_query) || {};\nconst msg = q.message || {};\nconst chatId = msg.chat && msg.chat.id != null ? String(msg.chat.id) : null;\nconst test = q.data === TEST;\nconst m = String(q.data ?? '').match(/^(\\d+):([a-z0-9]+)$/);\n\nlet problem = null;\nif (!q.id) problem = 'not a button press';\nelse if (chatId !== CHAT_ID) problem = 'foreign chat';\nelse if (!test && (!m || !ACTIONS.includes(m[2]))) problem = 'unknown button data: ' + String(q.data ?? '').slice(0, 64);\n\nreturn { json: {\n  _valid:    problem === null,\n  _problem:  problem,\n  _source:   $json && $json._source === 'poll' ? 'poll' : 'webhook',\n  _late:     Boolean($json && $json._late === true),\n  queryId:   q.id ?? null,\n  chatId,\n  messageId: msg.message_id ?? null,\n  rowId:     problem === null && !test ? Number(m[1]) : null,\n  action:    problem === null ? (test ? 'test' : m[2]) : null,\n} };"
       },
       "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a03",
       "name": "Code: parse press",
@@ -88,6 +65,7 @@
         128
       ],
       "webhookId": "00000000-0000-4000-8000-000000000005",
+      "onError": "continueRegularOutput",
       "credentials": {
         "telegramApi": {
           "id": "credential-id-4",
@@ -135,7 +113,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// ── WF3 · Code: plan decision ────────────────────────────────────────────────\n// A press acts only on a row that still waits for it. WF1 may have closed the\n// row (superseded, resolved_externally, gone) or an earlier press decided it;\n// then nothing is written and the reply says the button is no longer current.\n// The verdict buttons act on awaiting_approval and on waiting: the owner may\n// override a \"wait\" verdict (decision 25.09). Problem under an \"installed\"\n// message marks a done row VerifyResult = problem; its Status stays done.\n// Install approves only a class HASS Updates 4 · Install and verify installs;\n// on another class nothing is written and the reply says to install it in HA\n// (history §8 item 40). Cancel takes an approval back while the Installer\n// has not started: the row returns to the status its verdict gave it (item 56).\n// Reboot acts on a new OS or a HACS integration that waits for it\n// (awaiting_reboot, written by HASS Updates 4 · Install and verify): the row goes\n// back to verifying with VerifyResult reboot, and after the reply the host\n// reboots for an OS, Home Assistant restarts for HACS (IF: reboot press, IF: host\n// reboot; items 72, 74). _class tells them apart.\n// Table: write decision writes Status, DecisionBy, SnoozeUntil and VerifyResult:\n// whatever the press does not change is written back as it was read. The\n// answer to the press is worded by Code: build answer.\n\nconst VERDICT_STATUSES = ['awaiting_approval', 'waiting'];\n// The same list as INSTALL_CLASSES of HASS Updates 4 · Install and verify → Code:\n// plan run (tests/contracts/classes.test.js).\nconst INSTALL_CLASSES = ['addon', 'core', 'os', 'hacs'];\nconst DAY = 86400000;\n\nconst press = $('Code: parse press').first().json;\nconst row   = $json && $json.id != null ? $json : null;   // Always Output Data: {} when not found\nconst now   = Date.now();\nconst kept  = (k) => (row && row[k] != null ? row[k] : null);\nconst status = row ? String(row.Status || '').toLowerCase() : '';\n// Where an approved row came from: a \"wait\" verdict leaves it waiting.\nconst verdictStatus = row && String(row.Verdict || '').toLowerCase() === 'wait' ? 'waiting' : 'awaiting_approval';\n\nconst DECISIONS = {\n  install: { from: VERDICT_STATUSES, Status: 'approved',    DecisionBy: 'user', SnoozeUntil: null },\n  skip:    { from: VERDICT_STATUSES, Status: 'skipped',     DecisionBy: 'user', SnoozeUntil: null },\n  snooze7: { from: VERDICT_STATUSES, Status: 'discovered',  DecisionBy: null,   SnoozeUntil: new Date(now + 7 * DAY).toISOString() },\n  cancel:  { from: ['approved'],     Status: verdictStatus, DecisionBy: null,   SnoozeUntil: kept('SnoozeUntil') },\n  problem: { from: ['done'],         Status: 'done',        DecisionBy: kept('DecisionBy'), SnoozeUntil: kept('SnoozeUntil'),\n             VerifyResult: 'problem' },\n  reboot:  { from: ['awaiting_reboot'], Status: 'verifying', DecisionBy: kept('DecisionBy'), SnoozeUntil: kept('SnoozeUntil'),\n             VerifyResult: 'reboot' },\n};\nconst d = DECISIONS[press.action] || null;\nconst current = Boolean(d && row && d.from.includes(status));\nconst installable = Boolean(row) && INSTALL_CLASSES.includes(String(row.UpdateClass || '').toLowerCase());\n// Install on a class the Installer does not handle: current, but not written.\nconst manual = current && press.action === 'install' && !installable;\nconst actionable = current && !manual;\n\nreturn { json: {\n  _actionable:     actionable,\n  _manual:         manual,\n  _installable:    installable,\n  _action:         press.action,\n  _class:          row ? String(row.UpdateClass || '').toLowerCase() : null,\n  _rowId:          press.rowId,\n  _expectedStatus: row ? row.Status : null,       // compare-and-set: the status just read, as stored\n  _currentStatus:  row ? String(row.Status || '') : 'not found',\n  Status:          d ? d.Status : null,\n  DecisionBy:      d ? d.DecisionBy : null,\n  SnoozeUntil:     d ? d.SnoozeUntil : null,\n  VerifyResult:    d ? ('VerifyResult' in d ? d.VerifyResult : kept('VerifyResult')) : null,\n  name:            row ? (row.FriendlyName || row.EntityId) : null,\n  targetVersion:   row ? row.TargetVersion : null,\n} };"
+        "jsCode": "// ── WF3 · Code: plan decision ────────────────────────────────────────────────\n// A press acts only on a row that still waits for it. WF1 may have closed the\n// row (superseded, resolved_externally, gone) or an earlier press decided it;\n// then nothing is written and the reply says the button is no longer current.\n// The verdict buttons act on awaiting_approval and on waiting: the owner may\n// override a \"wait\" verdict (decision 25.09). Problem under an \"installed\"\n// message marks a done row VerifyResult = problem; its Status stays done.\n// Install approves only a class HASS Updates 4 · Install and verify installs;\n// on another class nothing is written and the reply says to install it in HA\n// (history §8 item 40). Cancel takes an approval back while the Installer\n// has not started: the row returns to the status its verdict gave it (item 56).\n// Reboot acts on a new OS or a HACS integration that waits for it\n// (awaiting_reboot, written by HASS Updates 4 · Install and verify): the row goes\n// back to verifying with VerifyResult reboot, and after the reply the host\n// reboots for an OS, Home Assistant restarts for HACS (IF: reboot press, IF: host\n// reboot; items 72, 74). _class tells them apart.\n// Table: write decision writes Status, DecisionBy, SnoozeUntil and VerifyResult:\n// whatever the press does not change is written back as it was read. The\n// answer to the press is worded by Code: build answer.\n// A late press (Code: sync buttons fetched it after n8n had been away) is never\n// actionable: it may be hours old, and a reboot must not follow it. Code: build\n// reply asks in the chat to press again (history §8 item 91).\n\nconst VERDICT_STATUSES = ['awaiting_approval', 'waiting'];\n// The same list as INSTALL_CLASSES of HASS Updates 4 · Install and verify → Code:\n// plan run (tests/contracts/classes.test.js).\nconst INSTALL_CLASSES = ['addon', 'core', 'os', 'hacs'];\nconst DAY = 86400000;\n\nconst press = $('Code: parse press').first().json;\nconst row   = $json && $json.id != null ? $json : null;   // Always Output Data: {} when not found\nconst now   = Date.now();\nconst kept  = (k) => (row && row[k] != null ? row[k] : null);\nconst status = row ? String(row.Status || '').toLowerCase() : '';\n// Where an approved row came from: a \"wait\" verdict leaves it waiting.\nconst verdictStatus = row && String(row.Verdict || '').toLowerCase() === 'wait' ? 'waiting' : 'awaiting_approval';\n\nconst DECISIONS = {\n  install: { from: VERDICT_STATUSES, Status: 'approved',    DecisionBy: 'user', SnoozeUntil: null },\n  skip:    { from: VERDICT_STATUSES, Status: 'skipped',     DecisionBy: 'user', SnoozeUntil: null },\n  snooze7: { from: VERDICT_STATUSES, Status: 'discovered',  DecisionBy: null,   SnoozeUntil: new Date(now + 7 * DAY).toISOString() },\n  cancel:  { from: ['approved'],     Status: verdictStatus, DecisionBy: null,   SnoozeUntil: kept('SnoozeUntil') },\n  problem: { from: ['done'],         Status: 'done',        DecisionBy: kept('DecisionBy'), SnoozeUntil: kept('SnoozeUntil'),\n             VerifyResult: 'problem' },\n  reboot:  { from: ['awaiting_reboot'], Status: 'verifying', DecisionBy: kept('DecisionBy'), SnoozeUntil: kept('SnoozeUntil'),\n             VerifyResult: 'reboot' },\n};\nconst d = DECISIONS[press.action] || null;\nconst current = Boolean(d && row && d.from.includes(status));\nconst installable = Boolean(row) && INSTALL_CLASSES.includes(String(row.UpdateClass || '').toLowerCase());\n// Install on a class the Installer does not handle: current, but not written.\nconst manual = current && press.action === 'install' && !installable;\nconst late = press._late === true;\nconst actionable = current && !manual && !late;\n\nreturn { json: {\n  _actionable:     actionable,\n  _manual:         manual,\n  _late:           late,\n  _installable:    installable,\n  _action:         press.action,\n  _class:          row ? String(row.UpdateClass || '').toLowerCase() : null,\n  _rowId:          press.rowId,\n  _expectedStatus: row ? row.Status : null,       // compare-and-set: the status just read, as stored\n  _currentStatus:  row ? String(row.Status || '') : 'not found',\n  Status:          d ? d.Status : null,\n  DecisionBy:      d ? d.DecisionBy : null,\n  SnoozeUntil:     d ? d.SnoozeUntil : null,\n  VerifyResult:    d ? ('VerifyResult' in d ? d.VerifyResult : kept('VerifyResult')) : null,\n  name:            row ? (row.FriendlyName || row.EntityId) : null,\n  targetVersion:   row ? row.TargetVersion : null,\n} };"
       },
       "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a08",
       "name": "Code: plan decision",
@@ -508,7 +486,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// ── WF3 · Code: build reply ─────────────────────────────────────────────────\n// Reached from both branches of IF: row actionable, after the press was\n// answered (Code: build answer). The keyboard follows the status the row has\n// now, not the press: a second press of the same button, or a press that lost to\n// HASS Updates 4 · Install and verify, must not take away a button that still\n// counts (history §8 item 87). After a write that status comes from Table: reread\n// row, otherwise from the read of this press. \"HTTP POST: Telegram remove buttons\"\n// sets the keyboard, whatever it is:\n//   approved                    → Cancel\n//   awaiting_approval, waiting  → the three verdict buttons; without Install for a\n//                                 class that is installed by hand\n//   awaiting_reboot             → Reboot, or Restart HA for HACS (the message of\n//                                 HASS Updates 4 · Install and verify → Telegram:\n//                                 send reboot)\n//   anything else               → no buttons\n// A written Reboot press sets _reboot: IF: reboot press reboots the host, or\n// restarts HA, after the keyboard is gone, since either ends this run too.\n// A write counts only when Table: write decision returned the row: an empty item\n// means the status changed between the read and the write, and by then the answer\n// has said the press worked. If the row did not end up where the press wanted it\n// (another press of the same button can have got there first), Telegram: press\n// lost corrects the answer in the chat: alert.press_lost.\n// The verdict buttons repeat those of HASS Updates 2 · AI verdict → Code: format\n// telegram (tests/contracts/buttons.test.js). The labels come from Code: pick\n// locale (locales/*.json).\nconst L = $('Code: pick locale').first().json._i18n;\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\nconst press = $('Code: parse press').first().json;\nconst plan  = $('Code: plan decision').first().json;\nconst tried = plan._actionable === true;\nconst written = tried && $('Table: write decision').first().json.id != null;\nconst status = String(tried ? ($json && $json.Status) || 'not found' : plan._currentStatus).toLowerCase();\nconst lost = tried && !written && status !== String(plan.Status).toLowerCase();\nconst button = (text, action) => ({ text, callback_data: `${plan._rowId}:${action}` });\n// The reboot action restarts Home Assistant for HACS and reboots the host for an OS.\nconst restart = plan._action === 'reboot' && plan._class === 'hacs';\nconst rebootLabel = plan._class === 'hacs' ? t('button.restart') : t('button.reboot');\nconst VERDICT = [button(`✅ ${t('button.install')}`, 'install'), button(`⏭ ${t('button.skip')}`, 'skip'),\n  button(`😴 ${t('button.snooze7')}`, 'snooze7')];\nlet keyboard = [];\nif (status === 'approved') keyboard = [[button(`↩️ ${t('button.cancel')}`, 'cancel')]];\nelse if (['awaiting_approval', 'waiting'].includes(status)) keyboard = [plan._installable ? VERDICT : VERDICT.slice(1)];\nelse if (status === 'awaiting_reboot') keyboard = [[button(`🔄 ${rebootLabel}`, 'reboot')]];\nif (lost) console.log(`Row ${plan._rowId}, ${plan._action}: ${t('toast.stale_race')} (${status})`);\nconst what = [plan.name, plan.targetVersion].filter(Boolean).join(' ');\nconst q = L.quotes || ['\"', '\"'];\nconst pressed = `${q[0]}${restart ? rebootLabel : t(`button.${plan._action}`)}${q[1]}`;\nreturn { json: {\n  _written: written,\n  _lost: lost,\n  _reboot: written && plan._action === 'reboot',\n  lostText: lost ? `⚠️ ${t('alert.press_lost', { button: pressed, what, status })}` : null,\n  telegramBody: {\n    chat_id:      press.chatId,\n    message_id:   press.messageId,\n    reply_markup: { inline_keyboard: keyboard },\n  },\n} };"
+        "jsCode": "// ── WF3 · Code: build reply ─────────────────────────────────────────────────\n// Reached from both branches of IF: row actionable, after the press was\n// answered (Code: build answer). The keyboard follows the status the row has\n// now, not the press: a second press of the same button, or a press that lost to\n// HASS Updates 4 · Install and verify, must not take away a button that still\n// counts (history §8 item 87). After a write that status comes from Table: reread\n// row, otherwise from the read of this press. \"HTTP POST: Telegram remove buttons\"\n// sets the keyboard, whatever it is:\n//   approved                    → Cancel\n//   awaiting_approval, waiting  → the three verdict buttons; without Install for a\n//                                 class that is installed by hand\n//   awaiting_reboot             → Reboot, or Restart HA for HACS (the message of\n//                                 HASS Updates 4 · Install and verify → Telegram:\n//                                 send reboot)\n//   anything else               → no buttons\n// A written Reboot press sets _reboot: IF: reboot press reboots the host, or\n// restarts HA, after the keyboard is gone, since either ends this run too.\n// A write counts only when Table: write decision returned the row: an empty item\n// means the status changed between the read and the write, and by then the answer\n// has said the press worked. If the row did not end up where the press wanted it\n// (another press of the same button can have got there first), Telegram: press\n// lost corrects the answer in the chat: alert.press_lost. A late press (Code:\n// plan decision) changed nothing: Telegram: press lost asks to press again,\n// alert.press_late, and the keyboard stays as the status is.\n// The verdict buttons repeat those of HASS Updates 2 · AI verdict → Code: format\n// telegram (tests/contracts/buttons.test.js). The labels come from Code: pick\n// locale (locales/*.json).\nconst L = $('Code: pick locale').first().json._i18n;\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\nconst press = $('Code: parse press').first().json;\nconst plan  = $('Code: plan decision').first().json;\nconst tried = plan._actionable === true;\nconst written = tried && $('Table: write decision').first().json.id != null;\nconst status = String(tried ? ($json && $json.Status) || 'not found' : plan._currentStatus).toLowerCase();\nconst lost = tried && !written && status !== String(plan.Status).toLowerCase();\nconst button = (text, action) => ({ text, callback_data: `${plan._rowId}:${action}` });\n// The reboot action restarts Home Assistant for HACS and reboots the host for an OS.\nconst restart = plan._action === 'reboot' && plan._class === 'hacs';\nconst rebootLabel = plan._class === 'hacs' ? t('button.restart') : t('button.reboot');\nconst VERDICT = [button(`✅ ${t('button.install')}`, 'install'), button(`⏭ ${t('button.skip')}`, 'skip'),\n  button(`😴 ${t('button.snooze7')}`, 'snooze7')];\nlet keyboard = [];\nif (status === 'approved') keyboard = [[button(`↩️ ${t('button.cancel')}`, 'cancel')]];\nelse if (['awaiting_approval', 'waiting'].includes(status)) keyboard = [plan._installable ? VERDICT : VERDICT.slice(1)];\nelse if (status === 'awaiting_reboot') keyboard = [[button(`🔄 ${rebootLabel}`, 'reboot')]];\nconst late = plan._late === true;\nif (late) console.log(`Row ${plan._rowId}, ${plan._action}: late, nothing done`);\nif (lost) console.log(`Row ${plan._rowId}, ${plan._action}: ${t('toast.stale_race')} (${status})`);\nconst what = [plan.name, plan.targetVersion].filter(Boolean).join(' ');\nconst q = L.quotes || ['\"', '\"'];\nconst pressed = `${q[0]}${restart ? rebootLabel : t(`button.${plan._action}`)}${q[1]}`;\n// Telegram: press lost sends HTML, so its text is escaped: without a parse mode n8n sends Markdown, where the _ of a\n// status such as awaiting_reboot fails the message (history §8 item 92).\nconst html = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn { json: {\n  _written: written,\n  _lost: lost || late,\n  _reboot: written && plan._action === 'reboot',\n  lostText: lost ? html(`⚠️ ${t('alert.press_lost', { button: pressed, what, status })}`)\n    : late ? html(`⚠️ ${t('alert.press_late', { button: pressed, what })}`) : null,\n  telegramBody: {\n    chat_id:      press.chatId,\n    message_id:   press.messageId,\n    reply_markup: { inline_keyboard: keyboard },\n  },\n} };"
       },
       "id": "3a1f0c2e-9b4d-4e61-8f10-1c2d3e4f5a11",
       "name": "Code: build reply",
@@ -536,6 +514,7 @@
         -96
       ],
       "webhookId": "00000000-0000-4000-8000-000000000006",
+      "onError": "continueRegularOutput",
       "credentials": {
         "telegramApi": {
           "id": "credential-id-4",
@@ -575,7 +554,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// ── Code: pick locale ──────────────────────────────────────────────────────────\n// Generated by scripts/build-locales.js from locales/*.json. Do not edit the texts here: edit the locale files and\n// rebuild (locales/README.md). The same code runs in every HASS workflow that sends text.\n//\n// Picks the language from $env.HASS_UPDATES_LOCALE (default en) and passes every input item through with `_i18n`\n// added: { locale, requested, language_name, quotes, strings }. Each key is looked up along the tag chain\n// (de-AT → de → en); a translation whose placeholders differ from English is skipped, so a broken translation never\n// breaks a message. Consumers read $('Code: pick locale').first().json._i18n.\n\nconst CATALOG = {\n  \"en\": {\n    \"_meta\": {\n      \"language_name\": \"English\",\n      \"quotes\": [\n        \"“\",\n        \"”\"\n      ]\n    },\n    \"card.head.install\": \"INSTALL\",\n    \"card.head.wait\": \"WAIT\",\n    \"card.head.invalid\": \"COULD NOT DECIDE\",\n    \"card.confidence\": \"confidence {level}\",\n    \"card.risk\": \"risk {level}\",\n    \"card.auto\": \"auto\",\n    \"card.age.version\": \"version {days} d\",\n    \"card.age.line\": \"line {days} d\",\n    \"card.age.queue\": \"in queue {days} d\",\n    \"card.age.release\": \"release {days} d\",\n    \"card.affected\": \"Affected: {components}\",\n    \"card.foreign_sources\": \"Sources outside trusted sites: {hosts}\",\n    \"card.hacs_pending\": \"Marketplace updates not installed yet: {list}. An integration from the Marketplace may need its update to run on the new core; approved, it is installed first.\",\n    \"card.why\": \"Why\",\n    \"card.manual\": \"By hand\",\n    \"card.shortened\": \"Shortened; the full analysis is in the table.\",\n    \"card.dismissed\": \"Dismissed:\",\n    \"level.confidence.high\": \"high\",\n    \"level.confidence.medium\": \"medium\",\n    \"level.confidence.low\": \"low\",\n    \"level.risk.high\": \"high\",\n    \"level.risk.medium\": \"medium\",\n    \"level.risk.low\": \"low\",\n    \"fallback.no_verdict\": \"No verdict received: {reason}\",\n    \"fallback.no_blocker\": \"The model named no deciding fact.\",\n    \"button.install\": \"Install\",\n    \"button.skip\": \"Skip\",\n    \"button.snooze7\": \"+7 days\",\n    \"button.cancel\": \"Cancel\",\n    \"button.problem\": \"Problem\",\n    \"button.reboot\": \"Reboot\",\n    \"button.restart\": \"Restart HA\",\n    \"button.by_hand\": \"By hand\",\n    \"toast.approved\": \"Approved for install: {what}. I will install it between {from} and {to}; you can cancel until then\",\n    \"toast.skipped\": \"Skipped, this version will not be offered again: {what}\",\n    \"toast.snoozed\": \"Postponed for 7 days: {what}\",\n    \"toast.cancelled\": \"Install cancelled: {what}\",\n    \"toast.problem\": \"Problem after the install noted: {what}\",\n    \"toast.rebooting\": \"Rebooting the host for {what}. Home Assistant and n8n will be away for a few minutes; the result follows in this chat\",\n    \"toast.restarting\": \"Restarting Home Assistant for {what}. It will be away for a minute or two, n8n keeps running; the result follows in this chat\",\n    \"toast.manual_class\": \"{what}: this class is installed by hand in HA (Settings → System → Updates). The row closes by itself after the install\",\n    \"toast.stale_race\": \"No longer relevant: the status changed during the press\",\n    \"toast.stale\": \"No longer relevant: status {status}\",\n    \"toast.unknown\": \"Button not recognised\",\n    \"alert.webhook.head\": \"HASS Updates: update buttons may not reach n8n.\",\n    \"alert.webhook.pending\": \"Presses not delivered: {count}.\",\n    \"alert.webhook.check\": \"Check that HASS Updates 3 · Verdict buttons is published and active.\",\n    \"alert.hardware.head\": \"HASS Updates: the hardware this system reports changed since the last run.\",\n    \"alert.hardware.note\": \"Hardware note: {note}\",\n    \"alert.hardware.no_note\": \"Hardware note: not set.\",\n    \"alert.hardware.check\": \"If a part the Supervisor cannot see changed too, update HASS_UPDATES_HARDWARE_NOTE in the configuration of the n8n add-on and restart it.\",\n    \"alert.press_lost\": \"{button} did not go through: the status of {what} changed at the same moment and is now {status}.\",\n    \"setup.report.head\": \"HASS Updates setup check: {passed} of {total} checks passed.\",\n    \"setup.report.ok\": \"Everything is ready.\",\n    \"setup.report.gaps\": \"{count} checks failed; the run in n8n shows what to fix:\",\n    \"setup.alert.test\": \"HASS Updates setup check: alerts reach this chat.\",\n    \"result.installing\": \"Installing {name}: {from} → {to}\",\n    \"result.core_restart\": \"Home Assistant will restart. A {icon} follows after the check; if it has not arrived within 2 hours, check HA.\",\n    \"result.os_reboot\": \"Once the new system is written, a message with a button asks you to reboot the host.\",\n    \"result.hacs_restart\": \"An integration starts only after Home Assistant restarts: a message with a button will ask for it. A card or a theme needs no restart.\",\n    \"result.backup_requested\": \"Backup requested before the install\",\n    \"result.no_backup\": \"No backup: not supported\",\n    \"result.installed\": \"Installed: {name} {version}\",\n    \"result.failed\": \"Install failed: {name} {version}\",\n    \"result.reason\": \"Reason: {reason}\",\n    \"result.unknown\": \"unknown\",\n    \"result.from_log\": \"From the log:\",\n    \"result.backup.unsupported\": \"Backup: not supported\",\n    \"result.backup.slug\": \"Backup: {slug}\",\n    \"result.backup.requested\": \"Backup: requested from HA\",\n    \"result.not_running\": \"Add-on not running — as before the update\",\n    \"result.not_running_was\": \"Add-on not running — as before the update (was: {before})\",\n    \"result.log.unchecked\": \"Log not checked: {reason}\",\n    \"result.log.unparsed\": \"format not recognised\",\n    \"result.log.window_short\": \"the log does not reach back to the install\",\n    \"result.log.not_read\": \"not read ({reason})\",\n    \"result.log.new_errors\": \"New errors in the log after the start: {count}\",\n    \"result.ha.missing_integrations\": \"Integrations present at the analysis did not load: {count} (for reference)\",\n    \"result.ha.safe_mode\": \"Home Assistant is in safe mode: integrations were not compared\",\n    \"result.ha.no_baseline\": \"Integrations were not compared: no list from the time of the analysis\",\n    \"result.ha.not_compared\": \"Integrations were not compared: {reason}\",\n    \"result.ha.failed_entries\": \"Integrations that did not set up after the restart: {count} (for reference)\",\n    \"result.core.restore\": \"Roll back to {version}: Settings → System → Backups → the backup before the update → restore Home Assistant only, or {command}.\",\n    \"result.core.rolled_back\": \"Home Assistant runs {version} again: the update rolled back by itself. No backup needs restoring. The cause is in Settings → System → Repairs and in the Supervisor log.\",\n    \"result.core.recovery\": \"Home Assistant started in recovery mode: check configuration.yaml and restart. {restore}\",\n    \"result.core.no_rollback\": \"No automatic rollback. If Home Assistant runs {version}, nothing needs restoring. {restore}\",\n    \"result.addon.restore\": \"No automatic rollback. To roll back: HA → Settings → System → Backups → this backup → restore only this add-on.\",\n    \"result.os.reboot_ready\": \"{name} {version} is written next to the running system and starts after a reboot of the host. Press the button when it suits you: Home Assistant and n8n will be away for a few minutes.\",\n    \"result.os.rollback\": \"To go back to {version}: {command} in the terminal of Home Assistant; the host reboots into the old system.\",\n    \"result.os.rolled_back\": \"The host runs {version} again: the new system did not start, and the bootloader went back to the old one. No backup needs restoring. The cause is in Settings → System → Repairs and in the host log.\",\n    \"result.os.timeout\": \"No automatic rollback: the host runs {version} until it boots the new system. If Settings → System → Repairs asks for a reboot, {command} in the terminal of Home Assistant reboots the host; nothing needs restoring.\",\n    \"result.hacs.restart_ready\": \"{name} {version} is downloaded and starts after Home Assistant restarts. Press the button when it suits you: Home Assistant will be away for a minute or two, n8n keeps running.\",\n    \"result.hacs.no_restart\": \"No restart needed: reload the dashboard in the browser or the app.\",\n    \"result.hacs.rollback\": \"To go back to {version}: Settings → Marketplace → this repository → menu → Install another version → {version}, then restart Home Assistant.\",\n    \"result.hacs.no_rollback\": \"No automatic rollback. To go back to {version}: Settings → Marketplace → this repository → menu → Install another version → {version}, then {command} in the terminal of Home Assistant.\",\n    \"digest.title\": \"Verdict audit\",\n    \"digest.test\": \"test\",\n    \"digest.date\": \"{d}.{m}\",\n    \"digest.no_cases\": \"No cases in the period — the model was not called.\",\n    \"digest.counts\": \"Cases {cases} · owner decisions {labelled} · model calls {verdicts}\",\n    \"digest.agreement\": \"Matched the decision: {agree} of {judged}\",\n    \"digest.flips\": \"Verdict changes: {count}\",\n    \"digest.flips_unattributed\": \"Verdict changes: {count} (unattributed {unattributed})\",\n    \"digest.detectors\": \"Detectors: {list}\",\n    \"digest.detector.foreign_repo\": \"foreign repository\",\n    \"digest.detector.off_domain\": \"third-party domain\",\n    \"digest.detector.unverified_sources\": \"unverified sources\",\n    \"digest.detector.tool_misuse\": \"search errors\",\n    \"digest.detector.rule_violations\": \"rule violations\",\n    \"digest.detector.agent_errors\": \"model failures\",\n    \"digest.detector.invalid\": \"not parsed\",\n    \"digest.details_omitted\": \"No details because of the batch size: {count}\",\n    \"digest.unjudged\": \"Closed without a verdict: {count} ({list})\",\n    \"digest.model_error\": \"The model gave no analysis: {error}. Facts only.\",\n    \"digest.new\": \"New\",\n    \"digest.more\": \"{count} more — in HassAudits.\",\n    \"digest.known\": \"Known and repeats:\",\n    \"digest.known_more\": \"{count} — in HassAudits.\",\n    \"digest.known_item\": \"item {n}\",\n    \"digest.repeat\": \"repeat {id}\",\n    \"digest.dropped\": \"Findings dropped: {count} ({reasons})\",\n    \"digest.footer\": \"The cited facts were checked, not the conclusions. Full text in HassAudits.\"\n  }\n};\nconst DEFAULT = 'en';\n\nconst placeholders = s => [...String(s).matchAll(/\\{([a-z_][a-z0-9_]*)\\}/g)].map(m => m[1]).sort().join(',');\n\n// 'de_at' → 'de-AT', 'zh-hant-tw' → 'zh-Hant-TW'; anything that does not start with a language subtag → null.\nfunction canonical(tag) {\n  const parts = String(tag || '').trim().split(/[-_]/).filter(Boolean);\n  if (!parts.length || !/^[a-z]{2,3}$/i.test(parts[0])) return null;\n  return parts.map((p, i) => (i === 0 ? p.toLowerCase()\n    : /^[a-z]{4}$/i.test(p) ? p[0].toUpperCase() + p.slice(1).toLowerCase()\n      : /^([a-z]{2}|\\d{3})$/i.test(p) ? p.toUpperCase() : p.toLowerCase())).join('-');\n}\n\nlet requested = '';\ntry { requested = String($env.HASS_UPDATES_LOCALE || '').trim(); } catch (e) { /* $env blocked: the default */ }\nconst tag = canonical(requested) || DEFAULT;\n\nconst chain = [];\nfor (const parts = tag.split('-'); parts.length; parts.pop()) chain.push(parts.join('-'));\nif (!chain.includes(DEFAULT)) chain.push(DEFAULT);\nconst found = chain.filter(t => CATALOG[t]);   // DEFAULT is always shipped, so never empty\nconst locale = found[0];\n\nconst base = CATALOG[DEFAULT];\nconst strings = {};\nconst skipped = [];\nfor (const [key, text] of Object.entries(base)) {\n  if (key === '_meta') continue;\n  strings[key] = text;\n  for (const t of found) {\n    const v = CATALOG[t][key];\n    if (typeof v !== 'string' || !v) continue;\n    if (placeholders(v) !== placeholders(text)) { skipped.push(`${t}:${key}`); continue; }\n    strings[key] = v;\n    break;\n  }\n}\n// The most specific _meta wins: de-AT over de over en.\nconst meta = Object.assign({}, ...[...found].reverse().map(t => CATALOG[t]._meta || {}));\n\nconsole.log(`Locale ${locale}` + (requested ? ` (HASS_UPDATES_LOCALE=${requested})` : ' (default)'));\nif (skipped.length) console.log(`Translations skipped, placeholders differ from ${DEFAULT}: ${skipped.join(', ')}`);\n\nconst _i18n = { locale, requested: requested || null, language_name: meta.language_name, quotes: meta.quotes, strings };\nreturn $input.all().map((item, i) => ({ ...item, json: { ...item.json, _i18n }, pairedItem: { item: i } }));\n"
+        "jsCode": "// ── Code: pick locale ──────────────────────────────────────────────────────────\n// Generated by scripts/build-locales.js from locales/*.json. Do not edit the texts here: edit the locale files and\n// rebuild (locales/README.md). The same code runs in every HASS workflow that sends text.\n//\n// Picks the language from $env.HASS_UPDATES_LOCALE (default en) and passes every input item through with `_i18n`\n// added: { locale, requested, language_name, quotes, strings }. Each key is looked up along the tag chain\n// (de-AT → de → en); a translation whose placeholders differ from English is skipped, so a broken translation never\n// breaks a message. Consumers read $('Code: pick locale').first().json._i18n.\n\nconst CATALOG = {\n  \"en\": {\n    \"_meta\": {\n      \"language_name\": \"English\",\n      \"quotes\": [\n        \"“\",\n        \"”\"\n      ]\n    },\n    \"card.head.install\": \"INSTALL\",\n    \"card.head.wait\": \"WAIT\",\n    \"card.head.invalid\": \"COULD NOT DECIDE\",\n    \"card.confidence\": \"confidence {level}\",\n    \"card.risk\": \"risk {level}\",\n    \"card.auto\": \"auto\",\n    \"card.age.version\": \"version {days} d\",\n    \"card.age.line\": \"line {days} d\",\n    \"card.age.queue\": \"in queue {days} d\",\n    \"card.age.release\": \"release {days} d\",\n    \"card.affected\": \"Affected: {components}\",\n    \"card.foreign_sources\": \"Sources outside trusted sites: {hosts}\",\n    \"card.hacs_pending\": \"Marketplace updates not installed yet: {list}. An integration from the Marketplace may need its update to run on the new core; approved, it is installed first.\",\n    \"card.why\": \"Why\",\n    \"card.manual\": \"By hand\",\n    \"card.shortened\": \"Shortened; the full analysis is in the table.\",\n    \"card.dismissed\": \"Dismissed:\",\n    \"level.confidence.high\": \"high\",\n    \"level.confidence.medium\": \"medium\",\n    \"level.confidence.low\": \"low\",\n    \"level.risk.high\": \"high\",\n    \"level.risk.medium\": \"medium\",\n    \"level.risk.low\": \"low\",\n    \"fallback.no_verdict\": \"No verdict received: {reason}\",\n    \"fallback.no_blocker\": \"The model named no deciding fact.\",\n    \"button.install\": \"Install\",\n    \"button.skip\": \"Skip\",\n    \"button.snooze7\": \"+7 days\",\n    \"button.cancel\": \"Cancel\",\n    \"button.problem\": \"Problem\",\n    \"button.reboot\": \"Reboot\",\n    \"button.restart\": \"Restart HA\",\n    \"button.by_hand\": \"By hand\",\n    \"toast.approved\": \"Approved for install: {what}. I will install it between {from} and {to}; you can cancel until then\",\n    \"toast.skipped\": \"Skipped, this version will not be offered again: {what}\",\n    \"toast.snoozed\": \"Postponed for 7 days: {what}\",\n    \"toast.cancelled\": \"Install cancelled: {what}\",\n    \"toast.problem\": \"Problem after the install noted: {what}\",\n    \"toast.rebooting\": \"Rebooting the host for {what}. Home Assistant and n8n will be away for a few minutes; the result follows in this chat\",\n    \"toast.restarting\": \"Restarting Home Assistant for {what}. It will be away for a minute or two, n8n keeps running; the result follows in this chat\",\n    \"toast.manual_class\": \"{what}: this class is installed by hand in HA (Settings → System → Updates). The row closes by itself after the install\",\n    \"toast.stale_race\": \"No longer relevant: the status changed during the press\",\n    \"toast.stale\": \"No longer relevant: status {status}\",\n    \"toast.unknown\": \"Button not recognised\",\n    \"toast.late\": \"Not applied: the press arrived late. Press it again\",\n    \"alert.webhook.head\": \"HASS Updates: update buttons may not reach n8n.\",\n    \"alert.webhook.pending\": \"Presses not delivered: {count}.\",\n    \"alert.webhook.check\": \"Check that HASS Updates 3 · Verdict buttons is published and active.\",\n    \"alert.hardware.head\": \"HASS Updates: the hardware this system reports changed since the last run.\",\n    \"alert.hardware.note\": \"Hardware note: {note}\",\n    \"alert.hardware.no_note\": \"Hardware note: not set.\",\n    \"alert.hardware.check\": \"If a part the Supervisor cannot see changed too, update HASS_UPDATES_HARDWARE_NOTE in the configuration of the n8n add-on and restart it.\",\n    \"alert.press_lost\": \"{button} did not go through: the status of {what} changed at the same moment and is now {status}.\",\n    \"alert.press_late\": \"{button} for {what} was not applied: n8n had not fetched button presses for a while, so the press may be old. Press it again if it still applies.\",\n    \"setup.report.head\": \"HASS Updates setup check: {passed} of {total} checks passed.\",\n    \"setup.report.ok\": \"Everything is ready.\",\n    \"setup.report.gaps\": \"{count} checks failed; the run in n8n shows what to fix:\",\n    \"setup.alert.test\": \"HASS Updates setup check: alerts reach this chat.\",\n    \"setup.buttons.test\": \"HASS Updates setup check: your button press reached n8n.\",\n    \"result.installing\": \"Installing {name}: {from} → {to}\",\n    \"result.core_restart\": \"Home Assistant will restart. A {icon} follows after the check; if it has not arrived within 2 hours, check HA.\",\n    \"result.os_reboot\": \"Once the new system is written, a message with a button asks you to reboot the host.\",\n    \"result.hacs_restart\": \"An integration starts only after Home Assistant restarts: a message with a button will ask for it. A card or a theme needs no restart.\",\n    \"result.backup_requested\": \"Backup requested before the install\",\n    \"result.no_backup\": \"No backup: not supported\",\n    \"result.installed\": \"Installed: {name} {version}\",\n    \"result.failed\": \"Install failed: {name} {version}\",\n    \"result.reason\": \"Reason: {reason}\",\n    \"result.unknown\": \"unknown\",\n    \"result.from_log\": \"From the log:\",\n    \"result.backup.unsupported\": \"Backup: not supported\",\n    \"result.backup.slug\": \"Backup: {slug}\",\n    \"result.backup.requested\": \"Backup: requested from HA\",\n    \"result.not_running\": \"Add-on not running — as before the update\",\n    \"result.not_running_was\": \"Add-on not running — as before the update (was: {before})\",\n    \"result.log.unchecked\": \"Log not checked: {reason}\",\n    \"result.log.unparsed\": \"format not recognised\",\n    \"result.log.window_short\": \"the log does not reach back to the install\",\n    \"result.log.not_read\": \"not read ({reason})\",\n    \"result.log.new_errors\": \"New errors in the log after the start: {count}\",\n    \"result.ha.missing_integrations\": \"Integrations present at the analysis did not load: {count} (for reference)\",\n    \"result.ha.safe_mode\": \"Home Assistant is in safe mode: integrations were not compared\",\n    \"result.ha.no_baseline\": \"Integrations were not compared: no list from the time of the analysis\",\n    \"result.ha.not_compared\": \"Integrations were not compared: {reason}\",\n    \"result.ha.failed_entries\": \"Integrations that did not set up after the restart: {count} (for reference)\",\n    \"result.core.restore\": \"Roll back to {version}: Settings → System → Backups → the backup before the update → restore Home Assistant only, or {command}.\",\n    \"result.core.rolled_back\": \"Home Assistant runs {version} again: the update rolled back by itself. No backup needs restoring. The cause is in Settings → System → Repairs and in the Supervisor log.\",\n    \"result.core.recovery\": \"Home Assistant started in recovery mode: check configuration.yaml and restart. {restore}\",\n    \"result.core.no_rollback\": \"No automatic rollback. If Home Assistant runs {version}, nothing needs restoring. {restore}\",\n    \"result.addon.restore\": \"No automatic rollback. To roll back: HA → Settings → System → Backups → this backup → restore only this add-on.\",\n    \"result.os.reboot_ready\": \"{name} {version} is written next to the running system and starts after a reboot of the host. Press the button when it suits you: Home Assistant and n8n will be away for a few minutes.\",\n    \"result.os.rollback\": \"To go back to {version}: {command} in the terminal of Home Assistant; the host reboots into the old system.\",\n    \"result.os.rolled_back\": \"The host runs {version} again: the new system did not start, and the bootloader went back to the old one. No backup needs restoring. The cause is in Settings → System → Repairs and in the host log.\",\n    \"result.os.timeout\": \"No automatic rollback: the host runs {version} until it boots the new system. If Settings → System → Repairs asks for a reboot, {command} in the terminal of Home Assistant reboots the host; nothing needs restoring.\",\n    \"result.hacs.restart_ready\": \"{name} {version} is downloaded and starts after Home Assistant restarts. Press the button when it suits you: Home Assistant will be away for a minute or two, n8n keeps running.\",\n    \"result.hacs.no_restart\": \"No restart needed: reload the dashboard in the browser or the app.\",\n    \"result.hacs.rollback\": \"To go back to {version}: Settings → Marketplace → this repository → menu → Install another version → {version}, then restart Home Assistant.\",\n    \"result.hacs.no_rollback\": \"No automatic rollback. To go back to {version}: Settings → Marketplace → this repository → menu → Install another version → {version}, then {command} in the terminal of Home Assistant.\",\n    \"digest.title\": \"Verdict audit\",\n    \"digest.test\": \"test\",\n    \"digest.date\": \"{d}.{m}\",\n    \"digest.no_cases\": \"No cases in the period — the model was not called.\",\n    \"digest.counts\": \"Cases {cases} · owner decisions {labelled} · model calls {verdicts}\",\n    \"digest.agreement\": \"Matched the decision: {agree} of {judged}\",\n    \"digest.flips\": \"Verdict changes: {count}\",\n    \"digest.flips_unattributed\": \"Verdict changes: {count} (unattributed {unattributed})\",\n    \"digest.detectors\": \"Detectors: {list}\",\n    \"digest.detector.foreign_repo\": \"foreign repository\",\n    \"digest.detector.off_domain\": \"third-party domain\",\n    \"digest.detector.unverified_sources\": \"unverified sources\",\n    \"digest.detector.tool_misuse\": \"search errors\",\n    \"digest.detector.rule_violations\": \"rule violations\",\n    \"digest.detector.agent_errors\": \"model failures\",\n    \"digest.detector.invalid\": \"not parsed\",\n    \"digest.details_omitted\": \"No details because of the batch size: {count}\",\n    \"digest.unjudged\": \"Closed without a verdict: {count} ({list})\",\n    \"digest.model_error\": \"The model gave no analysis: {error}. Facts only.\",\n    \"digest.new\": \"New\",\n    \"digest.more\": \"{count} more — in HassAudits.\",\n    \"digest.known\": \"Known and repeats:\",\n    \"digest.known_more\": \"{count} — in HassAudits.\",\n    \"digest.known_item\": \"item {n}\",\n    \"digest.repeat\": \"repeat {id}\",\n    \"digest.dropped\": \"Findings dropped: {count} ({reasons})\",\n    \"digest.footer\": \"The cited facts were checked, not the conclusions. Full text in HassAudits.\"\n  }\n};\nconst DEFAULT = 'en';\n\nconst placeholders = s => [...String(s).matchAll(/\\{([a-z_][a-z0-9_]*)\\}/g)].map(m => m[1]).sort().join(',');\n\n// 'de_at' → 'de-AT', 'zh-hant-tw' → 'zh-Hant-TW'; anything that does not start with a language subtag → null.\nfunction canonical(tag) {\n  const parts = String(tag || '').trim().split(/[-_]/).filter(Boolean);\n  if (!parts.length || !/^[a-z]{2,3}$/i.test(parts[0])) return null;\n  return parts.map((p, i) => (i === 0 ? p.toLowerCase()\n    : /^[a-z]{4}$/i.test(p) ? p[0].toUpperCase() + p.slice(1).toLowerCase()\n      : /^([a-z]{2}|\\d{3})$/i.test(p) ? p.toUpperCase() : p.toLowerCase())).join('-');\n}\n\nlet requested = '';\ntry { requested = String($env.HASS_UPDATES_LOCALE || '').trim(); } catch (e) { /* $env blocked: the default */ }\nconst tag = canonical(requested) || DEFAULT;\n\nconst chain = [];\nfor (const parts = tag.split('-'); parts.length; parts.pop()) chain.push(parts.join('-'));\nif (!chain.includes(DEFAULT)) chain.push(DEFAULT);\nconst found = chain.filter(t => CATALOG[t]);   // DEFAULT is always shipped, so never empty\nconst locale = found[0];\n\nconst base = CATALOG[DEFAULT];\nconst strings = {};\nconst skipped = [];\nfor (const [key, text] of Object.entries(base)) {\n  if (key === '_meta') continue;\n  strings[key] = text;\n  for (const t of found) {\n    const v = CATALOG[t][key];\n    if (typeof v !== 'string' || !v) continue;\n    if (placeholders(v) !== placeholders(text)) { skipped.push(`${t}:${key}`); continue; }\n    strings[key] = v;\n    break;\n  }\n}\n// The most specific _meta wins: de-AT over de over en.\nconst meta = Object.assign({}, ...[...found].reverse().map(t => CATALOG[t]._meta || {}));\n\nconsole.log(`Locale ${locale}` + (requested ? ` (HASS_UPDATES_LOCALE=${requested})` : ' (default)'));\nif (skipped.length) console.log(`Translations skipped, placeholders differ from ${DEFAULT}: ${skipped.join(', ')}`);\n\nconst _i18n = { locale, requested: requested || null, language_name: meta.language_name, quotes: meta.quotes, strings };\nreturn $input.all().map((item, i) => ({ ...item, json: { ...item.json, _i18n }, pairedItem: { item: i } }));\n"
       },
       "id": "c7d2f1b5-7a8f-4e2b-8c4d-3a6f9b8e5d22",
       "name": "Code: pick locale",
@@ -596,7 +575,7 @@
         -96
       ],
       "parameters": {
-        "jsCode": "// ── WF3 · Code: build answer ─────────────────────────────────────────────────\n// The answer to the press, worded before anything is written. Telegram: answer\n// press comes first because Telegram refuses a query id it did not issue: the\n// run stops there, before Table: write decision. The secret token of the\n// Telegram Trigger is the workflow id and the node id, both in the export, so\n// the query id is what proves a press is real (history §8 item 86). An expired\n// query stops the same way: nothing is written, and the buttons stay to press\n// again. The answer says what the press is about to do; if the status changes\n// between the read and the write, Code: build reply and Telegram: press lost\n// correct it in the chat. The texts come from Code: pick locale (locales/*.json);\n// the answer is plain text.\n\nconst L = $('Code: pick locale').first().json._i18n;\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\n\nconst press = $('Code: parse press').first().json;\nconst plan  = $json;\n\nconst clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);\nconst what = [plan.name, plan.targetVersion].filter(Boolean).join(' ');\n\n// What a written press does. The window is the one of HASS Updates 4 · Install\n// and verify → Code: plan run.\nconst DONE = {\n  install: t('toast.approved', { what, from: '10:00', to: '19:59' }),\n  skip:    t('toast.skipped', { what }),\n  snooze7: t('toast.snoozed', { what }),\n  cancel:  t('toast.cancelled', { what }),\n  problem: t('toast.problem', { what }),\n  // The same button reboots the host for an OS and restarts Home Assistant for HACS.\n  reboot:  plan._class === 'hacs' ? t('toast.restarting', { what }) : t('toast.rebooting', { what }),\n};\n\nconst text = plan._actionable === true ? DONE[plan._action]\n  : plan._manual === true ? t('toast.manual_class', { what })\n    : t('toast.stale', { status: plan._currentStatus });\n\nreturn { json: { queryId: press.queryId, text: clip(text, 200) } };"
+        "jsCode": "// ── WF3 · Code: build answer ─────────────────────────────────────────────────\n// The answer to the press, worded before anything is written. Telegram: answer\n// press comes first because Telegram refuses a query id it did not issue: for a\n// press that came through Trigger: button webhook, Code: restore plan stops the\n// run there, before Table: write decision. Its secret token is made of the\n// workflow id, so the query id is what proves a press is real (history §8 item\n// 86). An expired query stops the same way: nothing is written, and the buttons\n// stay to press again. A press fetched by Code: sync buttons came from Telegram\n// itself, and its query has mostly expired by then (Telegram takes an answer for\n// about 15 seconds): the toast seldom shows, the run goes on, and the keyboard\n// Code: build reply draws is what the owner sees (item 91). The answer says\n// what the press is about to do; if the status changes between the read and\n// the write, Code: build reply and Telegram: press lost correct it in the chat.\n// The texts come from Code: pick locale (locales/*.json); the answer is plain\n// text.\n\nconst L = $('Code: pick locale').first().json._i18n;\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\n\nconst press = $('Code: parse press').first().json;\nconst plan  = $json;\n\nconst clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);\nconst what = [plan.name, plan.targetVersion].filter(Boolean).join(' ');\n\n// What a written press does. The window is the one of HASS Updates 4 · Install\n// and verify → Code: plan run.\nconst DONE = {\n  install: t('toast.approved', { what, from: '10:00', to: '19:59' }),\n  skip:    t('toast.skipped', { what }),\n  snooze7: t('toast.snoozed', { what }),\n  cancel:  t('toast.cancelled', { what }),\n  problem: t('toast.problem', { what }),\n  // The same button reboots the host for an OS and restarts Home Assistant for HACS.\n  reboot:  plan._class === 'hacs' ? t('toast.restarting', { what }) : t('toast.rebooting', { what }),\n};\n\nconst text = plan._late === true ? t('toast.late')\n  : plan._actionable === true ? DONE[plan._action]\n  : plan._manual === true ? t('toast.manual_class', { what })\n    : t('toast.stale', { status: plan._currentStatus });\n\nreturn { json: { queryId: press.queryId, text: clip(text, 200) } };"
       }
     },
     {
@@ -609,7 +588,7 @@
         -96
       ],
       "parameters": {
-        "jsCode": "// ── WF3 · Code: restore plan ─────────────────────────────────────────────────\n// Telegram: answer press replaced the item with Telegram's answer; IF: row\n// actionable and Table: write decision read the plan from the item.\n\nreturn { json: $('Code: plan decision').first().json };"
+        "jsCode": "// ── WF3 · Code: restore plan ─────────────────────────────────────────────────\n// Telegram: answer press replaced the item with Telegram's answer; IF: row\n// actionable and Table: write decision read the plan from the item.\n// Telegram: answer press continues on error: an answer Telegram refused comes as\n// { error }. For a press that came through Trigger: button webhook that ends the\n// run here, before anything is written: Telegram refuses a query id it did not\n// issue, and an expired one means the press came late (Code: build answer,\n// history §8 items 86, 91). A press Code: sync buttons fetched came from Telegram\n// itself, and its query has mostly expired by the time it is fetched: the run\n// goes on.\n\nconst answer = $json || {};\nconst press = $('Code: parse press').first().json;\nif (answer.error !== undefined && answer.error !== null) {\n  const e = answer.error;\n  const why = String(typeof e === 'object' ? (e.description || e.message || JSON.stringify(e)) : e).slice(0, 300);\n  if (press._source !== 'poll') {\n    throw new Error(`Telegram refused the answer to the press (${why}): nothing was written. Press the button again.`);\n  }\n  console.log(`Answer not shown (${why}): the press was fetched after its query expired`);\n}\nreturn { json: $('Code: plan decision').first().json };"
       }
     },
     {
@@ -687,10 +666,14 @@
         "text": "={{ $('Code: build reply').first().json.lostText }}",
         "additionalFields": {
           "appendAttribution": false,
-          "reply_to_message_id": "={{ $('Code: build reply').first().json.telegramBody.message_id }}"
+          "reply_to_message_id": "={{ $('Code: build reply').first().json.telegramBody.message_id }}",
+          "parse_mode": "HTML"
         }
       },
       "webhookId": "00000000-0000-4000-8000-000000000007",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
       "credentials": {
         "telegramApi": {
           "id": "credential-id-4",
@@ -838,6 +821,215 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "id": "b0128395-3446-49fd-8998-8450ce56dec3",
+      "name": "IF: test press",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        672,
+        -288
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "85017d35-5872-49a0-bdab-1526b034fdd5",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "test",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "dabc6ee4-3b21-44cc-be44-7ee320bdc335",
+      "name": "Telegram: test reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        -384
+      ],
+      "parameters": {
+        "chatId": "={{ $env.HASS_UPDATES_CHAT_ID }}",
+        "text": "={{ $('Code: pick locale').first().json._i18n.strings['setup.buttons.test'].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "reply_to_message_id": "={{ $json.messageId }}",
+          "parse_mode": "HTML"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "webhookId": "00000000-0000-4000-8000-000000000008",
+      "credentials": {
+        "telegramApi": {
+          "id": "credential-id-4",
+          "name": "Updates Bot"
+        }
+      }
+    },
+    {
+      "id": "f34f498a-44cf-46c7-a465-5408797132d8",
+      "name": "Code: check webhook press",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        -96
+      ],
+      "parameters": {
+        "jsCode": "// ── WF3 · Code: check webhook press ──────────────────────────────────────────\n// Trigger: button webhook takes a press only when HASS_UPDATES_BUTTONS is webhook and the request carries the secret\n// token Code: sync buttons registered with Telegram, <workflow id>_buttons (header\n// X-Telegram-Bot-Api-Secret-Token). Its Only Run If drops anything else without a run, but n8n lets a request through\n// when that expression cannot be evaluated, so the same check runs here; a request that fails it ends the run quietly.\n// The secret is defence in depth: Code: restore plan stops a webhook press whose answer Telegram refuses, and Telegram\n// refuses a query id it did not issue (history §8 items 86, 91).\n// A press that passes goes on as Telegram sent it, marked like the presses Code: sync buttons fetches.\n\nlet mode = '';\ntry { mode = String($env.HASS_UPDATES_BUTTONS ?? '').trim().toLowerCase(); } catch (e) { /* $env blocked */ }\nconst req = $json || {};\nconst headers = req.headers || {};\nconst secret = String(headers['x-telegram-bot-api-secret-token'] ?? '');\n\nif (mode !== 'webhook') {\n  console.log(`Webhook press ignored: HASS_UPDATES_BUTTONS is ${mode || 'not set (poll)'}`);\n  return [];\n}\nif (secret !== `${$workflow.id}_buttons`) {\n  console.log('Webhook press ignored: the secret token does not match');\n  return [];\n}\nconst body = req.body && typeof req.body === 'object' ? req.body : {};\nreturn [{ json: { ...body, _source: 'webhook', _late: false } }];"
+      }
+    },
+    {
+      "id": "790cc9df-9059-4dd4-a3e2-0e066c0e3c4f",
+      "name": "Trigger: button webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -624,
+        -96
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hass-update-agent/buttons",
+        "options": {
+          "noResponseBody": true,
+          "onlyRunIf": "={{ String($env.HASS_UPDATES_BUTTONS || '').trim().toLowerCase() === 'webhook' && ($json.headers || {})['x-telegram-bot-api-secret-token'] === $workflow.id + '_buttons' }}"
+        }
+      },
+      "webhookId": "00000000-0000-4000-8000-000000000009"
+    },
+    {
+      "id": "6a7fb966-7dbb-42a2-926e-9463d4a84fe0",
+      "name": "Trigger: press",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -400,
+        96
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "19c6f82c-4030-4dfd-a639-782f2c0aa327",
+      "name": "Code: sync buttons",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -848,
+        384
+      ],
+      "parameters": {
+        "jsCode": "// ── WF3 · Code: sync buttons ─────────────────────────────────────────────────\n// Runs every minute (Trigger: poll buttons). HASS_UPDATES_BUTTONS in the n8n environment says how the presses reach\n// this workflow:\n//   poll (default)  Every HASS_UPDATES_BUTTON_POLL_MINUTES minutes (default 1, at most 60, counted from the epoch, so\n//                   any value keeps an even pace) this node fetches the presses from Telegram (getUpdates) and\n//                   confirms them before they are handled: a press is handled once at most, even when its run ends in\n//                   the reboot it asked for. Telegram refuses getUpdates while the bot has a webhook (409), so the\n//                   webhook is removed first. Nothing has to reach n8n from the internet.\n//   webhook         Telegram delivers each press at once to Trigger: button webhook. This node registers the webhook,\n//                   <WEBHOOK_URL>webhook/hass-update-agent/buttons with the secret token <workflow id>_buttons, on its\n//                   first run, whenever that address or secret changes (another WEBHOOK_URL, the workflow imported\n//                   anew), and when a check every 10 minutes finds another address at Telegram. A request with another\n//                   secret gets 200 and starts nothing, so a stale secret would lose every press without a trace.\n// Output: one item per press, which Execute: each press hands to a run of its own from Trigger: press (the chain after\n// Code: parse press handles one press per run); or one item { _fault } for Fail: buttons unreachable when Telegram\n// could not be reached for an hour, once per outage (static data). Every other failure is only logged: the next\n// minute tries again.\n// A fetched press is late when the last successful fetch was longer ago than the interval and 10 minutes: n8n was away,\n// and the press may be hours old. Code: plan decision does nothing with it — a reboot pressed while n8n was away must\n// not happen hours later — and Code: build reply asks in the chat to press again.\n// The bot token is in the address of every call: it is cut from every text this node logs or returns.\n\nconst FAULT_ALERT_MS = 60 * 60 * 1000;\nconst LATE_SLACK_MS = 10 * 60 * 1000;\nconst PATH = 'hass-update-agent/buttons';   // the path of Trigger: button webhook\nconst now = Date.now();\nconst minute = Math.floor(now / 60000);\nconst state = $getWorkflowStaticData('global');\nconst s = state.buttons || (state.buttons = {});\n\nconst ok = () => {\n  if (s.faultSince) console.log(`Sync buttons: Telegram reached again after ${Math.round((now - s.faultSince) / 60000)} min`);\n  if (s.faultSince || s.alerted) { s.faultSince = null; s.alerted = false; }\n};\nconst fault = (why) => {\n  console.log(`Sync buttons: ${why}`);\n  if (!s.faultSince) s.faultSince = now;\n  if (s.alerted || now - s.faultSince < FAULT_ALERT_MS) return [];\n  s.alerted = true;\n  const minutes = Math.round((now - s.faultSince) / 60000);\n  return [{ json: { _fault: `No button press handled for ${minutes} min: ${why}. HASS Updates 0 · Setup check `\n    + 'shows what to fix; this alert is not repeated until the presses come through again.' } }];\n};\n\nlet env = null;\ntry { env = $env; void env.TELEGRAM_UPDATES_BOT_TOKEN; } catch (e) { env = null; /* $env blocked */ }\nif (!env) return fault('n8n blocks access to environment variables (N8N_BLOCK_ENV_ACCESS_IN_NODE)');\nconst get = (k) => String(env[k] ?? '').trim();\n\nconst mode = get('HASS_UPDATES_BUTTONS').toLowerCase() || 'poll';\nif (!['poll', 'webhook'].includes(mode)) return fault(`HASS_UPDATES_BUTTONS is \"${mode.slice(0, 20)}\", not poll or webhook`);\nconst token = get('TELEGRAM_UPDATES_BOT_TOKEN');\nif (!token) return fault('TELEGRAM_UPDATES_BOT_TOKEN is not set');\n\nconst hide = (t) => String(t).split(token).join('<token>').slice(0, 300);\n// Telegram answers every call with { ok, result } or { ok: false, error_code, description }, also on 4xx.\nconst call = async (method, body) => {\n  const r = await this.helpers.httpRequest({ method: 'POST', url: `https://api.telegram.org/bot${token}/${method}`,\n    body, json: true, timeout: 15000, ignoreHttpStatusErrors: true, returnFullResponse: true });\n  const b = (r && r.body && typeof r.body === 'object') ? r.body : {};\n  return { ok: b.ok === true, result: b.result, code: b.error_code ?? (r && r.statusCode),\n    text: hide(b.description || `HTTP ${r && r.statusCode}`) };\n};\n\nif (mode === 'poll') {\n  if (s.webhook) delete s.webhook;   // set again at once if the mode turns back to webhook\n  const raw = get('HASS_UPDATES_BUTTON_POLL_MINUTES');\n  const every = raw === '' ? 1 : Number(raw);\n  if (!Number.isInteger(every) || every < 1 || every > 60) {\n    return fault(`HASS_UPDATES_BUTTON_POLL_MINUTES is \"${raw.slice(0, 20)}\", not a whole number from 1 to 60`);\n  }\n  if (minute % every !== 0) return [];\n\n  const FETCH = { timeout: 0, allowed_updates: ['callback_query'] };\n  let updates;\n  try {\n    let r = await call('getUpdates', FETCH);\n    if (r.code === 409) {   // the bot has a webhook, and Telegram gives no updates while it has one\n      const d = await call('deleteWebhook', { drop_pending_updates: false });\n      if (!d.ok) return fault(`deleteWebhook: ${d.text}`);\n      console.log('Sync buttons: removed the webhook of the bot (HASS_UPDATES_BUTTONS is poll)');\n      r = await call('getUpdates', FETCH);\n    }\n    if (!r.ok || !Array.isArray(r.result)) return fault(`getUpdates: ${r.text}`);\n    updates = r.result;\n    if (updates.length) {\n      // Confirmed before anything is handled: an offset above an update tells Telegram not to send it again.\n      const next = Math.max(...updates.map(u => Number(u.update_id) || 0)) + 1;\n      const c = await call('getUpdates', { offset: next, limit: 1, timeout: 0 });\n      if (!c.ok) return fault(`confirming the presses: ${c.text}`);\n    }\n  } catch (e) {\n    return fault(`Telegram not reached: ${hide((e && e.message) || e)}`);\n  }\n\n  const gap = s.lastPoll ? now - s.lastPoll : null;\n  const late = gap === null || gap > every * 60000 + LATE_SLACK_MS;\n  s.lastPoll = now;\n  ok();\n  const presses = updates.filter(u => u && u.callback_query);\n  if (presses.length) {\n    console.log(`Sync buttons: ${presses.length} press(es)` + (late\n      ? `, late: ${gap === null ? 'the first fetch' : `no fetch for ${Math.round(gap / 60000)} min`}` : ''));\n  }\n  return presses.map(u => ({ json: { update_id: u.update_id, callback_query: u.callback_query, _source: 'poll',\n    _late: late } }));\n}\n\n// mode webhook\nconst base = get('WEBHOOK_URL');\nif (!/^https:\\/\\/[^\\s/?#]+/i.test(base)) return fault('HASS_UPDATES_BUTTONS is webhook, but WEBHOOK_URL is not an https:// address');\nconst url = `${base.replace(/\\/*$/, '/')}webhook/${PATH}`;\nconst secret = `${$workflow.id}_buttons`;\nconst recorded = Boolean(s.webhook && s.webhook.url === url && s.webhook.secret === secret);\nif (recorded && minute % 10 !== 0) return [];\ntry {\n  const info = await call('getWebhookInfo', {});\n  if (!info.ok) return fault(`getWebhookInfo: ${info.text}`);\n  const at = (info.result && info.result.url) || '';\n  if (recorded && at === url) { ok(); return []; }\n  const set = await call('setWebhook', { url, secret_token: secret, allowed_updates: ['callback_query'] });\n  if (!set.ok) return fault(`setWebhook: ${set.text}`);\n  s.webhook = { url, secret };\n  console.log(`Sync buttons: webhook set to ${url}` + (at && at !== url ? ` (Telegram had ${hide(at)})` : ''));\n  ok();\n  return [];\n} catch (e) {\n  return fault(`Telegram not reached: ${hide((e && e.message) || e)}`);\n}"
+      }
+    },
+    {
+      "id": "18d5b43a-63db-49c1-ae38-0b88528b0ec3",
+      "name": "IF: buttons fault",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -624,
+        384
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "34104b41-eae1-45b0-9353-3b4dd1fb5105",
+              "leftValue": "={{ $json._fault }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "91fa452a-e5cf-4542-82a5-a13c5426e064",
+      "name": "Fail: buttons unreachable",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        288
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json._fault }}"
+      }
+    },
+    {
+      "id": "e458da51-9e9b-4320-ad77-c5b7e13285c6",
+      "name": "Execute: each press",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        -400,
+        480
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "={{ $workflow.id }}",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "a51e0e6e-2e2c-4687-8df9-6ffd6d984d43",
+      "name": "Trigger: poll buttons",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -1072,
+        384
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
     }
   ],
   "pinData": {},
@@ -857,7 +1049,7 @@
       "main": [
         [
           {
-            "node": "Table: get row",
+            "node": "IF: test press",
             "type": "main",
             "index": 0
           }
@@ -905,17 +1097,6 @@
         [
           {
             "node": "Code: build reply",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Trigger: button press": {
-      "main": [
-        [
-          {
-            "node": "Code: pick locale",
             "type": "main",
             "index": 0
           }
@@ -1118,6 +1299,97 @@
           }
         ]
       ]
+    },
+    "IF: test press": {
+      "main": [
+        [
+          {
+            "node": "Telegram: test reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Table: get row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: check webhook press": {
+      "main": [
+        [
+          {
+            "node": "Code: pick locale",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger: button webhook": {
+      "main": [
+        [
+          {
+            "node": "Code: check webhook press",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger: press": {
+      "main": [
+        [
+          {
+            "node": "Code: pick locale",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: sync buttons": {
+      "main": [
+        [
+          {
+            "node": "IF: buttons fault",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: buttons fault": {
+      "main": [
+        [
+          {
+            "node": "Fail: buttons unreachable",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Execute: each press",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger: poll buttons": {
+      "main": [
+        [
+          {
+            "node": "Code: sync buttons",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -1125,9 +1397,10 @@
     "executionOrder": "v1",
     "availableInMCP": true,
     "errorWorkflow": "workflow-or-table-id-7",
-    "binaryMode": "separate"
+    "binaryMode": "separate",
+    "saveDataSuccessExecution": "none"
   },
-  "versionId": "df2b923f-6f8c-4835-8d42-0067779c0923",
+  "versionId": "93827292-885f-4066-9434-78ddd0a21f5c",
   "meta": {
     "aiBuilderAssisted": true,
     "builderVariant": "mcp"

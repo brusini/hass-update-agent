@@ -14,10 +14,9 @@ Make sure you have:
 - A **Telegram** account.
 - An **Anthropic** account with an API key. The AI model is paid per use.
 - A **GitHub** account (free).
-- A **public address** for your home and a router that can forward a port to Home Assistant. Telegram needs it to
-  deliver your button presses; [step 3](#let-telegram-reach-n8n) sets it up with Duck DNS and Nginx Proxy Manager.
-  If your internet provider gives you no public IPv4 address (CGNAT or DS-Lite), port forwarding doesn't work and
-  you need a tunnel instead, which this article doesn't cover.
+- Nothing of your home has to be reachable from the internet: the agent fetches your button presses from Telegram
+  every minute. If you want a press to act at once instead, you need a public address for your home;
+  [Appendix C](#appendix-c-button-presses-at-once-through-a-webhook) sets that up, and you can add it any time later.
 - The files of this repository on your computer: the `workflows` folder, `ha/packages/hass_update_agent.yaml`, and
   this article.
 - Optional: **Node.js** 18 or later on your computer. You need it only if the setup check in step 6 can't create the
@@ -25,8 +24,8 @@ Make sure you have:
 
 ## Step 1: Create a Telegram bot
 
-Create a new bot for every Home Assistant you set the agent up on. Telegram delivers the button presses of a bot to
-one address only, so two installations can't share a bot.
+Create a new bot for every Home Assistant you set the agent up on. Telegram gives the button presses of a bot to one
+reader only, so two installations can't share a bot: each would take the other's presses.
 
 1. In Telegram, open a chat with **@BotFather** and send `/newbot`. Follow the prompts.
 2. BotFather sends you a **token**, for example `1234567890:AAE…`. Copy it and keep it secret.
@@ -82,7 +81,10 @@ That's expected: it goes away by itself after the first runs.
 Since version 2026.11, Home Assistant installs community integrations, cards, and themes through the **Marketplace**
 (it replaced HACS). The Marketplace installs only for a user who has accepted its warning about community code. The
 agent installs as the system user **Supervisor**, which can't open the Marketplace, so you accept the warning for it
-once. Skip this if your Home Assistant is older than 2026.11 or you don't use the Marketplace.
+once. Skip this if you don't use the Marketplace or HACS. If your Home Assistant is older than 2026.11, skip it for
+now and come back right after you update to 2026.11 or later: the update moves HACS into the Marketplace, and until
+you accept the warning, every install of the agent from the Marketplace fails. Run the setup check (step 6) after
+that update: **Marketplace installs** tells you whether it is still to do.
 
 1. Install the **Advanced SSH & Web Terminal** app if you don't have it, and start it. You can uninstall it afterwards.
 2. Open its **Web UI**, paste the following, and press **Enter**:
@@ -139,48 +141,13 @@ n8n runs the agent. It is an app for Home Assistant.
 1. Go to **Settings** > **Apps**, and then select **Install app**. The **App store** opens.
 2. Select the menu (⋮) in the upper-right corner, and then select **Repositories**.
 3. Add `https://github.com/Rbillon59/hass-n8n`, and then close the dialog.
-4. Find **n8n** in the store and select **Install**. Don't start it yet.
+4. In the store, find the section **n8n**, the repository you just added, select the app **n8n** in it, and then
+   select **Install**. Don't start it yet.
 
-### Let Telegram reach n8n
-
-You open n8n inside Home Assistant, behind your Home Assistant sign-in: the app's **Open Web UI**, or n8n in the
-sidebar. Only one thing must reach n8n from the internet: Telegram, when it delivers your button presses. Telegram
-sends them to an address that starts with `https://`, uses port **443**, **80**, **88**, or **8443**, and has a valid
-certificate, for example `https://myhome.duckdns.org:8443/`.
-
-The n8n app has a port for this, **8081**. It passes on only what webhooks and the n8n API need. The proxy below
-passes on even less: only the addresses that start with `/webhook/`.
-
-> [!WARNING]
-> Don't make the n8n editor or port 5678 reachable from the internet. Whoever signs in to n8n controls your Home
-> Assistant and can use every key the agent has.
-
-Here is the setup with Duck DNS and Nginx Proxy Manager, both apps in the app store:
-
-1. **A public name.** Install the **Duck DNS** app and follow its **Documentation** tab: create a name on
-   duckdns.org, for example `myhome`, and enter the name and your Duck DNS token in the app's configuration.
-   Start the app.
-2. **Port forwarding.** In your router, forward the public TCP port **8443** to port **443** of your Home Assistant.
-   Its address is under **Settings** > **System** > **Network**.
-3. **Nginx Proxy Manager.** Install the **Nginx Proxy Manager** app, start it, and open its web UI. Its
-   **Documentation** tab tells you how to sign in the first time.
-4. Go to **Hosts** > **Proxy Hosts** and select **Add Proxy Host**:
-   - **Details**: in **Domain Names**, enter your name, for example `myhome.duckdns.org`. Set **Scheme** to `http`,
-     **Forward Hostname / IP** to `127.0.0.1`, and **Forward Port** to `9`. Nothing answers there, and that is the
-     point: this is where everything goes that isn't a button press. Turn on **Block Common Exploits**.
-   - **Custom locations**: select **Add location**. Set **Location** to `/webhook/`, **Scheme** to `http`,
-     **Forward Hostname / IP** to the address of your Home Assistant, and **Forward Port** to `8081`.
-   - **SSL**: select **Request a new SSL Certificate** and turn on **Force SSL**. Turn on **Use a DNS Challenge**,
-     select **DuckDNS** as the provider, and in the credentials box replace `your-duckdns-token` with your Duck DNS
-     token.
-   Select **Save**.
-5. On your phone, turn off Wi-Fi and open `https://myhome.duckdns.org:8443/`. The page says **502 Bad Gateway**: the
-   address works, and only `/webhook/` gets through. The setup check (step 6) tests the whole way.
-
-> [!TIP]
-> If Nginx Proxy Manager already makes Home Assistant reachable under your name on port 443 or 8443, don't add a
-> second proxy host with the same name. Open that host instead, and under **Custom locations** add the location
-> `/webhook/` with scheme `http`, the address of your Home Assistant, and port `8081`.
+   > [!IMPORTANT]
+   > The section **Home Assistant Community Apps** has another app named **n8n**. The agent can't run in it: that app
+   > doesn't let n8n reach the Supervisor, which the agent reads app and hardware details from. If you installed it,
+   > uninstall it unless you use it for something else.
 
 ### Enter the settings
 
@@ -190,8 +157,6 @@ Here is the setup with Duck DNS and Nginx Proxy Manager, both apps in the app st
 
    ```text
    N8N_BLOCK_ENV_ACCESS_IN_NODE: false
-   WEBHOOK_URL: https://myhome.duckdns.org:8443/
-   N8N_PROXY_HOPS: 1
    HASS_UPDATES_HA_URL: http://homeassistant:8123
    HASS_UPDATES_CHAT_ID: 123456789
    HASS_UPDATES_ALERT_CHAT_ID: 123456789
@@ -201,8 +166,6 @@ Here is the setup with Duck DNS and Nginx Proxy Manager, both apps in the app st
    | Setting | What to enter |
    |---|---|
    | `N8N_BLOCK_ENV_ACCESS_IN_NODE` | Always `false`. The agent reads its settings from here. |
-   | `WEBHOOK_URL` | The public address from the previous section, ending with `/`. |
-   | `N8N_PROXY_HOPS` | `1` if n8n is behind Nginx Proxy Manager or another proxy. Leave it out otherwise. |
    | `HASS_UPDATES_HA_URL` | The address n8n reads app logs from. Enter `http://homeassistant:8123` if you open Home Assistant at an `http://` address, as on a new installation. Leave it out if Home Assistant itself uses HTTPS. |
    | `HASS_UPDATES_CHAT_ID` | Your chat ID from step 1. |
    | `HASS_UPDATES_ALERT_CHAT_ID` | The alert chat ID from step 1, or your chat ID again. |
@@ -217,6 +180,8 @@ Here is the setup with Duck DNS and Nginx Proxy Manager, both apps in the app st
    | `HASS_UPDATES_LOCALE` | The language of the messages. The agent ships in English, and that's what you get if you leave it out. To add a language, see [`locales/README.md`](../../locales/README.md). |
    | `HASS_UPDATES_HARDWARE_NOTE` | A short description of hardware Home Assistant can't detect, such as a UPS board or an NVMe adapter. See [The hardware note](wf2-evaluator.md#the-hardware-note). |
    | `HASS_UPDATES_DOCS_REPO` | The GitHub repository the monthly audit reads its documents from, as `owner/name`. Leave it out unless you run your own copy of the agent, such as a fork. |
+   | `HASS_UPDATES_BUTTON_POLL_MINUTES` | How often the agent fetches your button presses, in whole minutes from 1 to 60. Leave it out for every minute. |
+   | `HASS_UPDATES_BUTTONS` | `webhook` to get the presses at once instead. It needs a public address: [Appendix C](#appendix-c-button-presses-at-once-through-a-webhook). |
 
    > [!IMPORTANT]
    > Don't use apostrophes (`'`), quotation marks (`"`), or backslashes (`\`) in a value. The app cuts the
@@ -232,23 +197,40 @@ Here is the setup with Duck DNS and Nginx Proxy Manager, both apps in the app st
 
 ## Step 4: Add the credentials in n8n
 
-Credentials store the keys n8n uses to sign in to other services.
+Credentials store the keys n8n uses to sign in to other services. You need four of them. First get their values:
 
-1. In n8n, go to **Overview** > **Credentials**, and select **Create credential**.
-2. Create these four credentials. Use exactly these names.
+| Credential | Where you get the value |
+|---|---|
+| `HA (local)` | The Home Assistant access token from step 2. It is used only to read app logs. Home Assistant shows a token only once: if you didn't keep it, create a new one the same way. |
+| `Updates Bot` | The bot token from step 1. If you didn't keep it, send `/mybots` to **@BotFather**, select your bot, and then select **API Token**. |
+| `Anthropic account` | An Anthropic API key. In the [Claude Console](https://platform.claude.com/settings/keys), select **Create key**, and copy the key. The account needs credit under **Billing**. |
+| `GitHub PAT` | A GitHub token. See [Create the GitHub token](#create-the-github-token) below. |
 
-   | Name | Type | What to enter |
+> [!TIP]
+> If you set the agent up on more than one Home Assistant, create a separate bot, key, and token for each. You can
+> then revoke one without stopping the others.
+
+Then add each credential in n8n:
+
+1. In n8n, go to **Overview**, select the **Credentials** tab, and then select **Create credential**.
+2. Search for the type from the table below, select it, and then select **Continue**.
+3. Select the name at the top of the dialog, for example **Bearer Auth account**, and replace it with the name from
+   the table. Use exactly these names.
+4. Paste the value into the field from the table, and then select **Save**. Leave the other fields as they are.
+
+   | Name | Type | Field |
    |---|---|---|
-   | `HA (local)` | Bearer Auth | The Home Assistant access token from step 2. It is used only to read app logs. |
-   | `Updates Bot` | Telegram API | The bot token from step 1. |
-   | `Anthropic account` | Anthropic | Your Anthropic API key. |
-   | `GitHub PAT` | Bearer Auth | A GitHub token (see below). |
+   | `HA (local)` | Bearer Auth | **Bearer Token** |
+   | `Updates Bot` | Telegram API | **Access Token** |
+   | `Anthropic account` | Anthropic | **API Key** |
+   | `GitHub PAT` | Bearer Auth | **Bearer Token** |
 
 ### Create the GitHub token
 
 The agent reads release notes and bug reports on GitHub. A token lets it make more requests.
 
-1. On GitHub, go to **Settings** > **Developer settings** > **Personal access tokens** > **Fine-grained tokens**.
+1. On GitHub, select your profile picture in the upper-right corner, and then select **Settings**. Go to
+   **Developer settings** > **Personal access tokens** > **Fine-grained tokens**.
 2. Select **Generate new token**. Under **Expiration**, select the longest time GitHub offers, for example a year.
    Under **Repository access**, select **Public repositories**.
 3. Select **Generate token** and copy it.
@@ -258,13 +240,15 @@ The agent reads release notes and bug reports on GitHub. A token lets it make mo
 ## Step 5: Import the workflows
 
 A workflow is one part of the agent. There are seven of them: the setup check, the five parts of the agent, and an
-error handler.
+error handler. Create the credentials of step 4 first: n8n then selects them in the nodes by their names as it
+imports.
 
 1. In n8n, select **Create workflow**. Select the menu (⋯) in the upper-right corner, and then select
    **Import from file**.
 2. Select `workflows/global-error-handler.json` and save the workflow.
 3. Repeat for `hass-updates-0.json` through `hass-updates-5.json`, each in a new workflow.
-4. In each workflow, open every node that shows a warning and select its credential:
+4. Check that no node shows a warning. A node does if you created its credential after the import or under another
+   name. Open it and select its credential:
    - **HA (local)** for `HTTP GET: HA core log` in **HASS Updates 0 · Setup check** and for `HTTP GET: HA addon log`
      in **HASS Updates 4 · Install and verify**. The other nodes that talk to Home Assistant don't need a
      credential.
@@ -278,6 +262,9 @@ error handler.
 6. In each of the five workflows **HASS Updates 1** to **HASS Updates 5**, open the menu (⋯), select **Settings**,
    set **Error workflow** to **Global Error Handler**, and save. **HASS Updates 0 · Setup check** doesn't need one:
    it shows its own errors.
+7. In the same **Settings** of **HASS Updates 3 · Verdict buttons** and **HASS Updates 4 · Install and verify**, also
+   set **Save successful production executions** to **Do not save**. They run every minute and every 20 minutes, and
+   n8n would keep every run. An import takes the nodes from the file, not the settings of the workflow.
 
 ## Step 6: Run the setup check
 
@@ -294,8 +281,10 @@ agent needs. It changes nothing else, so you can run it as often as you like.
    **Status**: **✓ ok**, **! check** (works, but worth a look), or **✗ failed**, and a **Fix** for each problem.
 
 > [!NOTE]
-> On the first run, **Button presses** shows **! check**: Telegram has no address for your button presses until you
-> turn on **HASS Updates 3 · Verdict buttons** in step 7. This doesn't fail the run.
+> On the first run, **Button presses** may show **! check**: the message you sent your bot in step 1 waits at
+> Telegram until **HASS Updates 3 · Verdict buttons** fetches it, once you turn it on in step 7. With a webhook
+> ([Appendix C](#appendix-c-button-presses-at-once-through-a-webhook)), Telegram has no address for your presses until
+> then. This doesn't fail the run.
 
 > [!IMPORTANT]
 > The setup check creates the tables `HassUpdates`, `HassVerdicts`, and `HassAudits` in the same n8n project as the
@@ -307,39 +296,36 @@ agent needs. It changes nothing else, so you can run it as often as you like.
 
 | Area | What it checks |
 |---|---|
-| Settings | The values in **env_vars_list**: the chat IDs are numbers and the update chat is your own chat, not a group; the bot token looks right; `WEBHOOK_URL` starts with `https://` and uses a port Telegram accepts; `HASS_UPDATES_DOCS_REPO`, if set, names a repository; and n8n runs as a Home Assistant app. It never shows a secret. |
+| Settings | The values in **env_vars_list**: the chat IDs are numbers and the update chat is your own chat, not a group; the bot token looks right; `HASS_UPDATES_BUTTONS` is `poll` or `webhook`, and the poll interval a whole number of minutes from 1 to 60; with `webhook`, `WEBHOOK_URL` starts with `https://` and uses a port Telegram accepts; `HASS_UPDATES_DOCS_REPO`, if set, names a repository; and n8n runs as a Home Assistant app. It never shows a secret. |
 | Data tables | The three tables exist and have all their columns with the right types. A missing table is created. |
 | Home Assistant | n8n reaches Home Assistant, Home Assistant is version 2026.9 or later, Home Assistant and n8n use the same time zone, the package from step 2 is installed, the Marketplace installs for the agent (it asks to install a version that is installed already, so nothing changes), and the `HA (local)` token can read logs. |
 | GitHub | The `GitHub PAT` token is accepted, has requests left, and doesn't expire within 30 days. The monthly audit can read its documents. |
 | Anthropic | The API key is accepted, and the two AI models the agent uses are available to it. |
-| Telegram | The bot answers, and Telegram sends your button presses to `WEBHOOK_URL`. Only `/webhook/` reaches n8n at the public address: n8n can ask it only from your own network, so only the 502 of the proxy from step 3 passes, and any other answer warns and asks you to open the address on a phone without Wi-Fi. `TELEGRAM_UPDATES_BOT_TOKEN` and the credential `Updates Bot` are the same bot. The summary reaches your chat, and Global Error Handler delivers the test alert to the alert chat. |
+| Telegram | The bot answers, and nothing holds your button presses back: by default the bot has no webhook, which would stop the agent from fetching them, and no presses wait at Telegram. With a webhook (Appendix C), Telegram sends the presses to `WEBHOOK_URL`, and only `/webhook/` reaches n8n at the public address: n8n can ask it only from your own network, so only the 502 of the proxy from Appendix C passes, and any other answer warns and asks you to open the address on a phone without Wi-Fi. `TELEGRAM_UPDATES_BOT_TOKEN` and the credential `Updates Bot` are the same bot. The summary reaches your chat, and Global Error Handler delivers the test alert to the alert chat. |
 
 ## Step 7: Turn on the workflows
 
 Publishing a workflow turns it on. Publish them in this order:
 
 1. **Global Error Handler**
-2. **HASS Updates 3 · Verdict buttons** — receives your button presses.
+2. **HASS Updates 3 · Verdict buttons** — fetches your button presses every minute.
 3. **HASS Updates 1 · Poll HA** — then select **Execute workflow** once. The table `HassUpdates` fills with your
    pending updates.
 4. **HASS Updates 2 · AI verdict** — runs every evening at 21:30 and sends the Telegram messages.
 5. **HASS Updates 4 · Install and verify** — runs every 20 minutes and installs what you approved.
 6. **HASS Updates 5 · Monthly audit** — runs on the first day of each month.
 
-You don't publish **HASS Updates 0 · Setup check**: you run it by hand. Run it once more now. This time
-**Button presses** shows **✓ ok** too.
+You don't publish **HASS Updates 0 · Setup check**: you run it by hand. Wait a minute, and then run it once more.
+This time **Button presses** shows **✓ ok** too.
 
-Then press **Test the buttons** under the summary in Telegram. Telegram briefly shows **Button not recognised** (in
-the language of the messages): your presses reach n8n. If nothing appears, see
-[Troubleshooting](#troubleshooting).
-
-> [!IMPORTANT]
-> Don't select **Execute workflow** in **HASS Updates 3 · Verdict buttons**. A test run takes the bot's address away
-> from the published workflow, and the buttons stop working until you unpublish the workflow and publish it again.
+Then press **Test the buttons** under the summary in Telegram. Within a minute the bot replies
+**HASS Updates setup check: your button press reached n8n.** (in the language of the messages): your presses reach
+n8n. If nothing arrives, see [Troubleshooting](#troubleshooting).
 
 > [!NOTE]
-> An update gets a message only after it has been out for about a week (two weeks from the Marketplace). Your first messages
-> may take a few days.
+> The agent counts the age of an update from the day it first sees it, not from the release. An update gets its first
+> message a week after that (two weeks from the Marketplace), so your first messages come a week after you publish,
+> even for updates that came out long ago.
 
 ## Step 8: Check that it works
 
@@ -396,13 +382,16 @@ This way each workflow keeps its settings, such as the error workflow, and the d
 
 | Problem | What to do |
 |---|---|
+| The setup check doesn't start: **The 'Execute: alert test' node has issues** | Select the workflow in that node: step 5, item 5. |
 | **HASS Updates 0 · Setup check** ends at **Fail: setup gaps** | Read its error message: each line names the check and how to fix it. The full list is in the node **Code: final report** (step 6). |
 | The setup check can't create a data table | Create the tables with the script or by hand: [Appendix A](#appendix-a-other-ways-to-create-the-data-tables). |
 | Notification **Not stamped in time** in Home Assistant | A workflow didn't run. In n8n, check that it's published and look at **Executions**. The notification goes away by itself once every workflow has run again. |
-| The buttons in Telegram don't respond | Check that `WEBHOOK_URL` is reachable from the internet (step 3). Then unpublish **HASS Updates 3 · Verdict buttons** and publish it again: this gives Telegram its address again, for example after a test run of that workflow or after another installation used the same bot. |
+| The buttons in Telegram don't respond | Run the setup check: **Button presses** says what holds them back. Check that **HASS Updates 3 · Verdict buttons** is published; it fetches the presses every minute. If the bot gets a webhook again and again, another installation uses the same bot: give each installation a bot of its own (step 1). With a webhook (Appendix C), check that `WEBHOOK_URL` is reachable from the internet; the workflow gives Telegram its address again within 10 minutes. |
+| The bot says a press was not applied because it arrived late | n8n was not running when you pressed, so the press may be old. Press the button again. |
+| The alert chat says **No button press handled for 60 min** | n8n could not reach Telegram for an hour. The alert names the cause; run the setup check. It comes once, and again only after the presses came through in between. |
 | An error message in the alert chat | It names the workflow and the node. Open that node in n8n; a missing credential is the most common cause. |
 | An error message names a node that starts with `HTTP GET: GitHub` and says `Bad credentials` or `401` | The GitHub token has expired. Create a new one (step 4) and paste it into the credential `GitHub PAT`. |
-| No messages at all | Check `HASS_UPDATES_CHAT_ID` and that you sent your bot a message first. |
+| No messages at all | In the first week after you publish, that is expected: see the note in step 7. Later, check `HASS_UPDATES_CHAT_ID` and that you sent your bot a message first. |
 | The setup check fails **Marketplace installs**, or an install from the Marketplace fails with `warning_not_accepted` | Accept the Marketplace warning for the user Supervisor (step 2). |
 | After an app update, the message says **Log not checked** | If your Home Assistant doesn't use HTTPS, add `HASS_UPDATES_HA_URL: http://homeassistant:8123` to **env_vars_list** (step 3) and restart the app. Otherwise check the `HA (local)` credential. |
 
@@ -540,3 +529,78 @@ columns `id`, `createdAt`, and `updatedAt` automatically.
 | 12 | `ModelError` | string |
 | 13 | `Digest` | string |
 | 14 | `Language` | string |
+
+## Appendix C: Button presses at once through a webhook
+
+By default **HASS Updates 3 · Verdict buttons** fetches your button presses from Telegram every minute, so a press acts
+within a minute and nothing of your home has to be reachable from the internet. With a webhook, Telegram delivers
+each press to n8n at once, and the answer to a press shows up as a short bubble in Telegram. For that, n8n needs a
+public address.
+
+If your internet provider gives you no public IPv4 address (CGNAT or DS-Lite), port forwarding doesn't work and you
+need a tunnel instead, which this article doesn't cover. Stay with the default then.
+
+### Make n8n reachable for Telegram
+
+You open n8n inside Home Assistant, behind your Home Assistant sign-in: the app's **Open Web UI**, or n8n in the
+sidebar. With a webhook, one thing must reach n8n from the internet: Telegram, when it delivers your button presses.
+Telegram sends them to an address that starts with `https://`, uses port **443**, **80**, **88**, or **8443**, and has
+a valid certificate, for example `https://myhome.duckdns.org:8443/`.
+
+The n8n app has a port for this, **8081**. It passes on only what webhooks and the n8n API need. The proxy below
+passes on even less: only the addresses that start with `/webhook/`.
+
+> [!WARNING]
+> Don't make the n8n editor or port 5678 reachable from the internet. Whoever signs in to n8n controls your Home
+> Assistant and can use every key the agent has.
+
+Here is the setup with Duck DNS and Nginx Proxy Manager, both apps in the app store:
+
+1. **A public name.** Install the **Duck DNS** app and follow its **Documentation** tab: create a name on
+   duckdns.org, for example `myhome`, and enter the name and your Duck DNS token in the app's configuration.
+   Start the app.
+2. **Port forwarding.** In your router, forward the public TCP port **8443** to port **443** of your Home Assistant.
+   Its address is under **Settings** > **System** > **Network**.
+3. **Nginx Proxy Manager.** Install the **Nginx Proxy Manager** app, start it, and open its web UI. Its
+   **Documentation** tab tells you how to sign in the first time.
+4. Go to **Hosts** > **Proxy Hosts** and select **Add Proxy Host**:
+   - **Details**: in **Domain Names**, enter your name, for example `myhome.duckdns.org`. Set **Scheme** to `http`,
+     **Forward Hostname / IP** to `127.0.0.1`, and **Forward Port** to `9`. Nothing answers there, and that is the
+     point: this is where everything goes that isn't a button press. Turn on **Block Common Exploits**.
+   - **Custom locations**: select **Add location**. Set **Location** to `/webhook/`, **Scheme** to `http`,
+     **Forward Hostname / IP** to the address of your Home Assistant, and **Forward Port** to `8081`.
+   - **SSL**: select **Request a new SSL Certificate** and turn on **Force SSL**. Turn on **Use a DNS Challenge**,
+     select **DuckDNS** as the provider, and in the credentials box replace `your-duckdns-token` with your Duck DNS
+     token.
+   Select **Save**.
+5. On your phone, turn off Wi-Fi and open `https://myhome.duckdns.org:8443/`. The page says **502 Bad Gateway**: the
+   address works, and only `/webhook/` gets through.
+
+> [!TIP]
+> If Nginx Proxy Manager already makes Home Assistant reachable under your name on port 443 or 8443, don't add a
+> second proxy host with the same name. Open that host instead, and under **Custom locations** add the location
+> `/webhook/` with scheme `http`, the address of your Home Assistant, and port `8081`.
+
+### Switch to the webhook
+
+1. Open the n8n app, select the **Configuration** tab, and add these lines to **env_vars_list**. Replace the address
+   with yours.
+
+   ```text
+   HASS_UPDATES_BUTTONS: webhook
+   WEBHOOK_URL: https://myhome.duckdns.org:8443/
+   N8N_PROXY_HOPS: 1
+   ```
+
+   | Setting | What to enter |
+   |---|---|
+   | `HASS_UPDATES_BUTTONS` | `webhook`. Leave it out, or enter `poll`, to fetch the presses again. |
+   | `WEBHOOK_URL` | The public address from the previous section, ending with `/`. |
+   | `N8N_PROXY_HOPS` | `1` if n8n is behind Nginx Proxy Manager or another proxy. Leave it out otherwise. |
+
+2. Select **Save**, and then restart the app.
+3. Wait a minute: **HASS Updates 3 · Verdict buttons** gives Telegram its address by itself, and gives it again within
+   10 minutes if it changes. Then run **HASS Updates 0 · Setup check** (step 6) and press **Test the buttons**.
+
+To go back, remove `HASS_UPDATES_BUTTONS` (or set it to `poll`) and restart the app: the workflow takes the address
+away from Telegram within a minute. Then remove the location `/webhook/` from the proxy host.

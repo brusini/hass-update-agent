@@ -1,7 +1,8 @@
 'use strict';
 // Code: build answer and Code: restore plan — the press is answered before anything is written. Telegram refuses a
-// query id it did not issue, and the secret token of the trigger is readable in a public export, so the answer is what
-// proves a press is real (history §8 item 86).
+// query id it did not issue, and the secret token of the webhook is made of the workflow id, so the answer is what
+// proves a webhook press is real (history §8 item 86). A press Code: sync buttons fetched came from Telegram itself; its
+// answer has mostly expired, and the run goes on (item 91).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const EN = require('../../locales/en.json');
@@ -70,15 +71,33 @@ test('the answer to Install names the install window of HASS Updates 4 · Instal
   assert.ok(code.includes(`from: '${pad(from)}:00', to: '${pad(to - 1)}:59'`), 'window of Code: build answer');
 });
 
+const restore = (answerItem, source = 'webhook') => runCode({ workflow: WF, node: 'Code: restore plan', input: [answerItem],
+  refs: { 'Code: plan decision': [planOut()], 'Code: parse press': [parsed({ _source: source })] } });
+const EXPIRED = 'Bad Request: query is too old and response timeout expired or query ID is invalid';
+
 test('Code: restore plan gives IF: row actionable and Table: write decision the plan, not the answer of Telegram', async () => {
-  const plan = planOut();
-  const { items } = await runCode({ workflow: WF, node: 'Code: restore plan', input: [{ ok: true, result: true }],
-    refs: { 'Code: plan decision': [plan] } });
-  assert.deepEqual(items, [plan]);
+  for (const source of ['webhook', 'poll']) {
+    const { items } = await restore({ ok: true, result: true }, source);
+    assert.deepEqual(items, [planOut()], source);
+  }
 });
 
-test('wiring: nothing is written before Telegram accepted the answer, and a refusal stops the run', () => {
+test('Code: restore plan: a refused answer stops a webhook press, a fetched press goes on', async () => {
+  await assert.rejects(restore({ error: EXPIRED }, 'webhook'),
+    /^Error: Telegram refused the answer to the press \(Bad Request: query is too old.*\): nothing was written\. Press the button again\.$/);
+  const { items, logs } = await restore({ error: EXPIRED }, 'poll');
+  assert.deepEqual(items, [planOut()]);
+  assert.match(logs[0], /^Answer not shown \(Bad Request: query is too old/);
+});
+
+test('a late press is answered as late, whatever its row', async () => {
+  assert.equal((await answer({ _late: true, _actionable: false })).text, 'Not applied: the press arrived late. Press it again');
+});
+
+test('wiring: nothing is written before Telegram was asked to answer, and Code: restore plan reads its answer', () => {
   const next = name => (WF.connections[name].main || []).map(o => (o || []).map(t => t.node));
+  assert.deepEqual(next('IF: press valid'), [['IF: test press'], ['Telegram: answer unknown']]);
+  assert.deepEqual(next('IF: test press'), [['Telegram: test reply'], ['Table: get row']]);
   assert.deepEqual(next('Code: plan decision'), [['Code: build answer']]);
   assert.deepEqual(next('Code: build answer'), [['Telegram: answer press']]);
   assert.deepEqual(next('Telegram: answer press'), [['Code: restore plan']]);
@@ -98,7 +117,7 @@ test('wiring: nothing is written before Telegram accepted the answer, and a refu
   assert.deepEqual(next('HTTP POST: HA core restart'), [['Code: check reboot']]);
   assert.deepEqual(next('Code: check reboot'), [['Skip: press handled']]);
   const press = WF.nodes.find(n => n.name === 'Telegram: answer press');
-  assert.equal(press.onError, undefined, 'a refused answer must stop the run before the write');
+  assert.equal(press.onError, 'continueRegularOutput', 'a refused answer reaches Code: restore plan, which stops a webhook press');
   assert.equal(press.parameters.queryId, '={{ $json.queryId }}');
   assert.equal(press.parameters.additionalFields.text, '={{ $json.text }}');
   // every path to the write goes through the answer

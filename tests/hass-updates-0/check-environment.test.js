@@ -11,7 +11,7 @@ test('a complete environment: every setting passes, and no secret is shown', asy
   assert.deepEqual(status(checks), {
     HASS_UPDATES_CHAT_ID: 'ok', HASS_UPDATES_ALERT_CHAT_ID: 'ok', TELEGRAM_UPDATES_BOT_TOKEN: 'ok',
     HASS_UPDATES_LOCALE: 'ok', HASS_UPDATES_HARDWARE_NOTE: 'ok', HASS_UPDATES_HA_URL: 'ok',
-    HASS_UPDATES_DOCS_REPO: 'ok', WEBHOOK_URL: 'ok', SUPERVISOR_TOKEN: 'ok',
+    HASS_UPDATES_DOCS_REPO: 'ok', HASS_UPDATES_BUTTONS: 'ok', WEBHOOK_URL: 'ok', SUPERVISOR_TOKEN: 'ok',
   });
   const text = JSON.stringify(checks);
   assert.equal(text.includes(TOKEN), false);
@@ -29,7 +29,7 @@ test('n8n blocks the environment: one failed check that names the setting to add
 
 test('missing or malformed required settings fail with a fix', async () => {
   const { checks } = await environment({ HASS_UPDATES_ALERT_CHAT_ID: '@alerts', TELEGRAM_UPDATES_BOT_TOKEN: 'abc',
-    WEBHOOK_URL: 'http://ha.example:8443/' });
+    HASS_UPDATES_BUTTONS: 'webhook', WEBHOOK_URL: 'http://ha.example:8443/' });
   const failed = checks.filter(c => c.status === 'fail');
   assert.deepEqual(failed.map(c => c.check), ['HASS_UPDATES_CHAT_ID', 'HASS_UPDATES_ALERT_CHAT_ID',
     'TELEGRAM_UPDATES_BOT_TOKEN', 'WEBHOOK_URL', 'SUPERVISOR_TOKEN']);
@@ -80,4 +80,49 @@ test('optional settings: a long hardware note and an unknown language warn, a ba
   assert.equal(locale.detail, 'No texts for "xx": messages in English.');
   const http = (await environment({ ...ENV, HASS_UPDATES_HA_URL: 'http://homeassistant:8123' })).checks;
   assert.equal(status(http).HASS_UPDATES_HA_URL, 'ok');
+});
+
+// How the presses reach HASS Updates 3 · Verdict buttons (history §8 item 91): poll by default, no public address.
+test('HASS_UPDATES_BUTTONS: poll by default, every minute or every N minutes, and WEBHOOK_URL is then not needed', async () => {
+  const env = { ...ENV };
+  delete env.HASS_UPDATES_BUTTONS;
+  delete env.WEBHOOK_URL;
+  const row = (checks, key) => checks.find(c => c.check === key);
+  const plain = (await environment(env)).checks;
+  assert.deepEqual(plain.filter(c => c.status !== 'ok'), []);
+  assert.equal(row(plain, 'HASS_UPDATES_BUTTONS').detail,
+    'Not set: poll. HASS Updates 3 fetches the presses from Telegram every minute; nothing has to reach n8n from the internet.');
+  assert.equal(row(plain, 'WEBHOOK_URL').detail, 'Not set: not needed, HASS_UPDATES_BUTTONS is not webhook.');
+  // an address that would fail in webhook mode is not even parsed
+  const slow = (await environment({ ...env, HASS_UPDATES_BUTTONS: ' Poll ', HASS_UPDATES_BUTTON_POLL_MINUTES: '5',
+    WEBHOOK_URL: 'http://ha.example:8123/' })).checks;
+  assert.equal(row(slow, 'HASS_UPDATES_BUTTONS').detail,
+    'poll. HASS Updates 3 fetches the presses from Telegram every 5 minutes; nothing has to reach n8n from the internet.');
+  assert.equal(row(slow, 'WEBHOOK_URL').status, 'ok');
+  assert.equal(row(slow, 'WEBHOOK_URL').detail, 'Set, but not used: HASS_UPDATES_BUTTONS is not webhook.');
+  assert.equal(row(await environment(ENV).then(r => r.checks), 'HASS_UPDATES_BUTTONS').detail,
+    'webhook. Telegram delivers each press at once to WEBHOOK_URL.');
+});
+
+test('HASS_UPDATES_BUTTONS: an unknown mode or a bad interval fails, as Code: sync buttons handles no press then', async () => {
+  const buttons = async (over) => (await environment({ ...ENV, ...over })).checks.find(c => c.check === 'HASS_UPDATES_BUTTONS');
+  const odd = await buttons({ HASS_UPDATES_BUTTONS: 'polling' });
+  assert.equal(odd.status, 'fail');
+  assert.equal(odd.detail, '"polling" is neither poll nor webhook: no button press is handled.');
+  assert.match(odd.fix, /^Set HASS_UPDATES_BUTTONS: poll or webhook, or leave it out for poll, in env_vars_list/);
+  for (const every of ['0', '61', '1.5', 'ten']) {
+    const r = await buttons({ HASS_UPDATES_BUTTONS: 'poll', HASS_UPDATES_BUTTON_POLL_MINUTES: every });
+    assert.equal(r.status, 'fail', every);
+    assert.match(r.detail, /not a whole number of minutes from 1 to 60/);
+  }
+  // in webhook mode the interval is not read
+  assert.equal((await buttons({ HASS_UPDATES_BUTTON_POLL_MINUTES: 'ten' })).status, 'ok');
+});
+
+test('HASS_UPDATES_BUTTONS: Code: sync buttons reads the same two settings with the same limits', () => {
+  const code = require('../n8n-code-harness').loadWorkflow('hass-updates-3.json').nodes
+    .find(n => n.name === 'Code: sync buttons').parameters.jsCode;
+  assert.ok(code.includes("get('HASS_UPDATES_BUTTONS')"));
+  assert.ok(code.includes("get('HASS_UPDATES_BUTTON_POLL_MINUTES')"));
+  assert.ok(code.includes('every < 1 || every > 60'));
 });

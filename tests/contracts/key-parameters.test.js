@@ -76,11 +76,44 @@ test('HASS Updates 3 · Verdict buttons → HTTP POST: HA core restart: like the
   assert.deepEqual(next(WF3, n.name), ['Code: check reboot']);
 });
 
-test('HASS Updates 3 · Verdict buttons → Trigger: button press: only presses, and no chat restriction', () => {
-  const p = node(WF3, 'Trigger: button press').parameters;
-  assert.deepEqual(p.updates, ['callback_query']);
-  // Restrict to Chat IDs drops every press (CLAUDE.md "Known, do not touch"); Code: parse press checks the chat.
-  assert.deepEqual(p.additionalFields, {});
+// History §8 item 91: presses arrive at Trigger: button webhook (HASS_UPDATES_BUTTONS webhook) or are fetched by Code:
+// sync buttons and handed one by one to Trigger: press (poll, the default). Code: parse press checks the chat.
+test('HASS Updates 3 · Verdict buttons → Trigger: button webhook: POST on a fixed path, answered at once, only with the secret', () => {
+  const n = node(WF3, 'Trigger: button webhook');
+  assert.equal(n.type, 'n8n-nodes-base.webhook');
+  const p = n.parameters;
+  assert.equal(p.httpMethod, 'POST');
+  assert.equal(p.path, 'hass-update-agent/buttons');
+  // Telegram waits for nothing: a long run (a reboot) must not make it deliver the press again.
+  assert.equal(p.responseMode || 'onReceived', 'onReceived');
+  assert.equal(p.authentication || 'none', 'none');
+  assert.equal(p.options.onlyRunIf, "={{ String($env.HASS_UPDATES_BUTTONS || '').trim().toLowerCase() === 'webhook' && "
+    + "($json.headers || {})['x-telegram-bot-api-secret-token'] === $workflow.id + '_buttons' }}");
+  assert.deepEqual(next(WF3, n.name), ['Code: check webhook press']);
+  assert.deepEqual(next(WF3, 'Code: check webhook press'), ['Code: pick locale']);
+  assert.deepEqual(next(WF3, 'Trigger: press'), ['Code: pick locale']);
+  assert.equal(node(WF3, 'Trigger: press').parameters.inputSource, 'passthrough');
+  assert.ok(!WF3.nodes.some(x => x.type === 'n8n-nodes-base.telegramTrigger'), 'no Telegram Trigger: it would set its own webhook');
+});
+
+test('HASS Updates 3 · Verdict buttons → the poll: every minute, one run of this workflow per press, an outage fails once', () => {
+  const t = node(WF3, 'Trigger: poll buttons');
+  assert.deepEqual(t.parameters.rule.interval, [{ field: 'minutes', minutesInterval: 1 }]);
+  assert.deepEqual(next(WF3, t.name), ['Code: sync buttons']);
+  assert.deepEqual(next(WF3, 'Code: sync buttons'), ['IF: buttons fault']);
+  assert.deepEqual(WF3.connections['IF: buttons fault'].main.map(o => o.map(c => c.node)),
+    [['Fail: buttons unreachable'], ['Execute: each press']]);
+  assert.equal(node(WF3, 'Fail: buttons unreachable').parameters.errorMessage, '={{ $json._fault }}');
+  const e = node(WF3, 'Execute: each press');
+  assert.deepEqual(e.parameters.workflowId, { __rl: true, value: '={{ $workflow.id }}', mode: 'id' });
+  assert.equal(e.parameters.mode, 'each');
+  // One press after the other, in the order pressed: an Install and its Cancel must not race.
+  assert.notEqual((e.parameters.options || {}).waitForSubWorkflow, false);
+  // A failed press fails its own run, which alerts through Global Error Handler; a second alert from here would repeat it.
+  assert.equal(e.onError, 'continueRegularOutput');
+  assert.equal(WF3.connections[e.name], undefined);
+  // A run every minute must not be kept: n8n keeps 10000 executions in all (CLAUDE.md, history §8 item 91).
+  assert.equal(WF3.settings.saveDataSuccessExecution, 'none');
 });
 
 test('HASS Updates 3 · Verdict buttons → Table: get row: the one row of the press, and an item when it is gone', () => {
@@ -170,14 +203,16 @@ test('the verdict schema the model gets allows exactly the values Code: validate
   assert.deepEqual([...schema.properties.risk.enum].sort(), [...list('RISKS')].sort());
 });
 
-// Every message the agent sends: the field its Code node builds, and HTML only where that node escapes for HTML.
-// Callback answers (resource callback) carry no text field of their own here.
+// Every message the agent sends: the field its Code node builds, sent as HTML, which that node escapes. Without a parse
+// mode the Telegram node of n8n sends Markdown, where one _ or * of a setting name, an error body or a status fails the
+// whole message (history §8 item 92). Callback answers (resource callback) carry no text field of their own here.
 const MESSAGES = {
-  'HASS Updates 0 · Setup check → Telegram: send report': ['={{ $json.text }}', undefined],
+  'HASS Updates 0 · Setup check → Telegram: send report': ['={{ $json.text }}', 'HTML'],
   'HASS Updates 2 · AI verdict → Telegram: send verdict': ['={{ $json._tg.text }}', 'HTML'],
-  'HASS Updates 2 · AI verdict → Telegram: webhook alert': ['={{ $json.text }}', undefined],
-  'HASS Updates 2 · AI verdict → Telegram: hardware alert': ['={{ $json.text }}', undefined],
-  'HASS Updates 3 · Verdict buttons → Telegram: press lost': ["={{ $('Code: build reply').first().json.lostText }}", undefined],
+  'HASS Updates 2 · AI verdict → Telegram: webhook alert': ['={{ $json.text }}', 'HTML'],
+  'HASS Updates 2 · AI verdict → Telegram: hardware alert': ['={{ $json.text }}', 'HTML'],
+  'HASS Updates 3 · Verdict buttons → Telegram: press lost': ["={{ $('Code: build reply').first().json.lostText }}", 'HTML'],
+  'HASS Updates 3 · Verdict buttons → Telegram: test reply': ["={{ $('Code: pick locale').first().json._i18n.strings['setup.buttons.test'].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}", 'HTML'],
   'HASS Updates 4 · Install and verify → Telegram: send result': ['={{ $json.text }}', 'HTML'],
   'HASS Updates 4 · Install and verify → Telegram: send done': ['={{ $json.text }}', 'HTML'],
   'HASS Updates 4 · Install and verify → Telegram: send reboot': ['={{ $json.text }}', 'HTML'],
@@ -200,6 +235,7 @@ test('every Telegram message sends the text its Code node built, in the parse mo
     }
   }
   assert.deepEqual(seen.sort(), Object.keys(MESSAGES).sort());
+  assert.deepEqual(Object.entries(MESSAGES).filter(([, [, mode]]) => mode !== 'HTML').map(([at]) => at), []);
   // The correction of a lost press answers the message it corrects.
   assert.equal(node(WF3, 'Telegram: press lost').parameters.additionalFields.reply_to_message_id,
     "={{ $('Code: build reply').first().json.telegramBody.message_id }}");

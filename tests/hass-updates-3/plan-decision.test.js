@@ -215,3 +215,15 @@ test('the plan carries no text: Code: build answer words the answer in the local
     assert.ok(!('label' in await plan(row(), { action })), action);
   }
 });
+
+// History §8 item 91: a press Code: sync buttons fetched after n8n had been away may be hours old.
+test('a late press is never actionable, whatever it would do; the plan says so', async () => {
+  for (const [action, Status] of [['install', 'awaiting_approval'], ['reboot', 'awaiting_reboot'], ['cancel', 'approved']]) {
+    const out = await plan(row({ Status, UpdateClass: action === 'reboot' ? 'os' : 'addon' }), { action, _late: true });
+    assert.equal(out._actionable, false, action);
+    assert.equal(out._late, true, action);
+    assert.equal(out._currentStatus, Status, action);
+  }
+  assert.equal((await plan(row())).__late, undefined);
+  assert.equal((await plan(row()))._late, false);
+});

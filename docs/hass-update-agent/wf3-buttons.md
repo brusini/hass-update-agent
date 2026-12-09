@@ -1,12 +1,14 @@
 # WF3 "HASS Updates 3 · Verdict buttons" — Buttons
 
-**Status:** September 2026 · **active** since 17.09, Telegram trigger.
+**Status:** active since 17.09; presses fetched from Telegram or delivered by webhook, as
+`HASS_UPDATES_BUTTONS` says (§2.1).
 The deployed version is the `versionId` in `workflows/hass-updates-3.json`; what changed when is in
 [`history.md`](history.md).
 **Built:** the handler of the three buttons under the verdict messages of HASS Updates 2 · AI verdict, of
 «↩️ Cancel» that it draws itself after «Install», and of «💥 Problem» under the "installed" messages, «🔄 Reboot»
 under the messages about a new OS and «🔄 Restart HA» under those about a downloaded HACS integration of HASS
-Updates 4 · Install and verify. The answers and the labels come from the
+Updates 4 · Install and verify, and of «Test the buttons» under the report of HASS Updates 0 · Setup check. The
+answers and the labels come from the
 catalogue in the language of
 `HASS_UPDATES_LOCALE` ([`locales/README.md`](../../locales/README.md)); the English ones are quoted here.
 
@@ -17,7 +19,7 @@ Related: [`architecture.md`](architecture.md) · [`wf2-evaluator.md`](wf2-evalua
 ## 1. Why a separate workflow
 
 The buttons were first planned as a second trigger inside WF2. The owner chose a separate workflow (17.09): editing and
-saving WF2 no longer restarts the Telegram Trigger, so a press cannot be lost while the evaluator is being worked on.
+saving WF2 no longer touches the way presses come in, so a press cannot be lost while the evaluator is being worked on.
 WF2 draws the buttons, WF3 handles them; the contract between them is `callback_data` (§3).
 
 ---
@@ -25,10 +27,18 @@ WF2 draws the buttons, WF3 handles them; the contract between them is `callback_
 ## 2. Flow
 
 ```text
-Trigger: button press (Telegram Trigger, credential Updates Bot, updates: callback_query)
- → Code: pick locale            (texts of the answers and the buttons, locales/README.md)
+Trigger: poll buttons (Schedule, every minute)
+ → Code: sync buttons             (poll: fetch the presses; webhook: keep the webhook registered; §2.1)
+ → IF: buttons fault ─ true → Fail: buttons unreachable   (Global Error Handler, once per outage)
+      └─ false → Execute: each press   (this workflow, one run per press, waits for it; continues on error)
+
+Trigger: button webhook (Webhook POST /webhook/hass-update-agent/buttons, no response body, Only Run If: §2.1)
+ → Code: check webhook press ─┐
+Trigger: press (Execute Workflow Trigger, passthrough) ─┤
+ → Code: pick locale ◄──────────────────────────────────┘   (texts of the answers and the buttons, locales/README.md)
  → Code: parse press
  → IF: press valid ─ false → Telegram: answer unknown → Skip: press ignored
+ → IF: test press ─ true → Telegram: test reply       («Test the buttons» of HASS Updates 0 · Setup check)
  → Table: get row                 (Always Output Data)
  → Code: plan decision
  → Code: build answer
@@ -47,7 +57,61 @@ Trigger: button press (Telegram Trigger, credential Updates Bot, updates: callba
  → Skip: press handled ◄──────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Settings: Error Workflow Global Error Handler, the time zone of n8n, execution order v1.
+Settings: Error Workflow Global Error Handler, the time zone of n8n, execution order v1, successful executions not
+saved (the schedule runs every minute; a failed run is kept).
+
+### 2.1 How the presses arrive
+
+`HASS_UPDATES_BUTTONS` in the environment of the n8n add-on chooses the way ([`history.md`](history.md) §8 item 91):
+
+| | `poll` (the default) | `webhook` |
+| --- | --- | --- |
+| Way of a press | `Code: sync buttons` fetches it with `getUpdates` and hands it to `Execute: each press` | Telegram posts it to `<WEBHOOK_URL>webhook/hass-update-agent/buttons` |
+| Delay | up to `HASS_UPDATES_BUTTON_POLL_MINUTES` (whole minutes 1–60, default 1) | none |
+| Needs | nothing reachable from the internet | `WEBHOOK_URL`, a public HTTPS address with `/webhook/` passed through to n8n |
+| Answer bubble («Approved for install …») | mostly not shown: the query of a fetched press has expired | shown |
+
+The visible result of a press is the same either way: the keyboard under the message changes (§5).
+
+**`Code: sync buttons`** runs every minute.
+
+- **poll:** on the minutes that are a multiple of the interval (counted from the epoch, so any value keeps an even
+  pace) it calls `getUpdates` (`allowed_updates: callback_query`). Telegram refuses it with 409 while the bot has a
+  webhook, so the node first removes the webhook (`deleteWebhook`, pending presses kept) and fetches again. Fetched
+  presses are confirmed (`getUpdates` with the next `offset`) **before** they are handled: a press is handled once at
+  most, even when its run ends in the host reboot it asked for. Each press becomes one item `{ update_id,
+  callback_query, _source: 'poll', _late }`.
+- **webhook:** it registers the webhook — `<WEBHOOK_URL>webhook/hass-update-agent/buttons`, secret token
+  `<workflow id>_buttons`, `allowed_updates: callback_query` — on its first run, whenever that address or secret
+  changes (another `WEBHOOK_URL`, the workflow imported with a new id), and when the check every 10 minutes
+  (`getWebhookInfo`) finds another address at Telegram. It returns no items.
+- **Late press.** A fetched press is late when the last successful fetch was longer ago than the interval plus 10
+  minutes, or when there was none: n8n was away, and the press may be hours old. `Code: plan decision` does nothing
+  with it — a reboot pressed while n8n was away must not happen hours later — and `Code: build reply` asks in the chat
+  to press again (§5).
+- **Faults.** A setting it cannot use (`HASS_UPDATES_BUTTONS` other than `poll` or `webhook`, an interval outside
+  1–60, no bot token, `WEBHOOK_URL` not `https://` in webhook mode, `$env` blocked) or a Telegram call that fails is
+  logged, and the next minute tries again. After 60 minutes without success it returns one item `{ _fault }`:
+  `Fail: buttons unreachable` fails the run with "No button press handled for <n> min: <why>. HASS Updates 0 ·
+  Setup check shows what to fix…", and Global Error Handler alerts. That alert is not repeated until a call succeeds
+  again (static data `buttons`: `lastPoll`, `faultSince`, `alerted`, `webhook`).
+- The bot token is in the address of every call; the node cuts it from everything it logs or returns.
+
+**`Execute: each press`** calls this same workflow (`={{ $workflow.id }}`), mode *each*, waiting for every run: the
+chain after `Code: parse press` reads `.first()` and handles one press per run. A manual run calls the unpublished
+version; the schedule calls the published one. It continues on error: a run that fails has its own execution and goes
+to Global Error Handler, and the next press is still handled.
+
+**`Trigger: button webhook`** (Webhook node, POST, path `hass-update-agent/buttons`, no response body) takes a request
+only when `HASS_UPDATES_BUTTONS` is `webhook` and the header `X-Telegram-Bot-Api-Secret-Token` is
+`<workflow id>_buttons` (*Only Run If*); anything else gets 200 and starts nothing. n8n lets a request through when that
+expression cannot be evaluated, so **`Code: check webhook press`** checks both again and ends the run quietly on a
+mismatch; a press that passes goes on as Telegram sent it, with `_source: 'webhook'` and `_late: false`. The secret is
+defence in depth: Telegram refuses an answer to a query id it did not issue (§5).
+
+**`Telegram: test reply`** answers «Test the buttons» (`setup:test`) with `setup.buttons.test` («HASS Updates setup
+check: your button press reached n8n.») as a reply to the report, in HTML. Nothing is read or written: the reply is the proof
+that presses arrive, in either mode.
 
 ---
 
@@ -57,15 +121,20 @@ Settings: Error Workflow Global Error Handler, the time zone of n8n, execution o
 
 - the update carries a `callback_query` with an id;
 - the chat is `HASS_UPDATES_CHAT_ID` from the n8n environment; without it the node fails (Global Error Handler)
-  rather than trust any press. The trigger has no chat restriction: *Restrict to Chat IDs* dropped every press (no
-  execution at all), apparently because it looks for the chat of a message, not of a callback query;
+  rather than trust any press. (The Telegram Trigger this workflow had until item 91 could not restrict the chat:
+  *Restrict to Chat IDs* dropped every press, apparently because it looks for the chat of a message, not of a
+  callback query);
 - `data` matches `^<row id>:(install|skip|snooze7)$`, as written by `Telegram: send verdict` in WF2,
   `<row id>:problem`, as written by `Telegram: send done` in WF4, `<row id>:reboot`, as written by
-  `Telegram: send reboot` in WF4, or `<row id>:cancel`, as drawn by `Code: build reply` here (§5).
+  `Telegram: send reboot` in WF4, or `<row id>:cancel`, as drawn by `Code: build reply` here (§5); or it is
+  `setup:test`, written by `Telegram: send report` of HASS Updates 0 · Setup check: action `test`, which
+  `IF: test press` sends to `Telegram: test reply` (§2.1).
 
-Anything else goes to `Telegram: answer unknown` (`toast.unknown`, «Button not recognised», read from
-`Code: pick locale` in the node's expression): the press is answered so the client stops
-its spinner, and nothing is read or written.
+It passes `_source` (`poll` or `webhook`) and `_late` on; a press without `_source` counts as a webhook press, the
+stricter of the two (§5). Anything else goes to `Telegram: answer unknown` (`toast.unknown`, «Button not recognised»,
+read from `Code: pick locale` in the node's expression): the press is answered so the client stops its spinner, and
+nothing is read or written. The node continues on error: a fetched press whose query has expired is still ignored
+quietly.
 
 ---
 
@@ -121,27 +190,37 @@ Filter: `id` **and** `Status` equal to the status just read — compare-and-set
 - the row is gone or in another status — WF1 closed it (`superseded`, `resolved_externally`, `skipped_externally`, `gone`), or an earlier
   press already decided it: `toast.stale` with the status;
 - the status changed between the read and the write, so the update matched no row (the empty item of *Always Output
-  Data*). The answer has said the press worked by then, so `Telegram: press lost` corrects it in the chat (§5).
+  Data*). The answer has said the press worked by then, so `Telegram: press lost` corrects it in the chat (§5);
+- the press is late (§2.1): nothing is written, the answer is `toast.late` («Not applied: the press arrived late.
+  Press it again»), and `Telegram: press lost` says the same in the chat, since the answer of a fetched press is
+  mostly not shown.
 
 ---
 
 ## 5. Reply
 
 - **`Telegram: answer press`** — `answerCallbackQuery` with the text from `Code: build answer` (at most 200 characters),
-  **before anything is written**. Telegram refuses a query id it did not issue, so this is what proves a press is real:
-  the secret token of the Telegram Trigger is the workflow id and the node id, both in the export, and whoever knows
-  the host and the chat id could post a press to the webhook. A refusal fails the run (Global Error Handler) before
-  `Table: write decision`. A press Telegram delivers too late fails the same way: nothing is written, the buttons
-  stay, and the owner presses again. `Code: restore plan` then puts the plan back on the item, for
-  `IF: row actionable` and `Table: write decision`. The answer says what the press is about to do: if the status changes
-  between the read and the write, the write matches nothing and the answer turns out wrong.
+  **before anything is written**; it continues on error. `Code: restore plan` reads the answer:
+  - a **webhook press** whose answer Telegram refuses fails the run (Global Error Handler) before
+    `Table: write decision`. Telegram refuses a query id it did not issue, so this is what proves a press posted to the
+    webhook is real: the secret token `<workflow id>_buttons` can be derived from the export, and whoever knows it,
+    the host and the chat id could post a press. A press Telegram delivers too late fails the same way: nothing is
+    written, the buttons stay, and the owner presses again;
+  - a **fetched press** came from Telegram itself, and its query has mostly expired by the time it is fetched: the
+    refusal is logged and the run goes on.
+
+  `Code: restore plan` then puts the plan back on the item, for `IF: row actionable` and `Table: write decision`. The
+  answer says what the press is about to do: if the status changes between the read and the write, the write matches
+  nothing and the answer turns out wrong.
 - **`Table: reread row`** — after the write, the status the row has now. `Code: build reply` draws the keyboard from it,
   and on the path without a write from the status the press read: a second press of the same button, or a press that
   lost to WF4, does not take away a button that still counts.
 - **`IF: press lost`, `Telegram: press lost`** — a write that matched nothing and a row that did not end up where the
-  press wanted it: a reply to the message, `alert.press_lost` with the button, the name and the status. Cancel losing to
+  press wanted it: a reply to the message (HTML, the text escaped), `alert.press_lost` with the button, the name and the status. Cancel losing to
   `Table: mark installing` of WF4 says `installing` right after the answer "cancelled"; a double tap, whose second press
-  loses to the first, says nothing.
+  loses to the first, says nothing. A late press (§2.1) gets `alert.press_late` («“Install” for <name> <version> was
+  not applied: n8n had not fetched button presses for a while, so the press may be old. Press it again if it still
+  applies.»), and its keyboard stays as the status is.
 - **`HTTP POST: Telegram remove buttons`** — Bot API `editMessageReplyMarkup` with the keyboard `Code: build reply`
   decided on (the node keeps its name from the time it only removed them):
 
@@ -182,16 +261,26 @@ The answer goes first also because Telegram expects it within seconds.
 
 - `TELEGRAM_UPDATES_BOT_TOKEN` (token of `Updates Bot`) and `HASS_UPDATES_CHAT_ID` (the owner's chat) in the
   environment of the n8n add-on.
-- Publishing registers the Telegram webhook of `Updates Bot`; a bot has exactly one webhook, so no other workflow may
-  use a Telegram Trigger with this credential.
-- Presses made while the workflow was not receiving them are not redelivered: their buttons stay until pressed again.
+- `HASS_UPDATES_BUTTONS`: `poll` (default) or `webhook`; `HASS_UPDATES_BUTTON_POLL_MINUTES`: the interval of `poll`,
+  whole minutes 1–60 (default 1); `WEBHOOK_URL`: the public address, needed only for `webhook`. HASS Updates 0 ·
+  Setup check checks all three.
+- **One bot per installation.** A bot has either one webhook or one `getUpdates` reader: two installations on one bot
+  take each other's presses (poll removes the webhook of the other; webhook sets its own again within 10 minutes). No
+  other workflow may read the updates of `Updates Bot` (a Telegram Trigger with this credential included).
+- Presses made while n8n was away: Telegram keeps them for 24 hours. In `poll` they are fetched late and not applied
+  (§2.1); in `webhook` Telegram retries the delivery for a while, and a press that arrives after its query expired
+  is not applied either (§5). Either way the buttons stay until pressed again.
+- Switching the mode needs a restart of the add-on (the environment) and nothing else: within a minute
+  `Code: sync buttons` removes the webhook (`poll`) or sets it (`webhook`).
 
 ---
 
 ## 7. Tests
 
-- **Local:** `tests/hass-updates-3/` — `Code: parse press`, `Code: plan decision`, `Code: build answer`, `Code: restore plan`, `Code: build reply`, `Code: check reboot`; the
-  press fixture follows the verdict message of WF2 live run 3037. `Code: pick locale`: `tests/contracts/locales.test.js`.
+- **Local:** `tests/hass-updates-3/` — `Code: sync buttons` (both modes, faults, late presses, the confirmation
+  before handling), `Code: check webhook press`, `Code: parse press`, `Code: plan decision`, `Code: build answer`,
+  `Code: restore plan`, `Code: build reply`, `Code: check reboot`, and the flow from each trigger; the press fixture
+  follows the verdict message of WF2 live run 3037. `Code: pick locale`: `tests/contracts/locales.test.js`.
 - **Mock run 3756** (25.09): «💥 Problem» on a `done` row — planned `VerifyResult = problem`, `DecisionBy`
   kept, answer «Problem after the install noted: Plex Media Server Update 4.1.1».
 - **Mock runs** (every Telegram and Data Table node pinned): 3039 (`install` written), 3040 (row `superseded`, no
@@ -218,5 +307,13 @@ The answer goes first also because Telegram expects it within seconds.
   (invalid config) → the run fails with the message to restart by hand; 11462 — «🔄 Reboot» on an OS row still goes to
   the host reboot; 11463 — a late Skip on a HACS `awaiting_reboot` row → «No longer relevant», «🔄 Restart HA» drawn
   again.
+- **Mock runs of 04.12** (item 91, the press triggers; Telegram, the table and HA pinned, `HASS_UPDATES_BUTTONS` not
+  set, so `poll`): 16340 — `install` fetched in time → `approved`, «Approved for install…», keyboard «↩️ Cancel»;
+  16341 — the same press late, its answer refused → nothing written, `toast.late`, `alert.press_late`, the three
+  verdict buttons stay; 16342 — `setup:test` → `Telegram: test reply`, no table read; 16343 — a press posted to
+  `Trigger: button webhook` with the right secret → ended in `Code: check webhook press` (mode `poll`); 16344 —
+  `Trigger: poll buttons` with `Code: sync buttons` pinned to a press from a foreign chat → `Execute: each press` ran the
+  unpublished version, `Telegram: answer unknown` got Telegram's refusal of the made-up query and continued; 16346 —
+  `Code: sync buttons` pinned to a fault → `Fail: buttons unreachable`.
 - Not verified live: a press on a row that is no longer current, a write that matches no row, `cancel`, a press on a
-  class installed by hand, «🔄 Reboot», «🔄 Restart HA».
+  class installed by hand, «🔄 Reboot», «🔄 Restart HA», a fetched press, the webhook this workflow registers.

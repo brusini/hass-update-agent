@@ -53,8 +53,20 @@ function row(over = {}) {
 
 /** Output of Code: parse press for a valid press. */
 const parsed = (over = {}) => ({
-  _valid: true, _problem: null, queryId: '1000000000000000002', chatId: '100000001', messageId: 14,
-  rowId: 2925, action: 'install', ...over,
+  _valid: true, _problem: null, _source: 'webhook', _late: false, queryId: '1000000000000000002', chatId: '100000001',
+  messageId: 14, rowId: 2925, action: 'install', ...over,
 });
 
-module.exports = { WF, NOW, ENV, press, row, parsed };
+// The secret token Code: sync buttons registers with Telegram, and Trigger: button webhook expects.
+const SECRET = `${WF.id}_buttons`;
+/** What Trigger: button webhook passes on for a press Telegram delivers (Webhook node 2.2). */
+const delivered = (update = press(), secret = SECRET) => ({
+  headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': secret },
+  params: {}, query: {}, body: update,
+  webhookUrl: 'https://ha.example:8443/webhook/hass-update-agent/buttons', executionMode: 'production',
+});
+/** What Execute: each press hands to Trigger: press: a press Code: sync buttons fetched. */
+const fetched = (update = press(), late = false) => ({ update_id: update.update_id, callback_query: update.callback_query,
+  _source: 'poll', _late: late });
+
+module.exports = { WF, NOW, ENV, SECRET, press, row, parsed, delivered, fetched };

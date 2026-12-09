@@ -85,7 +85,7 @@ in Telegram.
 | --- | --- | --- | --- |
 | Poller | HASS Updates 1 · Poll HA | `Trigger: daily poll`, daily 21:00 (08:00 until 18.09) | built, active; heartbeat into HA (§10) |
 | Evaluator — evaluation branch | HASS Updates 2 · AI verdict | `Trigger: daily evaluate`, daily 21:30 (08:30 until 22.09) | built: Telegram, verdict log `HassVerdicts`, verdict write-back into `HassUpdates`; **active** since 17.09 |
-| Buttons | HASS Updates 3 · Verdict buttons | `Trigger: button press`, Telegram Trigger | built and published 17.09 |
+| Buttons | HASS Updates 3 · Verdict buttons | `Trigger: poll buttons`, every minute, fetches the presses (`HASS_UPDATES_BUTTONS: poll`, the default) or keeps the webhook of `Trigger: button webhook` registered (`webhook`); `Trigger: press` handles one press | built and published 17.09; poll or webhook since item 91 ([`wf3-buttons.md`](wf3-buttons.md) §2.1) |
 | Installer + Verifier | HASS Updates 4 · Install and verify | `Trigger: every 20 min`; installs 10:00–19:59 | built 22.09 for add-ons, core added 30.09, os 05.11, hacs 12.11 (§8); **active** since 22.09 |
 | Verdict audit | HASS Updates 5 · Monthly audit | `Trigger: monthly audit`, 1st of the month 22:00; a manual run uses the same trigger | built 27.09 (§12), **active** since 29.09; reads `HassVerdicts` and `HassUpdates`, writes only `HassAudits` and a Telegram digest |
 
@@ -467,11 +467,13 @@ language of `HASS_UPDATES_LOCALE` ([`locales/README.md`](../../locales/README.md
   `VerifyResult = problem` on the `done` row (§5, §12).
 - Operation *Send a text message*: the execution is not kept open.
 - A row can be closed by WF1 (`superseded`, `resolved_externally`, `skipped_externally`, `gone`) while its message
-  still shows buttons. WF3 answers the press first, so a query id Telegram did not issue stops the run before any write
-  ([`wf3-buttons.md`](wf3-buttons.md) §5), then writes compare-and-set from the status it read (`awaiting_approval` /
+  still shows buttons. WF3 answers the press first, so a query id Telegram did not issue stops a press posted to its
+  webhook before any write ([`wf3-buttons.md`](wf3-buttons.md) §5), then writes compare-and-set from the status it read (`awaiting_approval` /
   `waiting`, `done` for «💥»); if the row has moved on, it removes the buttons instead of acting.
-- Button presses are handled by HASS Updates 3 · Verdict buttons ([`wf3-buttons.md`](wf3-buttons.md)); the answer comes as a popup and
-  the buttons are removed, the message text stays.
+- Button presses are handled by HASS Updates 3 · Verdict buttons ([`wf3-buttons.md`](wf3-buttons.md)): it fetches them from
+  Telegram every minute (`poll`, the default; nothing has to reach n8n from the internet) or Telegram delivers them to
+  its webhook (`webhook`, with a public `WEBHOOK_URL`). The keyboard under the message changes, the message text stays;
+  the answer comes as a popup for a webhook press, while the query of a fetched press has mostly expired.
 - Error alerts come from Global Error Handler, whose Telegram node may use a bot of its own. HASS Updates 0 · Setup check
   sends a test alert through it (`Execute: alert test` → its `Trigger: alert test`), so the check covers its node,
   credential and chat.
@@ -495,7 +497,7 @@ language of `HASS_UPDATES_LOCALE` ([`locales/README.md`](../../locales/README.md
 | Error Workflow | Global Error Handler: assigned to WF1–WF5 |
 | Time zone | the time zone of n8n (`GENERIC_TIMEZONE`): schedules, the install window and `$now` follow it; no workflow pins its own (until 22.10 WF1–WF5 pinned one) |
 | Heartbeat | WF1 writes `input_datetime.hass_updates_last_poll` (survives restarts) and `sensor.hass_updates_poller` (REST API state with the run counters, lost on an HA restart until the next run). WF2 writes `input_datetime.hass_updates_last_evaluate` at the start of every run, WF4 `input_datetime.hass_updates_last_install_check` every 20 minutes. The three helpers come from the package `ha/packages/hass_update_agent.yaml` (below) |
-| Buttons liveness | WF3 has no schedule; WF2 reads Telegram `getWebhookInfo` of the updates bot every run and alerts into the error group when no webhook is registered, when it does not start with `WEBHOOK_URL` + `webhook/`, or when a delivery failed within 24 hours and presses are still waiting (since 26.09) |
+| Buttons liveness | WF3 runs every minute; after 60 minutes without reaching Telegram it fails once (`Fail: buttons unreachable`, Global Error Handler), and again only after it got through. WF2 reads Telegram `getWebhookInfo` of the updates bot every run and alerts into the error group: in `poll` when the bot has a webhook or presses wait at Telegram; in `webhook` when no webhook is registered, when it is not `<WEBHOOK_URL>webhook/hass-update-agent/buttons`, or when a delivery failed within 24 hours and presses are still waiting (since 26.09; both modes since item 91) |
 | Silence alert | HA automation "HASS updates workflows are silent" (package, below): hourly; WF1 or WF2 silent for more than 26 hours, WF4 for more than 1 hour; a notification in HA, gone once all three ran again, and optionally a push through a notify action. Until 26.09 "HASS updates poller is silent" watched WF1 only |
 
 **GitHub PAT expiry is loud** (since 26.09; [`history.md`](history.md) §8 item 47). The token is

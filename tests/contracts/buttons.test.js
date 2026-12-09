@@ -134,7 +134,7 @@ test('every message of the updates bot goes to the chat HASS Updates 3 accepts p
       checked++;
     }
   }
-  assert.equal(checked, 8);   // setup report, send verdict, hardware alert, press lost, send result, send done, send reboot, audit digest
+  assert.equal(checked, 9);   // setup report, send verdict, hardware alert, press lost, test reply, send result, send done, send reboot, audit digest
 });
 
 test('the webhook alert of HASS Updates 2 goes where the Global Error Handler sends, and the setup check tests that very node', () => {
@@ -155,16 +155,20 @@ test('the webhook alert of HASS Updates 2 goes where the Global Error Handler se
 
 // The button under the report of HASS Updates 0 · Setup check tests that presses arrive: HASS Updates 3 knows no such
 // action, answers it with the toast for unknown buttons and writes nothing (history §8 item 86 (9)).
-test('the test button of the setup check is answered by HASS Updates 3 as unknown, without a write', async () => {
+// History §8 item 91: a fetched press seldom shows a toast, so the test is answered in the chat, in both modes.
+test('the test button of the setup check is answered by HASS Updates 3 in the chat, without a row', async () => {
   const [b] = buttons(node(WF0, 'Telegram: send report'));
   assert.equal(b.additionalFields.callback_data, 'setup:test');
   const out = await parse(b.additionalFields.callback_data);
-  assert.equal(out._valid, false);
-  assert.match(out._problem, /^unknown button data/);
-  assert.equal(out.queryId != null, true, 'the press is still answered');
+  assert.equal(out._valid, true);
+  assert.equal(out.action, 'test');
+  assert.equal(out.rowId, null);
   const next = n => WF3.connections[n].main.map(o => (o || []).map(t => t.node));
-  assert.deepEqual(next('IF: press valid')[1], ['Telegram: answer unknown']);
-  assert.deepEqual(next('Telegram: answer unknown'), [['Skip: press ignored']]);
+  assert.deepEqual(next('IF: press valid')[0], ['IF: test press']);
+  assert.deepEqual(next('IF: test press'), [['Telegram: test reply'], ['Table: get row']]);
+  const reply = node(WF3, 'Telegram: test reply');
+  assert.equal(reply.parameters.chatId, OWNER);
+  assert.equal(reply.parameters.additionalFields.reply_to_message_id, '={{ $json.messageId }}');
 });
 
 test('no chat id is written into the workflows of the update agent and the error handler', () => {

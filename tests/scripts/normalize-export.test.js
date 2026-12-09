@@ -79,14 +79,26 @@ test('--public keeps what a deployer needs: credential names, the node ids, the 
   const { out } = run(live(), '--public');
   assert.equal(out.versionId, '36b40691-4010-404f-a12d-90c171e2b751');
   assert.deepEqual(out.nodes.map(x => x.id), ['node-1', 'node-2', 'node-3', 'node-4']);
-  // the guide creates one Telegram credential, whatever an instance calls its second bot
-  assert.deepEqual(out.nodes[0].credentials, { telegramApi: { name: 'Updates Bot' } });
-  assert.deepEqual(out.nodes[1].credentials, { telegramApi: { name: 'Updates Bot' } });
-  assert.deepEqual(out.nodes[2].credentials, { httpBearerAuth: { name: 'GitHub PAT' } });
+  // the guide creates one Telegram credential, whatever an instance calls its second bot; a null id lets the import
+  // of n8n bind each credential by its name (a missing id makes it drop the credential)
+  assert.deepEqual(out.nodes[0].credentials, { telegramApi: { id: null, name: 'Updates Bot' } });
+  assert.deepEqual(out.nodes[1].credentials, { telegramApi: { id: null, name: 'Updates Bot' } });
+  assert.deepEqual(out.nodes[2].credentials, { httpBearerAuth: { id: null, name: 'GitHub PAT' } });
   // the deployer selects the workflow in the node (step 5 of the guide); the name says which
   assert.deepEqual(out.nodes[3].parameters.workflowId, { __rl: true, value: '', mode: 'list', cachedResultName: 'Global Error Handler' });
   assert.equal(out.nodes[3].onError, 'continueRegularOutput');
   assert.deepEqual(out.connections, live().connections);
+});
+
+// HASS Updates 3 hands each fetched press to itself: the expression names no instance (history §8 item 91).
+test('--public keeps a workflow target given as an expression', () => {
+  const raw = live();
+  const self = { __rl: true, value: '={{ $workflow.id }}', mode: 'id' };
+  raw.nodes.push({ id: 'node-5', name: 'Execute: each press', type: 'n8n-nodes-base.executeWorkflow', typeVersion: 1.3,
+    position: [896, 0], parameters: { workflowId: self, mode: 'each', options: { waitForSubWorkflow: true } } });
+  const { out } = run(raw, '--public');
+  assert.deepEqual(out.nodes[4].parameters.workflowId, self);
+  assert.equal(out.nodes[3].parameters.workflowId.value, '');
 });
 
 test('--check --public compares the live workflow with the public file: the ids of the instance are no drift', () => {

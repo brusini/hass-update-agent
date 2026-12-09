@@ -52,6 +52,7 @@
   "toast.stale_race": "No longer relevant: the status changed during the press",
   "toast.stale": "No longer relevant: status {status}",
   "toast.unknown": "Button not recognised",
+  "toast.late": "Not applied: the press arrived late. Press it again",
 
   "alert.webhook.head": "HASS Updates: update buttons may not reach n8n.",
   "alert.webhook.pending": "Presses not delivered: {count}.",
@@ -61,10 +62,12 @@
   "alert.hardware.no_note": "Hardware note: not set.",
   "alert.hardware.check": "If a part the Supervisor cannot see changed too, update HASS_UPDATES_HARDWARE_NOTE in the configuration of the n8n add-on and restart it.",
   "alert.press_lost": "{button} did not go through: the status of {what} changed at the same moment and is now {status}.",
+  "alert.press_late": "{button} for {what} was not applied: n8n had not fetched button presses for a while, so the press may be old. Press it again if it still applies.",
   "setup.report.head": "HASS Updates setup check: {passed} of {total} checks passed.",
   "setup.report.ok": "Everything is ready.",
   "setup.report.gaps": "{count} checks failed; the run in n8n shows what to fix:",
   "setup.alert.test": "HASS Updates setup check: alerts reach this chat.",
+  "setup.buttons.test": "HASS Updates setup check: your button press reached n8n.",
 
   "result.installing": "Installing {name}: {from} → {to}",
   "result.core_restart": "Home Assistant will restart. A {icon} follows after the check; if it has not arrived within 2 hours, check HA.",

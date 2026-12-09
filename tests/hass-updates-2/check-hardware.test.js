@@ -139,3 +139,14 @@ test('the alert in another locale', { skip: !OTHER && 'en is the only locale fil
     + '+ USB 10c4:ea60 Silicon Labs CP2102N USB to UART Bridge Controller\n'
     + `${strings['alert.hardware.note'].replace('{note}', NOTE)}\n${strings['alert.hardware.check']}`);
 });
+
+// Telegram: hardware alert sends HTML (history §8 item 92). As Markdown, the _ of HASS_UPDATES_HARDWARE_NOTE in the
+// last line made Telegram refuse every alert. The note and the part names are escaped.
+test('the alert is escaped for HTML: the note may hold < and &', async () => {
+  const { items } = await check(await recorded(),
+    { 'HTTP GET: Supervisor hardware info': supHardware({ devices: [...DEVICES, CP2102] }) },
+    { env: { HASS_UPDATES_HARDWARE_NOTE: 'UPS <HAT> & fan' } });
+  assert.match(items[0].text, /UPS &lt;HAT&gt; &amp; fan/);
+  assert.ok(items[0].text.endsWith(CHECK));
+  assert.doesNotMatch(items[0].text, /<|&(?!amp;|lt;|gt;)/);
+});

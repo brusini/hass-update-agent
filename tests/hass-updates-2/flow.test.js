@@ -13,7 +13,7 @@ function start({ hardware = supHardware(), staticData = {}, over = {} } = {}) {
   const pins = {
     'Trigger: daily evaluate': [{}],
     'HTTP POST: HA evaluator timestamp': [{ state: 'stamped' }],
-    'HTTP GET: Telegram webhook info': [{ ok: true, result: { url: '', pending_update_count: 0 } }],
+    'HTTP GET: Telegram webhook info': [{ ok: true, result: { url: '', pending_update_count: 2 } }],
     'Telegram: webhook alert': [{ ok: true }],
     'HTTP GET: GitHub rate limit': [{ resources: { core: { limit: 5000, remaining: 4999, reset: 0 } } }],
     'HTTP GET: HA config': [{ version: '2026.10.4', components: [] }],
@@ -35,7 +35,7 @@ test('the liveness and the hardware branches run before the rows are read', asyn
   assert.ok(at('HTTP POST: HA evaluator timestamp') < at('HTTP GET: GitHub rate limit'));
   assert.ok(at('Code: check webhook') < at('HTTP GET: GitHub rate limit'));
   assert.ok(at('Code: check hardware') < at('Table: get all'));
-  // No webhook registered: the alert goes out.
+  // Presses wait at Telegram (poll, the default): the alert goes out.
   assert.ok(r.ran('Telegram: webhook alert'));
   assert.equal(r.failed, null);
 });

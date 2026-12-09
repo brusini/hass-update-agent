@@ -37,8 +37,8 @@ function evaluate(value, json, run) {
     const items = run.output(name);
     return { first: () => items[0], last: () => items[items.length - 1], all: () => items, item: items[0] };
   };
-  const js = (code) => new Function('$json', '$', '$env', '$execution', `return (${code});`)(json, $, run.env,
-    { id: 'test-execution', mode: 'test' });
+  const js = (code) => new Function('$json', '$', '$env', '$execution', '$workflow', `return (${code});`)(json, $,
+    run.env, { id: 'test-execution', mode: 'test' }, run.workflow);
   const whole = /^=\{\{([\s\S]*)\}\}$/.exec(value.trim());
   if (whole && !whole[1].includes('{{')) return js(whole[1]);
   return value.slice(1).replace(/\{\{([\s\S]*?)\}\}/g, (_, code) => String(js(code)));
@@ -94,6 +94,7 @@ async function runFlow({ workflow, start, input = [{}], pins = {}, before = {}, 
   let failed = null;
   const run = {
     env,
+    workflow: { id: workflow.id, name: workflow.name, active: Boolean(workflow.active) },
     output: (name) => {
       if (!outputs.has(name)) throw new Error(`Referenced node "${name}" has no data`);
       return outputs.get(name);

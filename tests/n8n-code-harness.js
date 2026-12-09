@@ -6,6 +6,7 @@
 //   $input.all() / first() / last() / item      $json (per-item mode)
 //   $('<node>').item / first() / last() / all()  $('<node>').params (node parameters from the workflow)
 //   $execution.id / mode / customData            console.log (captured)
+//   $workflow.id / name / active (from the export)
 //   $getWorkflowStaticData('global')             $env
 //   $runIndex (the node's run number, 0-based)
 //   this.helpers.httpRequest(options) — answered by the `http` option, a function of the options
@@ -144,7 +145,7 @@ async function runCode({
     },
   };
   const fn = vm.runInContext('(function ($input, $json, $, $execution, console, Date, $getWorkflowStaticData, $env, ' +
-    `$runIndex, $now) {\nreturn (async () => {\n${code}\n})();\n})`, vm.createContext({ ...SANDBOX_GLOBALS, helpers }));
+    `$runIndex, $now, $workflow) {\nreturn (async () => {\n${code}\n})();\n})`, vm.createContext({ ...SANDBOX_GLOBALS, helpers }));
   const $now = nowIn(now, timezone);
   const $execution = {
     mode: 'test',
@@ -155,6 +156,7 @@ async function runCode({
       getAll: () => ({ ...customData }),
     },
   };
+  const $workflow = { id: workflow.id, name: workflow.name, active: Boolean(workflow.active) };
   const $getWorkflowStaticData = (type) => {
     if (type !== 'global') throw new Error(`Static data type not emulated: ${type}`);
     return staticData;
@@ -172,7 +174,7 @@ async function runCode({
     };
     const json = index === null ? (inputItems[0] || {}).json : inputItems[index].json;
     return fn($input, json, nodeAccessor(workflow, refs, index), $execution, con, DateCtor, $getWorkflowStaticData, env,
-      runIndex, $now);
+      runIndex, $now, $workflow);
   };
 
   let out = [];

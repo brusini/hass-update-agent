@@ -9,6 +9,8 @@ const { WF } = require('./fixtures');
 
 const COVERED = {
   'Code: pick locale': '../contracts/locales.test.js',
+  'Code: check webhook press': 'check-webhook-press.test.js',
+  'Code: sync buttons': 'sync-buttons.test.js',
   'Code: parse press': 'parse-press.test.js',
   'Code: plan decision': 'plan-decision.test.js',
   'Code: build answer': 'build-answer.test.js',

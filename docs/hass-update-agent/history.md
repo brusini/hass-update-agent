@@ -774,6 +774,54 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     the device model; the probe before the acceptance answered `warning_not_accepted`, after it `already installed`;
     mock run 16143 of WF0 (`Marketplace installs` ✓, the probe live, everything else pinned).
 
+91. **Button presses without a public address.** `closed` · 04.12.2026 — fixed: HASS Updates 3 fetches the presses
+    from Telegram (`poll`, the default) or takes them by webhook (`webhook`), as `HASS_UPDATES_BUTTONS` says.
+    Context: a press reached WF3 only through the webhook of its Telegram Trigger, so every installation needed a public
+    HTTPS address, port forwarding, a certificate and a proxy that passes only `/webhook/` (item 86 (1)). An
+    installation behind a carrier NAT, or without a router of its own, cannot get one. The secret token of the Telegram Trigger was the workflow id and the node id,
+    both in the export (item 86 (2)).
+    Decision (owner, by form): one WF3 for both ways. `Trigger: poll buttons` runs every minute; `Code: sync buttons`
+    fetches the presses with `getUpdates` every `HASS_UPDATES_BUTTON_POLL_MINUTES` (whole minutes 1–60, default 1),
+    confirms them before they are handled (a press is handled once at most, even one that reboots the host), removes a
+    webhook it finds (Telegram answers `getUpdates` with 409 while there is one), and hands each press to
+    `Execute: each press`, which runs this workflow from `Trigger: press`. With `webhook` it registers
+    `<WEBHOOK_URL>webhook/hass-update-agent/buttons` with the secret token `<workflow id>_buttons` itself and checks it
+    every 10 minutes; `Trigger: button webhook` (a Webhook node, *Only Run If* mode and secret) and `Code: check
+    webhook press` replace the Telegram Trigger. A fetched press is late when no fetch succeeded for the interval plus
+    10 minutes: nothing is written (`toast.late`, `alert.press_late`), so a reboot pressed while n8n was away does
+    not happen hours later. After 60 minutes without Telegram `Fail: buttons unreachable` alerts once, and again only
+    after a success. Successful executions of WF3 are not saved. The setup check reads both settings, checks
+    `WEBHOOK_URL` and the public address only for `webhook`, judges **Button presses** by the mode (a webhook or
+    waiting presses hold `poll` back), and its «Test the buttons» press is answered in the chat
+    (`setup.buttons.test`): 28 checks. WF2 `Code: check webhook` alerts in either mode (in `poll` on a webhook or
+    on waiting presses). The answer bubble of a fetched press is mostly not shown, its query having expired: the
+    keyboard under the message shows the result, and a webhook press still stops when Telegram refuses its answer
+    (`Code: restore plan`). The guide makes the webhook an appendix ([`deploy.md`](deploy.md) Appendix C).
+    Not chosen: polling in a workflow of its own (two workflows to publish and to keep in step for one setting); a
+    heartbeat helper or a toast duplicating the reply of «Test the buttons» (the reply in the chat is the proof);
+    keeping the Telegram Trigger next to the poll (n8n registers its webhook on publishing, which stops `getUpdates`).
+    Evidence: the local tests of `Code: sync buttons` and `Code: check webhook press` and the flow from each trigger;
+    WF3 mock runs 16340 (install), 16341 (late press), 16342 (button test), 16343 (webhook press in `poll`), 16344
+    (poll chain into a run of the unpublished version), 16346 (fault).
+92. **Telegram messages as HTML.** `closed` · 07.12.2026 — fixed: every message the agent sends names its parse mode,
+    HTML, and escapes its text.
+    Context: the Telegram node sends `parse_mode: Markdown` (the legacy one) when the node sets none, and one unpaired
+    `_` or `*` in the text makes Telegram refuse the message with `can't parse entities`. The verdicts, the digest and
+    Global Error Handler set HTML; five messages set nothing: WF0 `Telegram: send report`, WF2 `Telegram: hardware
+    alert` and `Telegram: webhook alert`, WF3 `Telegram: press lost` and `Telegram: test reply`. On a new instance the
+    setup check failed so: the report quoted the JSON body of a GitHub 404 (`documentation_url`), Telegram refused it,
+    and the check went red at **Message to HASS_UPDATES_CHAT_ID** as well. The two WF2 alerts continue on an error, so
+    a hardware note, a setting or an address with `_` would have lost its alert without a trace.
+    Decision (owner, by form): the five nodes send HTML, the Code node that builds each text escapes `&`, `<` and `>`
+    (`Telegram: test reply` does it in its expression), and `tests/contracts/key-parameters.test.js` requires HTML of
+    every message. The 404 of the audit documents now says what it means, that the token sees no
+    `docs/hass-update-agent` in that repository, instead of quoting the body, and its fix names the setting without
+    the `<owner>/<name>` placeholder, which the error view of n8n strips as a tag.
+    Not chosen: escaping Markdown in the code (the other messages are HTML already, and legacy Markdown has no escape
+    for every character).
+    Evidence: the setup check of the new instance (`Bad Request: can't parse entities`, byte offset 263); the local
+    tests send `<`, `&`, `_` and `*` through each Code node.
+
 ---
 
 ## 9. Changelog
@@ -846,3 +894,5 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 13.11.2026 | WF0, WF2–WF5 | WF4 installs an approved HACS row before the other classes; under a core verdict WF2 names the HACS updates still waiting (`card.hacs_pending`, so `Code: pick locale` changes in WF0 and WF2–WF5) (§8 item 88; mock runs 11685, 11688) | WF0 — (run by hand; `57d06f86`), WF2 `35085fc0`, WF3 `7ec87e12`, WF4 `fbb0a865`, WF5 `edc2acba` |
 | 18.11.2026 | WF4 | The log check reads the journal time with its offset, which the Supervisor writes since the end of October; from 30.10 every log check had said `log: unparsed` (§8 item 89; mock run 12762) | `5a9802e8` |
 | 03.12.2026 | WF0–WF5 | HACS became the Marketplace in HA 2026.11: WF1 classifies the update entities of `marketplace` as `hacs`; WF0 checks that the Marketplace installs for the user Supervisor (`Code: probe marketplace`, 27 checks); the HACS texts of `Code: pick locale` name the Marketplace (WF0, WF2–WF5). Upgrade: accept the Marketplace warning for Supervisor ([`deploy.md`](deploy.md) step 2) (§8 item 90; mock run 16143) | WF0 — (run by hand; `40a66959`), WF1 `4f387486`, WF2 `37382d7d`, WF3 `df2b923f`, WF4 `695d939c`, WF5 `85aaca88` |
+| 04.12.2026 | WF0, WF2–WF5 | Button presses without a public address: WF3 fetches them from Telegram every minute (`HASS_UPDATES_BUTTONS: poll`, the default; `HASS_UPDATES_BUTTON_POLL_MINUTES`) or registers its own webhook (`webhook`); a press fetched late is not applied; one alert after 60 minutes without Telegram; WF0 checks both settings and answers «Test the buttons» in the chat (28 checks); WF2 alerts in either mode; new texts in `Code: pick locale` (WF0, WF2–WF5) (§8 item 91; mock runs 16340–16346). Upgrade: to keep receiving the presses by webhook, add `HASS_UPDATES_BUTTONS: webhook` before publishing WF3; otherwise WF3 removes the webhook, and the `/webhook/` location of the proxy can go ([`deploy.md`](deploy.md) Appendix C) | WF0 — (run by hand; `1f1fadc8`), WF2 `3d4c5bc3`, WF3 `58c9301f`, WF4 `2515973c`, WF5 `c1b8180e` |
+| 07.12.2026 | WF0, WF2, WF3 | Every message sends HTML and escapes its text: the setup check report, the hardware and webhook alerts of WF2, the press-lost correction and the reply to «Test the buttons» of WF3 had no parse mode, so Telegram read them as Markdown and refused a text with `_`; WF0 says what a 404 of the audit documents means instead of quoting its body (§8 item 92) | WF0 — (run by hand; `384aaf2d`), WF2 `894860ce`, WF3 `93827292` |

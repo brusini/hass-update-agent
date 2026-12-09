@@ -13,6 +13,8 @@ const ENV = {
   HASS_UPDATES_ALERT_CHAT_ID: '-100000002',
   TELEGRAM_UPDATES_BOT_TOKEN: TOKEN,
   WEBHOOK_URL: 'https://ha.example:8443/',
+  // Telegram delivers the presses here (history §8 item 91); the default, poll, needs no public address.
+  HASS_UPDATES_BUTTONS: 'webhook',
   SUPERVISOR_TOKEN: 'supervisor-token',
 };
 
@@ -56,7 +58,7 @@ function answers(over = {}) {
     'HTTP GET: GitHub docs': docsListing(),
     'HTTP GET: Anthropic models': { data: [{ id: 'claude-fable-5-1' }, { id: 'claude-sonnet-5' }, { id: 'claude-haiku-5-5' }] },
     'HTTP GET: Telegram get me': { ok: true, result: { id: 1, is_bot: true, username: 'example_updates_bot' } },
-    'HTTP GET: Telegram webhook info': { ok: true, result: { url: 'https://ha.example:8443/webhook/abc/webhook', pending_update_count: 0 } },
+    'HTTP GET: Telegram webhook info': { ok: true, result: { url: 'https://ha.example:8443/webhook/hass-update-agent/buttons', pending_update_count: 0 } },
     // what NPM answers with the recipe of the guide: only /webhook/ gets through
     'HTTP GET: n8n public editor': httpError('Bad gateway - the service failed to handle your request', '502'),
     'Telegram: send report': { ok: true, result: { message_id: 11, from: { id: 1, is_bot: true, username: 'example_updates_bot' },

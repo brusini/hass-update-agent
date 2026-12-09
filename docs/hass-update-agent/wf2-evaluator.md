@@ -27,11 +27,22 @@ execution order v1 runs them top to bottom by canvas position, so the liveness b
 - `HTTP POST: HA evaluator timestamp` writes the run time into `input_datetime.hass_updates_last_evaluate`; an HA
   automation alerts after 26 hours of silence ([`architecture.md`](architecture.md) §10).
 - `HTTP GET: Telegram webhook info` asks Telegram for the updates bot's webhook (`getWebhookInfo`, token from
-  `$env.TELEGRAM_UPDATES_BOT_TOKEN`). `Code: check webhook` returns an alert item when no webhook is registered
-  (HASS Updates 3 · Verdict buttons not active), when the webhook does not start with `WEBHOOK_URL` + `webhook/` (a
-  test run took the bot, or another installation uses it), when a delivery failed within 24 hours and presses are
-  still waiting, or when the call failed; with nothing waiting that press may still be lost, since Telegram gives up
-  after some attempts, so the alert says to check that its message changed; the undelivered press count is added; the text is `alert.webhook.*`, the problems stay in English. `Telegram: webhook
+  `$env.TELEGRAM_UPDATES_BOT_TOKEN`). `Code: check webhook` judges the answer by `HASS_UPDATES_BUTTONS`, the way the
+  presses reach HASS Updates 3 · Verdict buttons ([`wf3-buttons.md`](wf3-buttons.md) §2.1), and returns an alert item:
+  - in both modes when the call failed, or when `HASS_UPDATES_BUTTONS` is neither `poll` nor `webhook` (HASS Updates 3
+    then handles no press);
+  - **`poll`** (the default): when the bot has a webhook — Telegram holds the presses back while it has one, and HASS
+    Updates 3 removes it when it runs, so it does not run yet or another installation uses the bot — or when presses
+    wait at Telegram (HASS Updates 3 does not fetch them; a press made within the last interval waits too, so a rare
+    alert can be a false one);
+  - **`webhook`**: when no webhook is registered (HASS Updates 3 not active); when the webhook is another address of
+    this n8n than `<WEBHOOK_URL>webhook/hass-update-agent/buttons` (HASS Updates 3 sets its own within 10 minutes
+    when it runs); when it points at another host (another installation uses the bot); when a delivery failed within
+    24 hours and presses are still waiting; with nothing waiting that press may still be lost, since Telegram gives up
+    after some attempts, so the alert says to check that its message changed. Without `WEBHOOK_URL` the address is
+    not compared.
+
+  The undelivered press count is added; the text is `alert.webhook.*`, the problems stay in English. `Telegram: webhook
   alert` sends it to the alert chat (`HASS_UPDATES_ALERT_CHAT_ID`, the error group).
 - Every node of the branch continues on error: it never blocks the verdicts.
 - `HTTP GET: GitHub rate limit` (`/rate_limit`, GitHub PAT, 3 tries) comes before `HTTP GET: HA config`: a rejected
@@ -48,8 +59,9 @@ as well: `Code: check hardware` first (two sticky notes keep it above `Table: ge
   compared; two identical devices are two parts. A failed call keeps its stored part; the first run only records.
 - On a change it returns one item: the added parts with `+`, the removed ones with `−`, the current note
   (`alert.hardware.note`, or `alert.hardware.no_note` when unset) and what to do (`alert.hardware.check`); the parts
-  stay in English. `Telegram: hardware alert` sends it to the owner chat (`HASS_UPDATES_CHAT_ID`) through Updates
-  Bot, 3 tries, and continues on error.
+  stay in English. `Telegram: hardware alert` sends it as HTML, the text escaped, to the owner chat
+  (`HASS_UPDATES_CHAT_ID`) through Updates Bot, 3 tries, and continues on error. `Telegram: webhook alert`, the alert of
+  `Code: check webhook`, is HTML and escaped too.
 - n8n keeps static data between production runs only: a manual run records nothing.
 - Mock run 7408: the branch ran before `Table: get all`, recorded the machine, sent nothing.
 

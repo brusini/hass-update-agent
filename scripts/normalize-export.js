@@ -43,9 +43,13 @@ if (!Array.isArray(out.nodes) || !out.connections) {
 }
 
 // --public: the file a deployer imports holds no id of the instance it came from. n8n gives an import new workflow and
-// webhook ids, and finds credentials by name; the deployer selects the error workflow and Execute: alert test (steps 5
-// of docs/hass-update-agent/deploy.md). Without the workflow id the secret token of the Telegram Trigger, the workflow
-// id and the node id together, cannot be derived.
+// webhook ids; the deployer selects the error workflow and Execute: alert test (steps 5 of
+// docs/hass-update-agent/deploy.md). A credential goes out as { id: null, name }: the import of the editor drops a
+// credential whose id it does not know, a missing id included, and binds a null id to the one credential of that type
+// with that name (useCanvasOperations removeUnknownCredentials, useNodeHelpers matchCredentials). Without the id only
+// the nodes other than HTTP Request get a credential, the latest of their type. Without the workflow id the secret token of the buttons webhook of HASS Updates 3,
+// <workflow id>_buttons, cannot be derived. A target given as an expression, such as ={{ $workflow.id }} of
+// Execute: each press, names no instance and stays.
 if (isPublic) {
   delete out.id;
   out.active = false;
@@ -57,10 +61,10 @@ if (isPublic) {
     if (n.credentials) {
       n.credentials = Object.fromEntries(Object.entries(n.credentials).map(([key, c]) => (
         // The guide creates one Telegram credential, whatever an instance calls a second bot.
-        [key, { name: key === 'telegramApi' ? 'Updates Bot' : c.name }])));
+        [key, { id: null, name: key === 'telegramApi' ? 'Updates Bot' : c.name }])));
     }
     const target = n.parameters && n.parameters.workflowId;
-    if (target && target.__rl) {
+    if (target && target.__rl && !String(target.value ?? '').startsWith('=')) {
       const { cachedResultUrl, ...kept } = target;
       n.parameters = { ...n.parameters, workflowId: { ...kept, value: '' } };
     }

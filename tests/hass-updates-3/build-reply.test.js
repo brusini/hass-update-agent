@@ -181,3 +181,25 @@ test('every button label comes from Code: pick locale', async () => {
   assert.equal(lost.lostText, '⚠️ ⟦‹⟦Cancel⟧› did not go through: the status of Plex Media Server Update 4.1.1 changed at the ' +
     'same moment and is now installing.⟧');
 });
+
+// History §8 item 91: a late press changed nothing; the chat is asked to press again and the keyboard stays.
+test('a late press: the keyboard of the status as it is, and the chat asked to press again', async () => {
+  const late = { _actionable: false, _late: true, _action: 'reboot', _class: 'os', _currentStatus: 'awaiting_reboot',
+    name: 'Home Assistant Operating System Update', targetVersion: '18.4' };
+  const out = await reply(late, late);
+  assert.equal(out._lost, true);
+  assert.equal(out._written, false);
+  assert.equal(out._reboot, false);
+  assert.deepEqual(out.telegramBody.reply_markup.inline_keyboard, [[{ text: '🔄 Reboot', callback_data: '2925:reboot' }]]);
+  assert.equal(out.lostText, '⚠️ “Reboot” for Home Assistant Operating System Update 18.4 was not applied: n8n had not '
+    + 'fetched button presses for a while, so the press may be old. Press it again if it still applies.');
+});
+
+// Telegram: press lost sends HTML (history §8 item 92). As Markdown, the _ of a status such as awaiting_reboot made
+// Telegram refuse the correction. The name of an update may hold & or <.
+test('the correction of a lost press is escaped for HTML', async () => {
+  const out = await reply(row({ Status: 'awaiting_reboot' }), { name: 'Advanced SSH & Web <Terminal>' }, null, {});
+  assert.equal(out._lost, true);
+  assert.equal(out.lostText, '⚠️ “Install” did not go through: the status of Advanced SSH &amp; Web &lt;Terminal&gt; ' +
+    '4.1.1 changed at the same moment and is now awaiting_reboot.');
+});

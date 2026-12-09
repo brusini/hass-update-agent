@@ -36,6 +36,24 @@ test('unknown actions and malformed data are rejected, the query id is kept for 
   }
 });
 
+test('the button under the setup check report is the action test, without a row', async () => {
+  const out = await parse(press({ data: 'setup:test' }));
+  assert.equal(out._valid, true);
+  assert.equal(out.action, 'test');
+  assert.equal(out.rowId, null);
+  const foreign = await parse(press({ data: 'setup:test', chatId: 123456 }));
+  assert.equal(foreign._problem, 'foreign chat');
+  for (const data of ['setup:other', 'setup:test2']) assert.match((await parse(press({ data })))._problem, /unknown button data/);
+});
+
+test('where the press came from and whether it is late are passed on; a press without a source counts as a webhook press', async () => {
+  assert.deepEqual([(await parse(press()))._source, (await parse(press()))._late], ['webhook', false]);
+  const polled = await parse({ ...press(), _source: 'poll', _late: true });
+  assert.deepEqual([polled._source, polled._late], ['poll', true]);
+  const odd = await parse({ ...press(), _source: 'something', _late: 'yes' });
+  assert.deepEqual([odd._source, odd._late], ['webhook', false]);
+});
+
 test('an update without a callback query is not a press', async () => {
   const out = await parse({ update_id: 1, message: { text: 'hi' } });
   assert.equal(out._valid, false);
