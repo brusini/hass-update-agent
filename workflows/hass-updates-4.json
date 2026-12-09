@@ -1410,10 +1410,9 @@
       ],
       "retryOnFail": true,
       "waitBetweenTries": 5000,
-      "webhookId": "00000000-0000-4000-8000-000000000010",
       "credentials": {
         "telegramApi": {
-          "id": "credential-id-4",
+          "id": null,
           "name": "Updates Bot"
         }
       }
@@ -1478,10 +1477,9 @@
       ],
       "retryOnFail": true,
       "waitBetweenTries": 5000,
-      "webhookId": "00000000-0000-4000-8000-000000000011",
       "credentials": {
         "telegramApi": {
-          "id": "credential-id-4",
+          "id": null,
           "name": "Updates Bot"
         }
       }
@@ -1595,7 +1593,7 @@
       ],
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-1",
+          "id": null,
           "name": "HA (local)"
         }
       },
@@ -1848,13 +1846,12 @@
       },
       "credentials": {
         "telegramApi": {
-          "id": "credential-id-4",
+          "id": null,
           "name": "Updates Bot"
         }
       },
       "retryOnFail": true,
-      "waitBetweenTries": 5000,
-      "webhookId": "00000000-0000-4000-8000-000000000012"
+      "waitBetweenTries": 5000
     },
     {
       "id": "2a360280-b8a9-43e6-b5d9-f6ef7b76c758",
@@ -2273,22 +2270,17 @@
       ]
     }
   },
-  "active": true,
+  "active": false,
   "settings": {
     "executionOrder": "v1",
     "availableInMCP": true,
-    "errorWorkflow": "workflow-or-table-id-7",
     "callerPolicy": "workflowsFromSameOwner",
     "binaryMode": "separate",
     "timeSavedMode": "fixed",
     "saveDataSuccessExecution": "none"
   },
   "versionId": "2515973c-258f-408e-9081-21c0b143b8ea",
-  "meta": {
-    "aiBuilderAssisted": true,
-    "builderVariant": "mcp"
-  },
+  "meta": null,
   "nodeGroups": [],
-  "id": "workflow-or-table-id-5",
   "tags": []
 }

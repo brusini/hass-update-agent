@@ -129,7 +129,7 @@
       "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-2",
+          "id": null,
           "name": "GitHub PAT"
         }
       }
@@ -165,7 +165,7 @@
       "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-2",
+          "id": null,
           "name": "GitHub PAT"
         }
       }
@@ -246,7 +246,7 @@
       "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-2",
+          "id": null,
           "name": "GitHub PAT"
         }
       }
@@ -309,7 +309,7 @@
       "name": "Model: claude sonnet",
       "credentials": {
         "anthropicApi": {
-          "id": "credential-id-3",
+          "id": null,
           "name": "Anthropic account"
         }
       }
@@ -380,7 +380,7 @@
       "name": "github_search_issues",
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-2",
+          "id": null,
           "name": "GitHub PAT"
         }
       }
@@ -464,7 +464,7 @@
       "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-2",
+          "id": null,
           "name": "GitHub PAT"
         }
       }
@@ -534,7 +534,7 @@
       "name": "github_search_upstream",
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-2",
+          "id": null,
           "name": "GitHub PAT"
         }
       }
@@ -611,14 +611,13 @@
       ],
       "id": "d955f020-afcc-4213-ad7b-8f1cc41075cb",
       "name": "Telegram: send verdict",
-      "webhookId": "00000000-0000-4000-8000-000000000002",
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 3000,
       "onError": "continueErrorOutput",
       "credentials": {
         "telegramApi": {
-          "id": "credential-id-4",
+          "id": null,
           "name": "Updates Bot"
         }
       }
@@ -1657,7 +1656,7 @@
       "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-2",
+          "id": null,
           "name": "GitHub PAT"
         }
       }
@@ -1695,7 +1694,7 @@
       "waitBetweenTries": 5000,
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-2",
+          "id": null,
           "name": "GitHub PAT"
         }
       }
@@ -1748,11 +1747,10 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
-      "webhookId": "00000000-0000-4000-8000-000000000003",
       "onError": "continueRegularOutput",
       "credentials": {
         "telegramApi": {
-          "id": "credential-id-5",
+          "id": null,
           "name": "Updates Bot"
         }
       }
@@ -1835,7 +1833,7 @@
       "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-2",
+          "id": null,
           "name": "GitHub PAT"
         }
       }
@@ -1891,7 +1889,7 @@
       "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-2",
+          "id": null,
           "name": "GitHub PAT"
         }
       }
@@ -2039,10 +2037,9 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
-      "webhookId": "00000000-0000-4000-8000-000000000004",
       "credentials": {
         "telegramApi": {
-          "id": "credential-id-4",
+          "id": null,
           "name": "Updates Bot"
         }
       }
@@ -2790,20 +2787,14 @@
       ]
     }
   },
-  "active": true,
+  "active": false,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
-    "availableInMCP": true,
-    "errorWorkflow": "workflow-or-table-id-7"
+    "availableInMCP": true
   },
   "versionId": "894860ce-04c5-4a5d-9107-f27163e3bf0b",
-  "meta": {
-    "templateCredsSetupCompleted": true,
-    "aiBuilderAssisted": true,
-    "builderVariant": "mcp"
-  },
+  "meta": null,
   "nodeGroups": [],
-  "id": "workflow-or-table-id-3",
   "tags": []
 }

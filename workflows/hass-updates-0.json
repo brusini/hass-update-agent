@@ -448,7 +448,7 @@
       "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-1",
+          "id": null,
           "name": "HA (local)"
         }
       }
@@ -491,7 +491,7 @@
       "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-2",
+          "id": null,
           "name": "GitHub PAT"
         }
       }
@@ -525,7 +525,7 @@
       "onError": "continueRegularOutput",
       "credentials": {
         "anthropicApi": {
-          "id": "credential-id-3",
+          "id": null,
           "name": "Anthropic account"
         }
       }
@@ -598,11 +598,10 @@
         3584,
         0
       ],
-      "webhookId": "00000000-0000-4000-8000-000000000001",
       "onError": "continueRegularOutput",
       "credentials": {
         "telegramApi": {
-          "id": "credential-id-4",
+          "id": null,
           "name": "Updates Bot"
         }
       }
@@ -756,7 +755,7 @@
       "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-2",
+          "id": null,
           "name": "GitHub PAT"
         }
       }
@@ -800,10 +799,9 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "workflow-or-table-id-7",
+          "value": "",
           "mode": "list",
-          "cachedResultName": "Global Error Handler",
-          "cachedResultUrl": "/workflow/workflow-or-table-id-7"
+          "cachedResultName": "Global Error Handler"
         },
         "options": {}
       },
@@ -1091,11 +1089,7 @@
     "binaryMode": "separate"
   },
   "versionId": "384aaf2d-9ddd-4e6a-b806-40ff3af64961",
-  "meta": {
-    "aiBuilderAssisted": true,
-    "builderVariant": "mcp"
-  },
+  "meta": null,
   "nodeGroups": [],
-  "id": "workflow-or-table-id-1",
   "tags": []
 }

@@ -42,13 +42,12 @@
       ],
       "id": "55fabde7-f652-4be1-bf62-6c8e826cf4a6",
       "name": "Send a text message",
-      "webhookId": "00000000-0000-4000-8000-000000000023",
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
       "credentials": {
         "telegramApi": {
-          "id": "credential-id-5",
+          "id": null,
           "name": "Updates Bot"
         }
       }
@@ -79,7 +78,7 @@
       ]
     }
   },
-  "active": true,
+  "active": false,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
@@ -88,12 +87,7 @@
     "callerPolicy": "workflowsFromSameOwner"
   },
   "versionId": "e821cd69-3361-4096-abe4-c39a36792c4b",
-  "meta": {
-    "templateCredsSetupCompleted": true,
-    "aiBuilderAssisted": true,
-    "builderVariant": "mcp"
-  },
+  "meta": null,
   "nodeGroups": [],
-  "id": "workflow-or-table-id-7",
   "tags": []
 }

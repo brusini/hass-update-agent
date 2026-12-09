@@ -1859,21 +1859,16 @@
       ]
     }
   },
-  "active": true,
+  "active": false,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
     "availableInMCP": true,
     "timeSavedMode": "fixed",
-    "callerPolicy": "workflowsFromSameOwner",
-    "errorWorkflow": "workflow-or-table-id-7"
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "versionId": "4f387486-8423-4054-aae3-c52acdddce67",
-  "meta": {
-    "aiBuilderAssisted": true,
-    "builderVariant": "mcp"
-  },
+  "meta": null,
   "nodeGroups": [],
-  "id": "workflow-or-table-id-2",
   "tags": []
 }

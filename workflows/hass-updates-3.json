@@ -64,11 +64,10 @@
         672,
         128
       ],
-      "webhookId": "00000000-0000-4000-8000-000000000005",
       "onError": "continueRegularOutput",
       "credentials": {
         "telegramApi": {
-          "id": "credential-id-4",
+          "id": null,
           "name": "Updates Bot"
         }
       }
@@ -513,11 +512,10 @@
         1344,
         -96
       ],
-      "webhookId": "00000000-0000-4000-8000-000000000006",
       "onError": "continueRegularOutput",
       "credentials": {
         "telegramApi": {
-          "id": "credential-id-4",
+          "id": null,
           "name": "Updates Bot"
         }
       }
@@ -670,13 +668,12 @@
           "parse_mode": "HTML"
         }
       },
-      "webhookId": "00000000-0000-4000-8000-000000000007",
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 3000,
       "credentials": {
         "telegramApi": {
-          "id": "credential-id-4",
+          "id": null,
           "name": "Updates Bot"
         }
       }
@@ -876,10 +873,9 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 3000,
-      "webhookId": "00000000-0000-4000-8000-000000000008",
       "credentials": {
         "telegramApi": {
-          "id": "credential-id-4",
+          "id": null,
           "name": "Updates Bot"
         }
       }
@@ -913,8 +909,7 @@
           "noResponseBody": true,
           "onlyRunIf": "={{ String($env.HASS_UPDATES_BUTTONS || '').trim().toLowerCase() === 'webhook' && ($json.headers || {})['x-telegram-bot-api-secret-token'] === $workflow.id + '_buttons' }}"
         }
-      },
-      "webhookId": "00000000-0000-4000-8000-000000000009"
+      }
     },
     {
       "id": "6a7fb966-7dbb-42a2-926e-9463d4a84fe0",
@@ -1392,20 +1387,15 @@
       ]
     }
   },
-  "active": true,
+  "active": false,
   "settings": {
     "executionOrder": "v1",
     "availableInMCP": true,
-    "errorWorkflow": "workflow-or-table-id-7",
     "binaryMode": "separate",
     "saveDataSuccessExecution": "none"
   },
   "versionId": "93827292-885f-4066-9434-78ddd0a21f5c",
-  "meta": {
-    "aiBuilderAssisted": true,
-    "builderVariant": "mcp"
-  },
+  "meta": null,
   "nodeGroups": [],
-  "id": "workflow-or-table-id-4",
   "tags": []
 }

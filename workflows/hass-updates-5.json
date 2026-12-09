@@ -123,7 +123,7 @@
       "executeOnce": true,
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-2",
+          "id": null,
           "name": "GitHub PAT"
         }
       }
@@ -168,7 +168,7 @@
       "executeOnce": true,
       "credentials": {
         "httpBearerAuth": {
-          "id": "credential-id-2",
+          "id": null,
           "name": "GitHub PAT"
         }
       }
@@ -267,7 +267,7 @@
       ],
       "credentials": {
         "anthropicApi": {
-          "id": "credential-id-3",
+          "id": null,
           "name": "Anthropic account"
         }
       }
@@ -499,13 +499,12 @@
         2896,
         16
       ],
-      "webhookId": "00000000-0000-4000-8000-000000000013",
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
       "credentials": {
         "telegramApi": {
-          "id": "credential-id-4",
+          "id": null,
           "name": "Updates Bot"
         }
       }
@@ -719,19 +718,14 @@
       ]
     }
   },
-  "active": true,
+  "active": false,
   "settings": {
     "executionOrder": "v1",
     "availableInMCP": true,
-    "errorWorkflow": "workflow-or-table-id-7",
     "binaryMode": "separate"
   },
   "versionId": "c1b8180e-fbed-4b33-bd39-c599c9eecf95",
-  "meta": {
-    "aiBuilderAssisted": true,
-    "builderVariant": "mcp"
-  },
+  "meta": null,
   "nodeGroups": [],
-  "id": "workflow-or-table-id-6",
   "tags": []
 }
