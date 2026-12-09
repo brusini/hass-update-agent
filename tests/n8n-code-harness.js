@@ -6,7 +6,7 @@
 //   $input.all() / first() / last() / item      $json (per-item mode)
 //   $('<node>').item / first() / last() / all()  $('<node>').params (node parameters from the workflow)
 //   $execution.id / mode / customData            console.log (captured)
-//   $workflow.id / name / active (from the export)
+//   $workflow.id / name / active (from the export; a stand-in id when the export has none)
 //   $getWorkflowStaticData('global')             $env
 //   $runIndex (the node's run number, 0-based)
 //   this.helpers.httpRequest(options) — answered by the `http` option, a function of the options
@@ -43,6 +43,10 @@ const SANDBOX_GLOBALS = {
 function loadWorkflow(file) {
   return JSON.parse(fs.readFileSync(path.join(ROOT, 'workflows', file), 'utf8'));
 }
+
+// The id a workflow has in n8n: the export's, or a stand-in for a public export, which carries none (n8n gives one on
+// import).
+const workflowId = (workflow) => workflow.id || `test-${workflow.name}`;
 
 function codeNodes(workflow) {
   return workflow.nodes.filter(n => n.type === 'n8n-nodes-base.code');
@@ -156,7 +160,7 @@ async function runCode({
       getAll: () => ({ ...customData }),
     },
   };
-  const $workflow = { id: workflow.id, name: workflow.name, active: Boolean(workflow.active) };
+  const $workflow = { id: workflowId(workflow), name: workflow.name, active: Boolean(workflow.active) };
   const $getWorkflowStaticData = (type) => {
     if (type !== 'global') throw new Error(`Static data type not emulated: ${type}`);
     return staticData;
@@ -211,4 +215,4 @@ async function pickLocale(locale) {
 const otherLocales = () => fs.readdirSync(path.join(ROOT, 'locales'))
   .filter(f => f.endsWith('.json') && f !== 'en.json').map(f => f.slice(0, -'.json'.length)).sort();
 
-module.exports = { loadWorkflow, codeNodes, codeNode, runCode, otherLocales };
+module.exports = { loadWorkflow, workflowId, codeNodes, codeNode, runCode, otherLocales };

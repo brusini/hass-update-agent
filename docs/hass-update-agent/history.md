@@ -240,6 +240,18 @@ Owner decisions, open and taken. §7 and §8 share one numbering.
     Consequences: every `SignalsHash` and the `ConfigHash` changed once; every WF2 execution carries ~74 KB more
     (CLAUDE.md rule 3). Follow-ups: §8 items 77–79.
     Evidence: probe run 7137, mock run 7140, `0773d076`.
+93. **The version an installation runs.** `decided` · 09.12.2026
+    Context: an update replaces the workflows that changed since the version an installation runs
+    ([`deploy.md`](deploy.md), "Update to a new version"), and nothing told which version that is. An import gives
+    the workflow a new `versionId`, takes the nodes, the connections, the tags and the name of the file, and not its
+    settings; a setting of n8n describes the instance and stays as it was when a workflow is replaced.
+    Decision (owner, by form): a sticky note in each workflow, «HASS Update Agent · <date>», with the date of the
+    newest row of §9 that names that workflow; a contract test holds the note to §9. The note comes with the import and
+    shows on the canvas, so each workflow tells its own version. Built as the first change of the public repository.
+    Until then the guide asks to write down the date of the newest row of §9 in the files imported (step 5).
+    Not chosen: a setting in `env_vars_list` (typed by hand, wrong after a forgotten update); a release with a tag for
+    every row of §9 (a step outside the repository for every change); only the date of §9 (lost when not written
+    down).
 
 ---
 
@@ -607,7 +619,8 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     no `contextData`; the core row got `{ error }` without a call); the task runner
     source on the home instance (n8n 2.45.3: `getNativeVariables`, `EXPOSED_RPC_METHODS` with `helpers.httpRequest`);
     `/addons/core_mosquitto/info` with `options` and `/store/addons/core_mosquitto/info` without, called as n8n.
-86. **Public-readiness review.** `decided` · 28.10.2026
+86. **Public-readiness review.** `closed` · 09.12.2026 — built: the fifteen fixes in the workflows, the guide and the
+    HA package; a second instance runs from the public files, set up by the guide alone.
     Context: four reviewers (solution architect, sceptical senior, n8n, security and clean install) read WF0–WF5,
     Global Error Handler and the docs against the public repository, a deployment by hand on a clean instance and
     unattended runs; a committee of three checked every finding against the repository: 33 findings, 18 after
@@ -651,6 +664,13 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     since Telegram retries (with nothing pending: a warning in WF0, a log line in WF2). The third does (2) in WF3 and (7) in
     WF4, and adds `normalize-export.js --public` (owner, 30.10:
     no id of an instance in the public repository). The proxy recipe of the guide is tested live since 27.10 (run 8476: `Closed`). Untested then: the upgrade procedure.
+    Closed (09.12): a second instance set up from the `--public` files by the guide alone. The alert test (11) and «Test
+    the buttons» (9) answer, and the upgrade in place (10), tried on HASS Updates 3 with the file it ran, kept the
+    workflow, its settings, the data of the poll and the credential, bound by name. (1) and (6) hold for the webhook
+    only: the presses come by poll by default, and the guide keeps the proxy in its Appendix C (item 91). (3) names the
+    public repository; until it is open the setup check of a new instance fails the audit documents.
+    (4): 732 tests pass on the `--public` exports. The n8n version line stays out of the guide: step 3 installs the app, which brings the
+    current n8n.
     Evidence: the add-on's `nginx.conf` (port 8081 passes only webhook and API paths; the UI is behind ingress) read
     28.10; the package templates rendered on the home instance (`/api/template`);
     WF0 mock runs 8263 (26 rows, the editor warning, `$now.zoneName` in the task runner) and 8264 (five
@@ -661,7 +681,8 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     answered, no write), 8488 (a real answerCallbackQuery with a made-up query id: Telegram refused it, the run stopped
     before `Table: write decision`); WF4 mock runs 8489 (the proxy's 502: verifying), 8490 (500: failed).
 
-87. **Second review of the public readiness.** `decided` · 30.10.2026
+87. **Second review of the public readiness.** `closed` · 09.12.2026 — built: the fixes of WF0, WF2, WF3 and WF4, the
+    guide and the tests; a second instance set up by the guide alone confirmed the guide.
     Context: three reviewers read main after these changes (the workflows, the guide, the tests); their main claims
     were checked by hand and 11 mutations run again. All of it worked; 30 findings remained, in five groups:
     - WF3: a press that lost the compare-and-set kept its success answer, and a second press took the buttons away.
@@ -716,8 +737,15 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     red run shows; the first push of the HA package comes a day late when no hourly run falls into the first hour of a
     silence, while the notification in Home Assistant comes on time. A refused press still alerts once per POST, as the
     review recommended.
-    Evidence: the labels are the frontend strings of HA 2026.10.4 (`hass_frontend/static/translations`), not a screen;
-    no "add-on" is left in the settings strings. A check on a clean install is open.
+    Closed (09.12): a second instance, Home Assistant 2026.9 without the Marketplace, set up from the `--public` files
+    by the guide alone. The labels of the guide match its screens, and so does the path in `toast.manual_class`. What
+    the guide lacked went into it: the n8n app of the right store section, where each credential value comes from,
+    the credentials before the import, the settings an import leaves out (`saveDataSuccessExecution`), the week before
+    the first verdict; the setup check then failed only the audit documents, whose repository was not public yet.
+    The tests run on the public exports: a workflow without an id gets a stand-in id in the test harness, as n8n gives
+    one on import.
+    Evidence: the labels are the frontend strings of HA 2026.10.4 (`hass_frontend/static/translations`) and the screens
+    of HA 2026.9.4; no "add-on" is left in the settings strings.
 88. **HACS before core.** `closed` · 13.11.2026 — built: WF4 installs an approved HACS row first, and a core verdict
     names the HACS updates still waiting.
     Context: core 2026.11 broke Sonoff LAN before 3.13.3, a HACS integration (item 74). Since WF4 installs HACS
@@ -896,3 +924,4 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 03.12.2026 | WF0–WF5 | HACS became the Marketplace in HA 2026.11: WF1 classifies the update entities of `marketplace` as `hacs`; WF0 checks that the Marketplace installs for the user Supervisor (`Code: probe marketplace`, 27 checks); the HACS texts of `Code: pick locale` name the Marketplace (WF0, WF2–WF5). Upgrade: accept the Marketplace warning for Supervisor ([`deploy.md`](deploy.md) step 2) (§8 item 90; mock run 16143) | WF0 — (run by hand; `40a66959`), WF1 `4f387486`, WF2 `37382d7d`, WF3 `df2b923f`, WF4 `695d939c`, WF5 `85aaca88` |
 | 04.12.2026 | WF0, WF2–WF5 | Button presses without a public address: WF3 fetches them from Telegram every minute (`HASS_UPDATES_BUTTONS: poll`, the default; `HASS_UPDATES_BUTTON_POLL_MINUTES`) or registers its own webhook (`webhook`); a press fetched late is not applied; one alert after 60 minutes without Telegram; WF0 checks both settings and answers «Test the buttons» in the chat (28 checks); WF2 alerts in either mode; new texts in `Code: pick locale` (WF0, WF2–WF5) (§8 item 91; mock runs 16340–16346). Upgrade: to keep receiving the presses by webhook, add `HASS_UPDATES_BUTTONS: webhook` before publishing WF3; otherwise WF3 removes the webhook, and the `/webhook/` location of the proxy can go ([`deploy.md`](deploy.md) Appendix C) | WF0 — (run by hand; `1f1fadc8`), WF2 `3d4c5bc3`, WF3 `58c9301f`, WF4 `2515973c`, WF5 `c1b8180e` |
 | 07.12.2026 | WF0, WF2, WF3 | Every message sends HTML and escapes its text: the setup check report, the hardware and webhook alerts of WF2, the press-lost correction and the reply to «Test the buttons» of WF3 had no parse mode, so Telegram read them as Markdown and refused a text with `_`; WF0 says what a 404 of the audit documents means instead of quoting its body (§8 item 92) | WF0 — (run by hand; `384aaf2d`), WF2 `894860ce`, WF3 `93827292` |
+| 09.12.2026 | — | Items 86 and 87 closed on a second instance set up by the guide alone, the upgrade in place tried on it; the guide asks to write down the version an installation runs, the date of the newest row of this changelog (§7 item 93); the tests give a workflow without an id a stand-in id, so they run on the public exports | — |

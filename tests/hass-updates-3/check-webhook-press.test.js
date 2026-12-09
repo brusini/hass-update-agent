@@ -3,7 +3,7 @@
 // Code: sync buttons registered (history §8 item 91).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { runCode } = require('../n8n-code-harness');
+const { runCode, workflowId } = require('../n8n-code-harness');
 const { WF, SECRET, press, delivered } = require('./fixtures');
 
 const NODE = 'Code: check webhook press';
@@ -20,7 +20,7 @@ test('a press with the secret token, in webhook mode, goes on as Telegram sent i
 
 test('another secret token, none, or another mode: nothing goes on, and the log says why', async () => {
   for (const [input, env, why] of [
-    [delivered(press(), 'workflow-or-table-id-9_buttons'), undefined, /the secret token does not match/],
+    [delivered(press(), 'anotherWorkflow1_buttons'), undefined, /the secret token does not match/],
     [{ ...delivered(press()), headers: {} }, undefined, /the secret token does not match/],
     [delivered(press(), ''), undefined, /the secret token does not match/],
     [delivered(press()), {}, /HASS_UPDATES_BUTTONS is not set \(poll\)/],
@@ -39,5 +39,5 @@ test('the secret token is the one Trigger: button webhook expects and Code: sync
   const sync = WF.nodes.find(n => n.name === 'Code: sync buttons').parameters.jsCode;
   assert.ok(sync.includes("const secret = `${$workflow.id}_buttons`;"));
   assert.ok(sync.includes(`const PATH = '${hook.parameters.path}';`));
-  assert.equal(SECRET, `${WF.id}_buttons`);
+  assert.equal(SECRET, `${workflowId(WF)}_buttons`);
 });

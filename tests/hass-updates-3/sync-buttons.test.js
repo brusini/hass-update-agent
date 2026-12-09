@@ -168,7 +168,6 @@ test('webhook: registered on the first run with its secret, then checked every 1
   let r = await sync({ tg, env: HOOK_ENV, staticData, now: AT('10:03') });
   assert.deepEqual(r.calls, ['getWebhookInfo', 'setWebhook']);
   assert.deepEqual(r.bodies[1], { url: HOOK, secret_token: SECRET, allowed_updates: ['callback_query'] });
-  assert.equal(SECRET, 'workflow-or-table-id-4_buttons');
   assert.deepEqual(staticData.buttons.webhook, { url: HOOK, secret: SECRET });
   assert.deepEqual(r.items, []);
   r = await sync({ tg, env: HOOK_ENV, staticData, now: AT('10:04') });

@@ -266,6 +266,9 @@ imports.
    set **Save successful production executions** to **Do not save**. They run every minute and every 20 minutes, and
    n8n would keep every run. An import takes the nodes from the file, not the settings of the workflow.
 
+The version you run is the date of the newest row of the changelog, [`history.md`](history.md) §9, in the files you
+imported. Write it down: an [update](#update-to-a-new-version) starts from it.
+
 ## Step 6: Run the setup check
 
 The setup check creates the three data tables the agent keeps its records in, and it checks everything else the
@@ -356,7 +359,8 @@ the messages off, clear the helper.
 
 A new version of the agent comes as new files in the `workflows` folder, and sometimes with a new setting, new table
 columns, or a new version of the package. The changelog, [`history.md`](history.md) §9, says which workflows changed
-and names every new setting and column.
+and names every new setting and column. Read its rows that are newer than the version you run, the date you wrote
+down in step 5.
 
 Replace the content of each changed workflow in place. Don't import it as a new workflow: n8n would then run the old
 and the new workflow side by side, and every update would get two messages.
@@ -375,6 +379,7 @@ and the new workflow side by side, and every update would get two messages.
    5. Save the workflow.
 5. Run **HASS Updates 0 · Setup check** (step 6).
 6. Publish the workflows you unpublished, in the order of step 7.
+7. Write down the date of the newest row of the changelog: it is the version you run now.
 
 This way each workflow keeps its settings, such as the error workflow, and the data it keeps between runs.
 

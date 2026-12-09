@@ -16,7 +16,7 @@
 //
 // Order: n8n's execution order v1 runs one branch to its end before the next, and the branches of one output top to
 // bottom by canvas position (CLAUDE.md, "Several connections from one output").
-const { runCode } = require('./n8n-code-harness');
+const { runCode, workflowId } = require('./n8n-code-harness');
 
 const CODE = 'n8n-nodes-base.code';
 const IF = 'n8n-nodes-base.if';
@@ -94,7 +94,7 @@ async function runFlow({ workflow, start, input = [{}], pins = {}, before = {}, 
   let failed = null;
   const run = {
     env,
-    workflow: { id: workflow.id, name: workflow.name, active: Boolean(workflow.active) },
+    workflow: { id: workflowId(workflow), name: workflow.name, active: Boolean(workflow.active) },
     output: (name) => {
       if (!outputs.has(name)) throw new Error(`Referenced node "${name}" has no data`);
       return outputs.get(name);

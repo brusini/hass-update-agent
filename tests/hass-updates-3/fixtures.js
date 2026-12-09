@@ -4,7 +4,7 @@
 // ids neutral; the row follows HassUpdates
 // after that run.
 
-const { loadWorkflow } = require('../n8n-code-harness');
+const { loadWorkflow, workflowId } = require('../n8n-code-harness');
 
 const WF = loadWorkflow('hass-updates-3.json');
 const NOW = '2026-09-17T11:00:00.000Z';
@@ -58,7 +58,7 @@ const parsed = (over = {}) => ({
 });
 
 // The secret token Code: sync buttons registers with Telegram, and Trigger: button webhook expects.
-const SECRET = `${WF.id}_buttons`;
+const SECRET = `${workflowId(WF)}_buttons`;
 /** What Trigger: button webhook passes on for a press Telegram delivers (Webhook node 2.2). */
 const delivered = (update = press(), secret = SECRET) => ({
   headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': secret },
