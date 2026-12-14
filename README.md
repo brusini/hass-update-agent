@@ -39,7 +39,8 @@ running.
 ## Get started
 
 Follow the [deployment guide](docs/hass-update-agent/deploy.md). It takes about an hour, and you don't need to write
-any code.
+any code. Take the files only from [`brusini/hass-update-agent`](https://github.com/brusini/hass-update-agent), not
+from a fork or a copy: what you import runs with administrator rights on your Home Assistant.
 
 ## Documentation
 

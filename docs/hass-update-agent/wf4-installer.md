@@ -276,8 +276,8 @@ check.
 The last gap of the verifier: an add-on that is `started` but broken inside — a service looping in a running
 container, an integration that cannot connect. **`HTTP GET: HA addon log`** reads the add-on journal through the HA core
 proxy: `GET <HASS_UPDATES_HA_URL>/api/hassio/addons/<Slug>/logs?verbose&no_colors` (default `https://homeassistant:8123`)
-with `HA (local)` — the one node that still reads HA directly: the Supervisor proxy, which every other HA call of
-the agent uses, answers 403 for add-on logs. Header
+with `HA (local)` — the one node of the installer that reads HA directly: the Supervisor proxy, which its other HA
+calls use, answers 403 for add-on logs. Header
 `Range: realtime=<InstalledAt − 30 min>::0:3000` (the first 3000 entries from then). Every busy row is read; only a
 `done` add-on and one that `failed` by not starting are checked. Not checked: no `Slug`, the n8n add-on itself (its
 update stops the run), `done_not_running`, the 60-minute timeout.

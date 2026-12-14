@@ -46,11 +46,23 @@ reader only, so two installations can't share a bot: each would take the other's
 ### Create an access token
 
 After an app update, the agent reads the app's log to check that it started without errors. It needs a token for
-that.
+that. Don't create it as yourself: a token can do everything its user can, for years, without a password or a second
+factor, and only an administrator can read the logs. Give the agent an administrator of its own that can sign in only
+from your home network. Home Assistant then refuses its token from the internet, and you can remove that user without
+touching your own.
 
-1. In Home Assistant, select your user name in the lower-left corner, and then select the **Security** tab.
-2. Under **Long-lived access tokens**, select **Create token**. Name it `n8n`.
-3. Copy the token. You can't see it again later.
+1. In Home Assistant, go to **Settings** > **People**, open the **Users** tab, and then select **Add user**.
+2. Enter a name, a user name such as `n8n-agent`, and a password you don't use anywhere else. Turn on
+   **Administrator** and **Local access only** (*Can only log in from the local network*), and then select
+   **Create**.
+3. Open Home Assistant at its local address in a private browser window, and sign in as the new user.
+4. Select the user name in the lower-left corner, and then select the **Security** tab.
+5. Under **Long-lived access tokens**, select **Create token**. Name it `n8n`.
+6. Copy the token. You can't see it again later. Then close the private window.
+
+> [!IMPORTANT]
+> "Local" is judged by the address Home Assistant sees. Behind a proxy or a tunnel, check that it sees the real
+> address of each client: otherwise every sign-in looks local.
 
 ### Add the package
 
@@ -187,13 +199,22 @@ n8n runs the agent. It is an app for Home Assistant.
    > Don't use apostrophes (`'`), quotation marks (`"`), or backslashes (`\`) in a value. The app cuts the
    > value at an apostrophe and removes the others.
 
+   > [!WARNING]
+   > At every start, the app writes the name and the value of every line of **env_vars_list** into its log, your bot
+   > token among them. Don't show the log of the n8n app to anyone, and don't paste it into an issue, a forum, or a
+   > chat.
+
 4. Select **Save**, go to the **Info** tab, turn on **Show in sidebar**, and select **Start**.
 5. Select **Open Web UI** and create your n8n owner account. Use a password you don't use anywhere else.
-6. Protect the Home Assistant sign-in. You open the n8n editor only inside Home Assistant, so the Home Assistant
-   sign-in guards it too. n8n offers two-factor authentication only on its paid plans. In Home Assistant, select
-   your user name in the lower-left corner and select the **Security** tab. Under
-   **Multi-factor authentication modules**, select **Enable** next to **Authenticator app**, and follow the steps.
-   Do this for every user who is an administrator.
+6. Protect both sign-ins. You open the n8n editor inside Home Assistant, behind your Home Assistant sign-in, but that
+   is not the only way in. The app also publishes port **8081** on your home network, and that port passes n8n's own
+   sign-in and the whole back end of the editor, not only webhooks and the API. The Home Assistant sign-in doesn't
+   guard it: only your n8n account does.
+   1. In n8n, go to **Settings** > **Personal**, select **Enable 2FA**, and follow the steps. The free Community
+      edition has two-factor authentication; only forcing it on all users is paid.
+   2. In Home Assistant, select your user name in the lower-left corner and select the **Security** tab. Under
+      **Multi-factor authentication modules**, select **Enable** next to **Authenticator app**, and follow the steps.
+      Do this for every user who is an administrator, the one from step 2 included.
 
 ## Step 4: Add the credentials in n8n
 
@@ -201,7 +222,7 @@ Credentials store the keys n8n uses to sign in to other services. You need four 
 
 | Credential | Where you get the value |
 |---|---|
-| `HA (local)` | The Home Assistant access token from step 2. It is used only to read app logs. Home Assistant shows a token only once: if you didn't keep it, create a new one the same way. |
+| `HA (local)` | The Home Assistant access token from step 2. It is used only to read logs. Home Assistant shows a token only once: if you didn't keep it, create a new one the same way. |
 | `Updates Bot` | The bot token from step 1. If you didn't keep it, send `/mybots` to **@BotFather**, select your bot, and then select **API Token**. |
 | `Anthropic account` | An Anthropic API key. In the [Claude Console](https://platform.claude.com/settings/keys), select **Create key**, and copy the key. The account needs credit under **Billing**. |
 | `GitHub PAT` | A GitHub token. See [Create the GitHub token](#create-the-github-token) below. |
@@ -550,26 +571,27 @@ need a tunnel instead, which this article doesn't cover. Stay with the default t
 You open n8n inside Home Assistant, behind your Home Assistant sign-in: the app's **Open Web UI**, or n8n in the
 sidebar. With a webhook, one thing must reach n8n from the internet: Telegram, when it delivers your button presses.
 Telegram sends them to an address that starts with `https://`, uses port **443**, **80**, **88**, or **8443**, and has
-a valid certificate, for example `https://myhome.duckdns.org:8443/`.
+a valid certificate, for example `https://<your-name>.duckdns.org:8443/`.
 
-The n8n app has a port for this, **8081**. It passes on only what webhooks and the n8n API need. The proxy below
-passes on even less: only the addresses that start with `/webhook/`.
+The n8n app has a port for this, **8081**. It passes on much more than Telegram needs: webhooks, forms, the n8n API,
+and n8n's sign-in with the whole back end of the editor. The proxy below passes on only the addresses that start with
+`/webhook/`.
 
 > [!WARNING]
-> Don't make the n8n editor or port 5678 reachable from the internet. Whoever signs in to n8n controls your Home
-> Assistant and can use every key the agent has.
+> Don't forward port 8081 or 5678 from your router, and don't make the n8n editor reachable from the internet.
+> Whoever signs in to n8n controls your Home Assistant and can use every key the agent has.
 
 Here is the setup with Duck DNS and Nginx Proxy Manager, both apps in the app store:
 
 1. **A public name.** Install the **Duck DNS** app and follow its **Documentation** tab: create a name on
-   duckdns.org, for example `myhome`, and enter the name and your Duck DNS token in the app's configuration.
-   Start the app.
+   duckdns.org, and enter the name and your Duck DNS token in the app's configuration. Start the app. Below,
+   `<your-name>` stands for the name you created.
 2. **Port forwarding.** In your router, forward the public TCP port **8443** to port **443** of your Home Assistant.
    Its address is under **Settings** > **System** > **Network**.
 3. **Nginx Proxy Manager.** Install the **Nginx Proxy Manager** app, start it, and open its web UI. Its
    **Documentation** tab tells you how to sign in the first time.
 4. Go to **Hosts** > **Proxy Hosts** and select **Add Proxy Host**:
-   - **Details**: in **Domain Names**, enter your name, for example `myhome.duckdns.org`. Set **Scheme** to `http`,
+   - **Details**: in **Domain Names**, enter your name, `<your-name>.duckdns.org`. Set **Scheme** to `http`,
      **Forward Hostname / IP** to `127.0.0.1`, and **Forward Port** to `9`. Nothing answers there, and that is the
      point: this is where everything goes that isn't a button press. Turn on **Block Common Exploits**.
    - **Custom locations**: select **Add location**. Set **Location** to `/webhook/`, **Scheme** to `http`,
@@ -578,8 +600,8 @@ Here is the setup with Duck DNS and Nginx Proxy Manager, both apps in the app st
      select **DuckDNS** as the provider, and in the credentials box replace `your-duckdns-token` with your Duck DNS
      token.
    Select **Save**.
-5. On your phone, turn off Wi-Fi and open `https://myhome.duckdns.org:8443/`. The page says **502 Bad Gateway**: the
-   address works, and only `/webhook/` gets through.
+5. On your phone, turn off Wi-Fi and open `https://<your-name>.duckdns.org:8443/`. The page says
+   **502 Bad Gateway**: the address works, and only `/webhook/` gets through.
 
 > [!TIP]
 > If Nginx Proxy Manager already makes Home Assistant reachable under your name on port 443 or 8443, don't add a
@@ -593,7 +615,7 @@ Here is the setup with Duck DNS and Nginx Proxy Manager, both apps in the app st
 
    ```text
    HASS_UPDATES_BUTTONS: webhook
-   WEBHOOK_URL: https://myhome.duckdns.org:8443/
+   WEBHOOK_URL: https://<your-name>.duckdns.org:8443/
    N8N_PROXY_HOPS: 1
    ```
 

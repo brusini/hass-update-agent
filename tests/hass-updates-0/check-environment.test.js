@@ -60,9 +60,9 @@ test('WEBHOOK_URL: Telegram delivers only to https on ports 443, 80, 88 and 8443
   const hook = async (url) => (await environment({ ...ENV, WEBHOOK_URL: url })).checks.find(c => c.check === 'WEBHOOK_URL');
   assert.equal((await hook('https://ha.example/')).status, 'ok');
   assert.equal((await hook('https://ha.example:88/')).status, 'ok');
-  // a Duck DNS address on 8443; the Code node has no URL class, so the check parses the
+  // a public name on 8443; the Code node has no URL class, so the check parses the
   // address itself (run 7962)
-  assert.equal((await hook('https://myhome.duckdns.org:8443/')).detail, 'Set: https://myhome.duckdns.org:8443.');
+  assert.equal((await hook('https://home.dyndns.example:8443/')).detail, 'Set: https://home.dyndns.example:8443.');
   assert.equal((await hook('HTTPS://HA.example')).detail, 'Set: https://ha.example.');
   const port = await hook('https://ha.example:8123/');
   assert.equal(port.status, 'fail');

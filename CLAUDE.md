@@ -81,6 +81,9 @@ timeline with its version ids (`tests/contracts/docs.test.js` checks this).
    change; no long explanations.
 10. **A documentation task changes files only.** Do not change workflows in n8n, even if the list of findings
     contained node fixes: those need separate explicit consent. Reading n8n to check facts is fine.
+11. **Never check out the branch of someone else's pull request in the working checkout or a worktree of it**, run no
+    `node --test` or script on it and open no Claude session on it: read its diff on GitHub.
+    Why: the tests run the code of the exports and of `tests/`, and a branch can bring `.claude/settings.json` hooks.
 
 ## Export n8n → git
 

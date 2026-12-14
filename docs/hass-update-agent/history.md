@@ -600,11 +600,11 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
 85. **Add-on options in executions; no `URL` in the Code node.** `closed` · 27.10.2026
     Context: the first run of HASS Updates 0 · Setup check (7962) showed two faults. `/addons/self/info` returns the
     add-on's `options` — for n8n `env_vars_list` with every token and password — and n8n kept the whole answer of
-    the HTTP Request node in the execution. WF2 and WF4 call `/addons/<slug>/info` the same way, so every WF2 run that
-    analysed an add-on holds its options (kept runs: 7050 Zigbee2MQTT, 7182 Mosquitto, 7715 Plex, 7848 Glances; WF4
-    keeps only its pinned mock runs). And the Code node sandbox has no `URL` class: `new URL()` threw, so the setup
-    check failed `WEBHOOK_URL` falsely, and WF2's `hostOf()` returned null — the off-domain detector never fired and
-    the card labelled source links "link".
+    the HTTP Request node in the execution. WF2 and WF4 call `/addons/<slug>/info` the same way and keep those answers
+    too (kept runs: 7050 Zigbee2MQTT, 7182 Mosquitto, 7715 Plex, 7848 Glances; WF4 keeps only its pinned mock runs);
+    the `options` of another add-on come empty, see Evidence. And the Code node sandbox has no `URL` class:
+    `new URL()` threw, so the setup check failed `WEBHOOK_URL` falsely, and WF2's `hostOf()` returned null — the
+    off-domain detector never fired and the card labelled source links "link".
     Decision (owner, 27.10): the setup check no longer asks the Supervisor about itself and tries the log access on
     the HA core log (`e6fa435c`); WF0 and WF2 read hosts with a pattern (WF2 `bda0c41d`); WF2 and WF4 read the add-on
     info in `Code: read addon info` (`this.helpers.httpRequest`; WF2 `2d8f7fae`, WF4 `a8d3dba6`), which passes on
@@ -612,13 +612,16 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     the Supervisor store API has no `options` but lacks `state`, `auto_update` and `changelog`. The test harness
     runs code in a vm context with the globals of the task runner; the lint bans `URL`, `URLSearchParams`, `fetch`,
     `structuredClone`, `crypto` in Code nodes and HTTP Request calls to `/addons/`.
-    Closed: published 27.10 (WF2 `2d8f7fae`, WF4 `a8d3dba6`). The runs that still hold options (7962, 7050,
+    Closed: published 27.10 (WF2 `2d8f7fae`, WF4 `a8d3dba6`). The runs with those answers (7962, 7050,
     7182, 7715, 7848) are left to the 14-day pruning of n8n, the last by 10.11 (owner, 27.10).
     Evidence: runs 7962, 7971 (setup check 21 of 21), 7972 (WF2 mock: `_offDomain` and the card), 7976 and 7977
     (WF2 and WF4 mocks: `Code: read addon info` called the Supervisor for Glances and passed on the seven fields,
     no `contextData`; the core row got `{ error }` without a call); the task runner
     source on the home instance (n8n 2.45.3: `getNativeVariables`, `EXPOSED_RPC_METHODS` with `helpers.httpRequest`);
-    `/addons/core_mosquitto/info` with `options` and `/store/addons/core_mosquitto/info` without, called as n8n.
+    `/addons/core_mosquitto/info` with an `options` key and `/store/addons/core_mosquitto/info` without one, called
+    as n8n. Corrected 14.12: since 2026.07.0 the Supervisor leaves that key empty when an add-on of role `default`
+    asks about another one (Supervisor `api/apps.py`): for such a role only its own info carries options, which still
+    covers the row of n8n itself.
 86. **Public-readiness review.** `closed` · 09.12.2026 — built: the fifteen fixes in the workflows, the guide and the
     HA package; a second instance runs from the public files, set up by the guide alone.
     Context: four reviewers (solution architect, sceptical senior, n8n, security and clean install) read WF0–WF5,
@@ -626,8 +629,8 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     unattended runs; a committee of three checked every finding against the repository: 33 findings, 18 after
     merging, 15 confirmed.
     Decision (owner, 28.10), gap → fix:
-    - (1) the guide put all of n8n on the internet → the proxy passes only `/webhook/` to the add-on's port 8081, the
-      editor stays inside HA (ingress), 2FA; WF0 warns about a public editor.
+    - (1) the guide put all of n8n on the internet → the proxy passes only `/webhook/` to the add-on's port 8081, so
+      the editor stays inside HA (ingress) for the internet, 2FA; WF0 warns about a public editor.
     - (2) the Telegram Trigger's secret token is the workflow id and the node id, both in the export, and WF3 writes
       before it answers → WF3 answers the press first and writes after: Telegram rejects a forged query id.
     - (3) WF5 reads its documents from one fixed repository → `HASS_UPDATES_DOCS_REPO`, default
@@ -671,8 +674,10 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     public repository; until it is open the setup check of a new instance fails the audit documents.
     (4): 732 tests pass on the `--public` exports. The n8n version line stays out of the guide: step 3 installs the app, which brings the
     current n8n.
-    Evidence: the add-on's `nginx.conf` (port 8081 passes only webhook and API paths; the UI is behind ingress) read
-    28.10; the package templates rendered on the home instance (`/api/template`);
+    Evidence: the add-on's `nginx.conf` read 28.10, the reading corrected 14.12: port 8081 passes `/rest/`, the
+    editor's back end with the n8n sign-in, next to the webhook, form, API and MCP paths, so on the home network it is
+    reachable without the HA sign-in, which guards ingress only; the package templates rendered on the home instance
+    (`/api/template`);
     WF0 mock runs 8263 (26 rows, the editor warning, `$now.zoneName` in the task runner) and 8264 (five
     gaps with their fixes: time zone, documents 404, webhook-test, no workflow selected, two bots); published 29.10,
     live run 8266 and Global Error Handler run 8267; WF2 mock runs 8470 (an error with nothing waiting: no alert) and
@@ -695,9 +700,10 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     Decision (owner, 02.11 and 03.11): first the guide, the key parameters, the orphan check and the fixes of WF0, WF2,
     WF3 and WF4; the rest of the tests in a separate pull request.
     WF3 keeps its answer before the write (item 86 (2)): the toast stays optimistic and a message corrects it.
-    n8n offers two-factor authentication only on its paid plans (owner, 03.11, who stays on Community), so the 2FA of
-    item 86 (1) is not possible: the guide asks for multi-factor authentication on the Home Assistant sign-in
-    instead, which the editor sits behind. A separate n8n user for the MCP token was not pursued: the Community
+    The 2FA of item 86 (1) was dropped on 03.11 as a feature of the paid plans. That was wrong (corrected 14.12):
+    personal two-factor authentication is part of n8n Community, only enforcing it on all users is paid. The guide asks
+    for it on the n8n account, which port 8081 exposes to the home network (item 86), and for multi-factor
+    authentication on the Home Assistant sign-in. A separate n8n user for the MCP token was not pursued: the Community
     licence has no sharing and no team projects, so such a user would see none of the workflows.
     Consequences: `Code: build reply` draws the keyboard from the status the row has now, read again by `Table: reread
     row` after a write, so the keyboard no longer depends on which press it follows. A write lost to something else
@@ -849,6 +855,14 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     for every character).
     Evidence: the setup check of the new instance (`Bad Request: can't parse entities`, byte offset 263); the local
     tests send `<`, `&`, `_` and `*` through each Code node.
+94. **A Home Assistant user of its own for the `HA (local)` token.** `open` · 14.12.2026
+    Context: the guide had the reader create the token as the user they sign in with. HA has no scoped tokens: an
+    administrator's long-lived token works for years, from the internet too, without password or second factor, and
+    reads every log and downloads backups.
+    Decision: the guide asks for a separate administrator with **Local access only** ([`deploy.md`](deploy.md) step 2);
+    HA refuses its token from outside as long as it sees the real address of the client.
+    Consequences: an installation set up before keeps its token until it is replaced: new user, new token in the
+    credential, the old token deleted. Open until both log nodes have been checked with such a token.
 
 ---
 
@@ -914,7 +928,7 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 30.10.2026 | WF0, WF2 | WF0 reads the audit documents from the git tree, without download links; a delivery error within 24 hours is a gap or an alert only while presses wait; WF2 `Code: check webhook` compares the webhook with `WEBHOOK_URL`; an unset `WEBHOOK_URL` no longer reads as `/` (§8 item 86; mock runs 8470–8473) | WF0 — (run by hand; `4ed3eeb0`), WF2 `36b40691` |
 | 30.10.2026 | WF3, WF4 | WF3 answers the press before it writes, so a query id Telegram did not issue stops the run before the write (`Code: build answer`, `Code: restore plan`; an expired press is not applied either); WF4 takes 502, 503 and 504 of the Supervisor proxy as a dropped connection, every class (§8 item 86; mock runs 8486–8490) | WF3 `099e62bf`, WF4 `4282a9de` |
 | 30.10.2026 | WF0 | Any HTTP status at the public address counts as closed, so a proxy that answers 502 for everything but `/webhook/` no longer reads as "Not checked"; the guide takes a recipe for the UI of Nginx Proxy Manager (§8 item 86; live run 8476, mock run 8493) | — (run by hand; `2f9ab3ea`) |
-| 03.11.2026 | WF0, WF2–WF5 | Review of 30.10 (§8 item 87): WF3 draws the keyboard from the status the row has now (`Table: reread row`) and corrects a press that lost its write in the chat (`IF: press lost`, `Telegram: press lost`, new text `alert.press_lost`, so `Code: pick locale` changes in WF0 and WF2–WF5); after a delivery error with nothing waiting WF2 alerts and WF0 warns that the press may be lost; WF4 takes a timeout only when no HTTP answer came. The guide takes the labels of HA 2026.2 and later, `HASS_UPDATES_HA_URL` in step 3, a whole settings table and multi-factor authentication on the HA sign-in instead of 2FA in n8n, which needs a paid plan; tests of key parameters and of the orphan check of WF1 (mock runs 9360–9364) | WF0 — (run by hand; `08a26ee0`), WF2 `f090096a`, WF3 `714a6c61`, WF4 `48474330`, WF5 `4383dfea` |
+| 03.11.2026 | WF0, WF2–WF5 | Review of 30.10 (§8 item 87): WF3 draws the keyboard from the status the row has now (`Table: reread row`) and corrects a press that lost its write in the chat (`IF: press lost`, `Telegram: press lost`, new text `alert.press_lost`, so `Code: pick locale` changes in WF0 and WF2–WF5); after a delivery error with nothing waiting WF2 alerts and WF0 warns that the press may be lost; WF4 takes a timeout only when no HTTP answer came. The guide takes the labels of HA 2026.2 and later, `HASS_UPDATES_HA_URL` in step 3, a whole settings table and multi-factor authentication on the HA sign-in instead of 2FA in n8n, then taken for a paid feature (§8 item 87); tests of key parameters and of the orphan check of WF1 (mock runs 9360–9364) | WF0 — (run by hand; `08a26ee0`), WF2 `f090096a`, WF3 `714a6c61`, WF4 `48474330`, WF5 `4383dfea` |
 | 04.11.2026 | WF5 | `Table: get verdicts` and `Table: get updates` pass an empty table on (Always Output Data), so a new instance gets its first digest, with no cases, instead of a silent green run (§8 item 87) | WF5 `0506bffa` |
 | 05.11.2026 | WF0 | The public address passes only the 502 of the proxy of the guide, seen from this host; any other answer warns and asks for the test from a phone (§8 item 87; mock runs 9801, 9802) | WF0 — (run by hand; `c7f80e66`) |
 | 05.11.2026 | WF0–WF5 | WF4 installs the OS: the new system is written, the row waits in the new status `awaiting_reboot` with «🔄 Reboot», WF3 reboots the host on the press, WF4 checks the booted system (`Code: read os info`); core and OS a day apart; WF2 labels «🖐 By hand» under `supervisor` and `hacs`; WF1 and WF5 know the new status; new texts in `Code: pick locale` (§8 item 72; probe run 9835, mock runs 9837–9841) | WF0 — (run by hand; `ced546b7`), WF1 `c1761ca5`, WF2 `fde06cd8`, WF3 `4f6cd34b`, WF4 `ef395b83`, WF5 `3e489ece` |
