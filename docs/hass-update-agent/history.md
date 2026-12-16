@@ -855,14 +855,19 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     for every character).
     Evidence: the setup check of the new instance (`Bad Request: can't parse entities`, byte offset 263); the local
     tests send `<`, `&`, `_` and `*` through each Code node.
-94. **A Home Assistant user of its own for the `HA (local)` token.** `open` · 14.12.2026
+94. **A Home Assistant user of its own for the `HA (local)` token.** `closed` · 16.12.2026 — checked on both
+    installations: both log nodes read with the token of a local-only user.
     Context: the guide had the reader create the token as the user they sign in with. HA has no scoped tokens: an
     administrator's long-lived token works for years, from the internet too, without password or second factor, and
     reads every log and downloads backups.
     Decision: the guide asks for a separate administrator with **Local access only** ([`deploy.md`](deploy.md) step 2);
     HA refuses its token from outside as long as it sees the real address of the client.
     Consequences: an installation set up before keeps its token until it is replaced: new user, new token in the
-    credential, the old token deleted. Open until both log nodes have been checked with such a token.
+    credential, the old token deleted.
+    Evidence: HA takes the token of a local-only user from a private address (`http/auth_util.py`), and the n8n
+    container calls from one. `HTTP GET: HA core log` and `HTTP GET: HA addon log` answered 200 with such a token on
+    the second instance (HA 2026.9) and at home (HA 2026.12), where HA's record of the token's last use names the
+    address of the n8n container.
 95. **A parenthesis in a search query escapes `repo:`.** `open` · 15.12.2026
     Context: the search tools of WF2 group the rest of the query (item 36) but leave the parentheses in it:
     `repo:X a) OR (b` goes out as `is:issue repo:X (a) OR (b)` and searches all of GitHub, `repo:X a) OR (repo:Y b`
