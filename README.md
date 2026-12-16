@@ -52,7 +52,7 @@ from a fork or a copy: what you import runs with administrator rights on your Ho
 | [Decision records](docs/hass-update-agent/history.md) | Why it looks the way it does, open questions, and the changelog. |
 | [Languages](locales/README.md) | The message texts and how to add a language. |
 | [Tests](tests/README.md) | Local tests of the workflow code, without n8n or a model. |
-| [CLAUDE.md](CLAUDE.md) | Working rules for changing the workflows with Claude Code. |
+| [CLAUDE.md](CLAUDE.md) | Working rules for changing the workflows with Claude Code; how Claude reaches n8n is in [Appendix D](docs/hass-update-agent/deploy.md#appendix-d-work-on-the-agent-with-claude-code) of the guide. |
 
 ## Languages
 
