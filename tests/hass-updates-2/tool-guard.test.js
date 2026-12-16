@@ -63,10 +63,14 @@ test('a parenthesis cannot close the group: the search stays in the first reposi
   }
 });
 
-test('the tool descriptions say that parentheses are dropped', () => {
+// Without its parentheses `mqtt OR zha "2026.7"` reads as `mqtt OR (zha "2026.7")`: 5315 issues of home-assistant/core
+// instead of 112 (PR #1 review, finding 6), so the descriptions ask for one search per alternative.
+test('the tool descriptions say that parentheses are dropped and how OR binds', () => {
   for (const tool of TOOLS) {
     const node = WF.nodes.find(n => n.name === tool);
     assert.match(node.parameters.toolDescription, /Parentheses are dropped/, tool);
+    assert.match(node.parameters.toolDescription, /AND binds tighter than OR/, tool);
+    assert.match(node.parameters.toolDescription, /one search per alternative/, tool);
   }
 });
 

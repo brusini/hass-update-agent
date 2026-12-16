@@ -250,8 +250,9 @@ is `[]` when the search failed, `repo_renamed` is `false` when unknown, `addon_i
     rule 7 act as for cut notes; `_dataComplete` requires `release_notes_missing` to be empty. The limit is 12 000
     characters, cut at a line end. `release_notes_versions` carries the URL of every part (blog post, release pages),
     so the validator can verify what the model cites.
-- **`upstream_repos`** — links to other GitHub projects found in the release notes, extracted by code (owners
-  `apps`, `sponsors`, `orgs`, `users`, `marketplace` and the own repository are dropped). Most add-ons are wrappers;
+- **`upstream_repos`** — links to other GitHub projects found in the release notes, extracted by code (pages of
+  GitHub itself — owners `apps`, `sponsors`, `orgs`, `users`, `marketplace`, `advisories` — and the own repository
+  are dropped; a full stop after a link at the end of a sentence is not part of the name). Most add-ons are wrappers;
   the real complaints live upstream.
 - **`post_release_issues` is inflated:** the issue form of `home-assistant/core` puts the HA version into the body,
   so every issue from someone on that version matches. Safe for the shortcut (it needs zero), harmful for the model —
@@ -401,11 +402,14 @@ HASS_UPDATES_HARDWARE_NOTE: Raspberry Pi 5 at 192.168.1.20 in the boiler room, 2
   answer 422. A query without the qualifier is pinned to `repo:hass-updates-agent/repo-qualifier-missing`, a
   repository that does not exist (the organization is held so that nobody else can create it): GitHub answers 422 and
   the tool returns `[{"error": "…"}]` — an error, not an empty list, which the model would read as "searched, nothing
-  found". Both tool descriptions say that a call without a query or without the qualifier is rejected and that
-  parentheses are dropped.
+  found". Both tool descriptions say that a call without a query or without the qualifier is rejected, that
+  parentheses are dropped, and that AND binds tighter than OR: `a OR b c` is `a OR (b c)` (in `home-assistant/core`,
+  `mqtt OR zha "2026.7"` finds 5 315 issues, `(mqtt OR zha) "2026.7"` 112), so each alternative is a search of its own.
   Which repository the model names is still up to the prompt. The detectors ([`architecture.md`](architecture.md) §7)
-  read every `repo:` of each query and the repository of every result: they catch a search in a wrong repository named
-  there, and a search that left its repository in any other way, by the issues it returned.
+  read the first `repo:` of each query, the repository the node searches, and the repository of every result: they
+  catch a search in a wrong repository, and a search that left its repository in any other way, by the issues it
+  returned. A second `repo:` or a `-repo:` only narrows the search and is no finding; a link to a page of GitHub
+  itself (`github.com/apps/…`, `/orgs/…`, `/advisories/…`) belongs to no repository.
 
 **Why AI Agent, not "Message a Model".** The Chat Model sub-node has no Web Search. The Anthropic node
 "Message a Model" with Web Search returns only `encrypted_content` and has no structured output.

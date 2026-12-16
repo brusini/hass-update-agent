@@ -876,21 +876,30 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     of such a search counted as checked sources; a source from an unrelated repository added a correction and kept
     `AutoAllowed`.
     Decision (owner, by form): both tool nodes turn every parenthesis of the query into a space before they take the
-    `repo:` out, and their descriptions say so. The tool-misuse detector checks every `repo:` of a query and the
-    repository of every result (`results from another repository`), so a search that left its repository verifies
-    nothing, whichever way it left; a source from an unrelated repository removes auto-install. `_toolCalls` and the
-    verdict log keep their shape. Not chosen: rejecting a query with a parenthesis (one more tool call), checking only
-    the `repo:` of the query (blind to the first form).
+    `repo:` out, and their descriptions say so. The tool-misuse detector checks the first `repo:` of a query, where the
+    node searches, and the repository of every result (`results from another repository`), so a search that left its
+    repository verifies nothing, whichever way it left; a source from an unrelated repository removes auto-install.
+    `_toolCalls` and the verdict log keep their shape. After the review of the pull request (owner, by form, 16.12): a
+    second `repo:` or a `-repo:` is no misuse, as it only narrows the search; a page of GitHub itself (owners `apps`,
+    `sponsors`, `orgs`, `users`, `marketplace`, `advisories`) is no repository, for the detector and for
+    `upstream_repos`, and a full stop after a link is not part of a name; only a list of issues verifies sources;
+    `upstream_not_checked` needs an upstream search that got an answer and is no misuse; both tool descriptions say
+    that AND binds tighter than OR, so each alternative is a search of its own. Not chosen: rejecting a query with a
+    parenthesis (one more tool call), checking only the `repo:` of the query (blind to the first form), checking every
+    `repo:` of the query (a narrowing `repo:` counts as misuse).
     Consequences: the model's grouping is lost (`repo:X (a OR b) c` searches `a OR b c`, still in X). The detector also
     flags the two `OR` searches of run 3143 (item 36) by their results. Published before auto-install starts (§7 item
     38).
     Evidence: GitHub search with a token, as the nodes send it: 224 625 issues of unrelated projects for the first
     form, only issues of Y for the second (15.12); inside one group a `repo:`, `org:` or `user:` keeps the search in
     X, an unpaired `"` gives 422 (16.12). Without a token GitHub ignores `advanced_search=true`, and the search stays
-    in X. No verdict so far had a parenthesis in a tool query or a source from an unrelated repository. Local tests of
-    both forms (`tool-guard.test.js`, `detectors.test.js`, the replay of run 3143); WF2 mock runs 31880 (both forms:
-    two tool misuses, the foreign source removed, no auto-install) and 31882 (a search with parentheses inside the
-    add-on repository: no finding, auto-install stays).
+    in X. No verdict so far had a parenthesis in a tool query or a source from an unrelated repository. In `home-assistant/core`
+    `mqtt OR zha "2026.7"` finds 5 315 issues, `(mqtt OR zha) "2026.7"` 112 (16.12). Local tests of both forms and of
+    every review finding (`tool-guard.test.js`, `detectors.test.js`, `build-signals.test.js`, the replay of run 3143).
+    WF2 mock runs: 31882 (a search with parentheses inside the add-on repository: no finding, auto-install stays),
+    32014 (both forms, caught by their results: two tool misuses, the foreign source removed, no auto-install) and
+    32015 (a `-repo:` search, an upstream search and a `github.com/apps/renovate` source: no finding, auto-install
+    stays).
 
 ---
 

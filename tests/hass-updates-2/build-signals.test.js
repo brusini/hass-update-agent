@@ -108,6 +108,19 @@ test('upstream repositories: own repo, GitHub service owners and duplicates are 
   assert.ok(out._signals.upstream_note);
 });
 
+// A link that ends a sentence brought its full stop into the name: `foo/bar.` searched nothing (422), and a search of
+// the real `foo/bar` was tool misuse (PR #1 review, finding 3). An advisory is a page of GitHub, not a project.
+test('upstream repositories: a full stop after the link and an advisory are not part of a repository', async () => {
+  const body = [
+    'Updated to the fix of https://github.com/foo/bar.',
+    'See https://github.com/baz/qux.git. for the build.',
+    'Security: https://github.com/advisories/GHSA-xxxx-yyyy-zzzz',
+    'Odd link: https://github.com/only/...',
+  ].join('\n');
+  const out = await build(resolved(), fullGh({ 'HTTP GET: GitHub release v-tag': ghRelease({ body }) }));
+  assert.deepEqual(out._signals.upstream_repos, ['foo/bar', 'baz/qux']);
+});
+
 test('loaded components only for core and os, collapsed to base domains', async () => {
   const conf = { version: '2026.6.3', components: ['zha.light', 'mqtt', 'sonoff.sensor', 'sonoff', 'default_config'] };
   const core = await build(resolved({ ...coreRow(), _repo: 'home-assistant/core', _repoSource: 'static' }),
