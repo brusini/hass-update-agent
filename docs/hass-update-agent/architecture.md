@@ -312,7 +312,7 @@ required until 22.10 and never shown or checked.
 - components outside `loaded_components` are removed — only for `core` / `os`, where the list exists. For add-ons
   and HACS the model's `affected_components` pass unchecked;
 - `_foreignRepo` — sources pointing to a repository that is neither ours nor an upstream: sign of data leaking
-  between rows; recorded as a correction;
+  between rows or of a search that left its repository; recorded as a correction, and it removes auto-install;
 - `_offDomain` — links outside the trusted hosts (`github.com`, `raw.githubusercontent.com`, `home-assistant.io`,
   `community.home-assistant.io`): a label only, not a filter; shown in Telegram by host with 🌐.
 
@@ -322,7 +322,7 @@ left `install` becomes `wait` / `low` and `high` becomes `medium`.
 
 | Detector | Field | Catches |
 | --- | --- | --- |
-| Tool misuse | `_toolMisuse` | a search without `repo:`, `github_search_issues` outside `repo` / `repo_requested`, `github_search_upstream` outside `upstream_repos`; the results of such a search do not count as evidence |
+| Tool misuse | `_toolMisuse` | a search without `repo:`; a `repo:` of the query, or the repository of a result, outside `repo` / `repo_requested` for `github_search_issues` and outside `upstream_repos` for `github_search_upstream` (every `repo:` and every result counts, so a search that left its repository is caught by what it returned); the results of such a search do not count as evidence |
 | Unverified sources | `_unverifiedSources` | a source found neither in the signals nor in the results of allowed searches (a repository root seen inside a longer URL counts). It is removed; with no sources left `install` → `wait` / `low` |
 | Rule violations | `_ruleViolations` | `install` against the hard prompt rules: `repo_unknown`, `release_not_found`, `addon_not_started`, `addon_not_stable`, `addon_detached`, `repo_inactive`, `notes_truncated` (core / os), `upstream_not_checked`; for any verdict, `bundled_bump_unverified` — `high` on notes that bump a bundled product while `upstream_repos` is empty |
 
@@ -561,10 +561,10 @@ without reading every Telegram message.
   ([`wf2-evaluator.md`](wf2-evaluator.md) §9).
 - **Detectors of explicit failures** in `Code: validate verdict` (§7): invented sources, searches in the wrong
   repository, `install` against the hard rules. They act on the verdict at once and leave counters in the log.
-- **Search guard** in the tool nodes: a query without `repo:` cannot search all of GitHub, and since `c852a931`
-  (published 25.09) a plain `OR` in the query stays inside the repository ([`history.md`](history.md) §8 item 36).
-  A parenthesis in the query still closes the group: `repo:X a) OR (b` searches all of GitHub, and the detectors,
-  which read only the first `repo:`, don't see it ([`history.md`](history.md) §8 item 95, open).
+- **Search guard** in the tool nodes: a query without `repo:` cannot search all of GitHub, and the rest of the query
+  is one group without parentheses of its own, so neither an `OR` nor a parenthesis leaves the repository
+  ([`history.md`](history.md) §8 items 36, 95). Behind it the tool-misuse detector checks every `repo:` of a query and
+  the repository of every result.
 
 **What the log answers**
 

@@ -54,6 +54,50 @@ test('searches without repo: or in the wrong repository are flagged', async () =
   assert.ok(v._adjusted.some(a => a.startsWith('Tool searches outside the allowed repositories')));
 });
 
+// §8 item 95: both queries name the update's repository first, then leave it through a parenthesis. Before, only
+// the first repo: was read: no misuse, the foreign issues counted as verified sources and auto-install stayed on.
+test('a search that left its repository is misuse: every repo: of the query and every result count', async () => {
+  const random = 'https://github.com/random/project/issues/1';
+  const other = 'https://github.com/someone/other/issues/9';
+  const loop = loopRow({}, { upstream_repos: ['nicolargo/glances'] });
+  const v = await validate(verdict({ sources: [RELEASE, random, other] }), loop, [
+    call('github_search_issues', 'repo:hassio-addons/addon-glances crash) OR (mqtt', [random]),
+    call('github_search_issues', 'repo:hassio-addons/addon-glances crash) OR (repo:someone/other mqtt', [other]),
+    call('github_search_upstream', 'repo:nicolargo/glances crash) OR (repo:someone/other mqtt', []),
+  ]);
+  assert.deepEqual(v._toolMisuse.map(m => m.problem),
+    ['results from another repository', 'not the repository of this update', 'not in upstream_repos']);
+  assert.deepEqual(v._unverifiedSources, [random, other]);
+  assert.deepEqual(v.sources, [RELEASE]);
+  assert.equal(v.autoAllowed, false);
+});
+
+test('results from the allowed repositories are no misuse: old and new name, upstream, any case', async () => {
+  const issue = 'https://github.com/Hassio-Addons/App-Glances/issues/5';
+  const upstreamIssue = 'https://github.com/NicolarGo/glances/issues/7';
+  const loop = loopRow({}, { repo: 'hassio-addons/app-glances', upstream_repos: ['nicolargo/glances'] });
+  const v = await validate(verdict({ sources: [RELEASE, issue, upstreamIssue] }), loop, [
+    call('github_search_issues', 'repo:hassio-addons/addon-glances crash', [issue]),
+    call('github_search_issues', 'repo:hassio-addons/app-glances crash repo:hassio-addons/addon-glances', [issue]),
+    call('github_search_upstream', 'repo:nicolargo/glances "4.3.1"', [upstreamIssue]),
+  ]);
+  assert.deepEqual(v._toolMisuse, []);
+  assert.deepEqual(v._unverifiedSources, []);
+  assert.deepEqual(v._foreignRepo, []);
+  assert.equal(v.autoAllowed, true);
+});
+
+test('a verified source from an unrelated repository turns auto-install off', async () => {
+  const foreign = 'https://github.com/someone/other/issues/3';
+  const v = await validate(verdict({ sources: [RELEASE, foreign] }),
+    loopRow({}, { release_notes_text: `Fixed the crash reported in ${foreign}` }));
+  assert.deepEqual(v._unverifiedSources, []);
+  assert.deepEqual(v._foreignRepo, [foreign]);
+  assert.deepEqual(v.sources, [RELEASE, foreign]);
+  assert.equal(v.confidence, 'high', 'a correction, not a lower confidence');
+  assert.equal(v.autoAllowed, false);
+});
+
 test('results of a misused search do not verify a source', async () => {
   const foreign = 'https://github.com/someone/other/issues/9';
   const v = await validate(verdict({ sources: [RELEASE, foreign] }), loopRow(), [

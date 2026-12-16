@@ -292,7 +292,8 @@ Technical items: to check or fix, no owner decision needed (some name a step of 
     `sources` recorded, off-domain hosts shown with 🌐.
 16. **Tool repository not enforced in the node.** `open` · 16.09.2026
     Decision: a query without `repo:` is pinned to an empty repository by the node expression (16.09), the whole query
-    is scoped `is:issue repo:X (rest)` (item 36), a call without query or qualifier is rejected (item 28).
+    is scoped `is:issue repo:X (rest)` (item 36) with the rest's parentheses dropped (item 95), a call without query
+    or qualifier is rejected (item 28).
     Consequences: a wrong but well-formed `repo:` is still allowed and caught only afterwards by the tool-misuse
     detector.
 17. **Time zone not pinned.** `closed` · 17.09.2026 — WF1 (16.09) and WF2 (17.09) pin the time zone.
@@ -869,17 +870,27 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     the second instance (HA 2026.9) and at home (HA 2026.12), where HA's record of the token's last use names the
     address of the n8n container.
 95. **A parenthesis in a search query escapes `repo:`.** `open` · 15.12.2026
-    Context: the search tools of WF2 group the rest of the query (item 36) but leave the parentheses in it:
-    `repo:X a) OR (b` goes out as `is:issue repo:X (a) OR (b)` and searches all of GitHub, `repo:X a) OR (repo:Y b`
-    searches Y too. The detectors of `Code: validate verdict` read only the first `repo:` of a query, so the results
-    of such a search count as checked sources; a source from an unrelated repository adds a correction and keeps
+    Context: the search tools of WF2 grouped the rest of the query (item 36) but left the parentheses in it:
+    `repo:X a) OR (b` went out as `is:issue repo:X (a) OR (b)` and searched all of GitHub, `repo:X a) OR (repo:Y b`
+    searched Y too. The detectors of `Code: validate verdict` read only the first `repo:` of a query, so the results
+    of such a search counted as checked sources; a source from an unrelated repository added a correction and kept
     `AutoAllowed`.
-    Consequences: nothing is installed without a press yet. The fix is a change of the live WF2 — both tool nodes and
-    `Code: validate verdict`, with tests — made with the owner's consent and published before auto-install starts
-    (§7 item 38).
-    Evidence: the query expression evaluated on these queries; GitHub search with a token, as the nodes send it:
-    224 625 issues of unrelated projects for the first form, only issues of Y for the second (15.12). Without a token
-    GitHub ignores `advanced_search=true`, and the search stays in X.
+    Decision (owner, by form): both tool nodes turn every parenthesis of the query into a space before they take the
+    `repo:` out, and their descriptions say so. The tool-misuse detector checks every `repo:` of a query and the
+    repository of every result (`results from another repository`), so a search that left its repository verifies
+    nothing, whichever way it left; a source from an unrelated repository removes auto-install. `_toolCalls` and the
+    verdict log keep their shape. Not chosen: rejecting a query with a parenthesis (one more tool call), checking only
+    the `repo:` of the query (blind to the first form).
+    Consequences: the model's grouping is lost (`repo:X (a OR b) c` searches `a OR b c`, still in X). The detector also
+    flags the two `OR` searches of run 3143 (item 36) by their results. Published before auto-install starts (§7 item
+    38).
+    Evidence: GitHub search with a token, as the nodes send it: 224 625 issues of unrelated projects for the first
+    form, only issues of Y for the second (15.12); inside one group a `repo:`, `org:` or `user:` keeps the search in
+    X, an unpaired `"` gives 422 (16.12). Without a token GitHub ignores `advanced_search=true`, and the search stays
+    in X. No verdict so far had a parenthesis in a tool query or a source from an unrelated repository. Local tests of
+    both forms (`tool-guard.test.js`, `detectors.test.js`, the replay of run 3143); WF2 mock runs 31880 (both forms:
+    two tool misuses, the foreign source removed, no auto-install) and 31882 (a search with parentheses inside the
+    add-on repository: no finding, auto-install stays).
 
 ---
 

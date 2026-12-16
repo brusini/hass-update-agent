@@ -389,22 +389,23 @@ HASS_UPDATES_HARDWARE_NOTE: Raspberry Pi 5 at 192.168.1.20 in the boiler room, 2
   - `github_search_issues` — only the repository from the `repo` field;
   - `github_search_upstream` — only a repository from `upstream_repos`.
 
-  **Search guard.** The query `q` comes from `$fromAI`. The node expression takes the first `repo:owner/name`
-  qualifier out of it and sends `is:issue repo:<owner/name> (<the rest>)`: the rest is grouped, so a plain `OR` in it
-  stays inside the repository (`c852a931`, published 25.09, [`history.md`](history.md) §8 item 36). Parentheses in the
-  rest are not removed, so they can close the group: `repo:X a) OR (b` goes out as `is:issue repo:X (a) OR (b)` and
-  searches all of GitHub ([`history.md`](history.md) §8 item 95, open). Before, the qualifier only
-  had to be present, and `repo:X "v3.0.0" OR "3.0.0" release` searched all of GitHub — run 3143 got 2 × 20 issues of
-  unrelated projects; the same query against the GitHub API finds 25 057 issues in the old form and 8, all in the
-  add-on repository, in the new one. Further `repo:` qualifiers are dropped, except one right after a parenthesis.
-  A query without one is pinned to `repo:hass-updates-agent/repo-qualifier-missing`, a repository that does not exist
-  (the organization is held so that nobody else can create it): GitHub answers 422 and the tool
-  returns `[{"error": "…"}]` — an error, not an empty list, which the model would read as "searched, nothing found".
-  Both tool descriptions say that a call without a query or without the qualifier is rejected.
+  **Search guard.** The query `q` comes from `$fromAI`. The node expression first turns every parenthesis of it into a
+  space, then takes the first `repo:owner/name` qualifier out and sends `is:issue repo:<owner/name> (<the rest>)`: the
+  rest is one group with no parenthesis of its own, so neither a plain `OR` nor a parenthesis can leave the repository
+  ([`history.md`](history.md) §8 items 36, 95). Without the group, `repo:X "v3.0.0" OR "3.0.0" release` searched all
+  of GitHub — run 3143 got 2 × 20 issues of unrelated projects; the same query against the GitHub API finds 25 057
+  issues in the old form and 8, all in the add-on repository, in the new one. With the model's parentheses kept,
+  `repo:X a) OR (b` went out as `is:issue repo:X (a) OR (b)` and searched all of GitHub, and `repo:X a) OR (repo:Y b`
+  searched Y too. Further `repo:` qualifiers are dropped. Inside the group GitHub joins everything to `repo:X` with
+  AND, so a `repo:`, `org:` or `user:` left there narrows the search and never widens it; an unpaired `"` makes GitHub
+  answer 422. A query without the qualifier is pinned to `repo:hass-updates-agent/repo-qualifier-missing`, a
+  repository that does not exist (the organization is held so that nobody else can create it): GitHub answers 422 and
+  the tool returns `[{"error": "…"}]` — an error, not an empty list, which the model would read as "searched, nothing
+  found". Both tool descriptions say that a call without a query or without the qualifier is rejected and that
+  parentheses are dropped.
   Which repository the model names is still up to the prompt. The detectors ([`architecture.md`](architecture.md) §7)
-  read the first `repo:` of each query: they catch a search in a wrong repository named there, and miss one that
-  leaves the repository through a parenthesis, whose results then count as checked sources
-  ([`history.md`](history.md) §8 item 95).
+  read every `repo:` of each query and the repository of every result: they catch a search in a wrong repository named
+  there, and a search that left its repository in any other way, by the issues it returned.
 
 **Why AI Agent, not "Message a Model".** The Chat Model sub-node has no Web Search. The Anthropic node
 "Message a Model" with Web Search returns only `encrypted_content` and has no structured output.

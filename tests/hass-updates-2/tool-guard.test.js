@@ -1,8 +1,8 @@
 'use strict';
 // The query expression of the two GitHub search tools: a search must stay inside one repository. The repo:
 // qualifier is taken out of the model's query and the rest is grouped in parentheses, so a plain OR in it stays
-// inside the repository (history.md §8 item 36, run 3143); parentheses in the rest are not removed yet and can still
-// close the group (§8 item 95, open). A query without a qualifier is pinned to an empty repository.
+// inside the repository (history.md §8 item 36, run 3143); the model's own parentheses are dropped first, so none
+// can close that group (§8 item 95). A query without a qualifier is pinned to an empty repository.
 // The expression is evaluated here as plain JavaScript with a stub $fromAI; whether n8n's expression engine accepts
 // it is confirmed only by a live agent run.
 const test = require('node:test');
@@ -47,6 +47,26 @@ test('run 3143: an OR no longer escapes the repository', () => {
 test('only the first repository counts; further repo: qualifiers are dropped', () => {
   for (const tool of TOOLS) {
     assert.equal(queryFor(tool, 'repo:a/b crash repo:c/d OR x'), 'is:issue repo:a/b (crash OR x)', tool);
+  }
+});
+
+// §8 item 95: with the parentheses kept, the first query went out as `is:issue repo:X (a) OR (b)` and searched all
+// of GitHub, the second as `… (a) OR (repo:Y b)` and searched Y too (GitHub search with a token, 15.12).
+test('a parenthesis cannot close the group: the search stays in the first repository', () => {
+  for (const tool of TOOLS) {
+    assert.equal(queryFor(tool, 'repo:a/b crash) OR (mqtt'), 'is:issue repo:a/b (crash OR mqtt)', tool);
+    assert.equal(queryFor(tool, 'repo:a/b crash) OR (repo:c/d mqtt'), 'is:issue repo:a/b (crash OR mqtt)', tool);
+    assert.equal(queryFor(tool, '(repo:a/b crash) OR (repo:c/d mqtt)'), 'is:issue repo:a/b (crash OR mqtt)', tool);
+    assert.equal(queryFor(tool, 'repo:a/b (mqtt OR zha) "2026.12"'), 'is:issue repo:a/b (mqtt OR zha "2026.12")', tool);
+    assert.equal(queryFor(tool, 'repo:a/b ()'), 'is:issue repo:a/b', tool);
+    assert.equal(queryFor(tool, '(crash) OR (mqtt)'), `${MISSING} (crash OR mqtt)`, tool);
+  }
+});
+
+test('the tool descriptions say that parentheses are dropped', () => {
+  for (const tool of TOOLS) {
+    const node = WF.nodes.find(n => n.name === tool);
+    assert.match(node.parameters.toolDescription, /Parentheses are dropped/, tool);
   }
 });
 
