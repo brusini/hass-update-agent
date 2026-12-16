@@ -411,6 +411,21 @@ and the new workflow side by side, and every update would get two messages.
 
 This way each workflow keeps its settings, such as the error workflow, and the data it keeps between runs.
 
+> [!TIP]
+> With an n8n API key, a script does step 4 and the publishing of step 6 for you, without unpublishing first. You
+> need Node.js 18 or later, the key and the address as in [Appendix A](#use-the-script); the ID of a workflow is
+> the last part of its address in n8n (`…/workflow/<ID>`).
+>
+> ```bash
+> node scripts/update-workflow.js push --id <ID> --file workflows/hass-updates-2.json --url http://192.168.1.10:8081
+> node scripts/update-workflow.js publish --id <ID> --version <the versionId push printed> --url http://192.168.1.10:8081
+> ```
+>
+> `push` saves the file as a new version that isn't published yet: the published version runs on until `publish`.
+> The workflow keeps its credentials, its error workflow, the workflow that `Execute: alert test` calls and the data
+> it keeps between runs. A workflow setting that the file changes takes effect at once, because n8n keeps no
+> versions of the settings. `status --id <ID> --file <file>` tells whether a workflow holds the content of a file.
+
 ## Troubleshooting
 
 | Problem | What to do |
