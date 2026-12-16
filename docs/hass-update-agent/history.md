@@ -869,7 +869,8 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     container calls from one. `HTTP GET: HA core log` and `HTTP GET: HA addon log` answered 200 with such a token on
     the second instance (HA 2026.9) and at home (HA 2026.12), where HA's record of the token's last use names the
     address of the n8n container.
-95. **A parenthesis in a search query escapes `repo:`.** `open` · 15.12.2026
+95. **A parenthesis in a search query escapes `repo:`.** `closed` · 16.12.2026 — fixed: the search tools of WF2 drop
+    the parentheses of a query, and `Code: validate verdict` judges a search by the repository it ran in and by its results.
     Context: the search tools of WF2 grouped the rest of the query (item 36) but left the parentheses in it:
     `repo:X a) OR (b` went out as `is:issue repo:X (a) OR (b)` and searched all of GitHub, `repo:X a) OR (repo:Y b`
     searched Y too. The detectors of `Code: validate verdict` read only the first `repo:` of a query, so the results
@@ -977,3 +978,4 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 07.12.2026 | WF0, WF2, WF3 | Every message sends HTML and escapes its text: the setup check report, the hardware and webhook alerts of WF2, the press-lost correction and the reply to «Test the buttons» of WF3 had no parse mode, so Telegram read them as Markdown and refused a text with `_`; WF0 says what a 404 of the audit documents means instead of quoting its body (§8 item 92) | WF0 — (run by hand; `384aaf2d`), WF2 `894860ce`, WF3 `93827292` |
 | 09.12.2026 | — | Items 86 and 87 closed on a second instance set up by the guide alone, the upgrade in place tried on it; the guide asks to write down the version an installation runs, the date of the newest row of this changelog (§7 item 93); the tests give a workflow without an id a stand-in id, so they run on the public exports | — |
 | 15.12.2026 | WF2, WF5 | A comment in `Code: build verdict log` (WF2) and `Code: build audit facts` (WF5); no behaviour change, `ConfigHash` unchanged | WF2 `bb551ffb`, WF5 `063fed9a` |
+| 16.12.2026 | WF2 | Search guard: both search tools drop the parentheses of a query and say that AND binds tighter than OR; `Code: validate verdict` checks the repository a search ran in and the repository of every result, a source from an unrelated repository removes auto-install, an upstream search counts only with an answer; `upstream_repos` skips pages of GitHub and a full stop after a link (§8 item 95) | `0980d3b1` |
