@@ -411,6 +411,21 @@ and the new workflow side by side, and every update would get two messages.
 
 This way each workflow keeps its settings, such as the error workflow, and the data it keeps between runs.
 
+> [!TIP]
+> With an n8n API key, a script does step 4 and the publishing of step 6 for you, without unpublishing first. You
+> need Node.js 18 or later, the key and the address as in [Appendix A](#use-the-script); the ID of a workflow is
+> the last part of its address in n8n (`…/workflow/<ID>`).
+>
+> ```bash
+> node scripts/update-workflow.js push --id <ID> --file workflows/hass-updates-2.json --url http://192.168.1.10:8081
+> node scripts/update-workflow.js publish --id <ID> --version <the versionId push printed> --url http://192.168.1.10:8081
+> ```
+>
+> `push` saves the file as a new version that isn't published yet: the published version runs on until `publish`.
+> The workflow keeps its credentials, its error workflow, the workflow that `Execute: alert test` calls and the data
+> it keeps between runs. A workflow setting that the file changes takes effect at once, because n8n keeps no
+> versions of the settings. `status --id <ID> --file <file>` tells whether a workflow holds the content of a file.
+
 ## Troubleshooting
 
 | Problem | What to do |
@@ -643,3 +658,26 @@ Here is the setup with Duck DNS and Nginx Proxy Manager, both apps in the app st
 
 To go back, remove `HASS_UPDATES_BUTTONS` (or set it to `poll`) and restart the app: the workflow takes the address
 away from Telegram within a minute. Then remove the location `/webhook/` from the proxy host.
+
+## Appendix D: Work on the agent with Claude Code
+
+You can change and update the workflows with Claude Code; [`CLAUDE.md`](../../CLAUDE.md) holds its working rules.
+Claude reaches n8n in three ways, and none of them needs n8n to be reachable from the internet.
+
+| Way | What Claude does with it | How it reaches n8n |
+|---|---|---|
+| n8n's MCP server | Reads the workflows and their runs, edits the version that isn't published node by node, runs tests with pinned data, publishes. | From a computer in your home network. Turn on MCP access in n8n's settings, and give Claude Code the address and the token that n8n shows. |
+| The n8n API | Replaces a workflow with a file of `workflows/` and publishes a chosen version: `scripts/update-workflow.js`, see [Update to a new version](#update-to-a-new-version). | With a key from **Settings** > **n8n API**: in your home network through port 8081, or over SSH to the Home Assistant of an installation somewhere else. |
+| SSH to Home Assistant | Reads only: exports a workflow byte for byte with n8n's command line, and reads runs and tables from n8n's database. | An SSH app that can reach the app containers. |
+
+- **Keep the MCP server in your home network.** Whoever has its token can change and run every workflow. If a proxy
+  passes it on, let the proxy admit only the addresses of your network.
+- **An installation somewhere else**, such as a second home: n8n's MCP server isn't reachable there from your
+  computer, and it shouldn't be. Update it through the API over SSH: with `--ssh`, `scripts/update-workflow.js` runs
+  every call with `curl` on that Home Assistant, and the key stays there, in a file that only `root` can read. The SSH
+  login is the only connection, through a jump host if there is no other way in; no port of n8n is forwarded, and no
+  tunnel is opened.
+- **SSH with access to the containers controls the whole host.** An SSH app needs its protection mode turned off to
+  reach the containers. Allow sign-in with a key only.
+- **Never give Claude a key in the chat.** Create each key yourself and put it where the tools read it: a file on the
+  host, or a variable that you type without showing it, as in [Appendix A](#use-the-script).

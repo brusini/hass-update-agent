@@ -29,7 +29,7 @@ tests read the code from there.
 | `tests/n8n-flow.js` | Runs a workflow from one node onwards: the routes between the nodes (see below). |
 | `tests/hass-updates-<n>/` | The tests of HASS Updates *n*: one test file per Code node, `flow.test.js` for the routes, `fixtures.js` with the shared inputs, and `coverage.test.js`. |
 | `tests/contracts/` | What a test of one node can't see: the contracts between the workflows and the checks of the exports. |
-| `tests/scripts/` | `scripts/create-tables.js` against a fake n8n API, `deploy/data-tables.json` against the columns the workflows write, and `scripts/normalize-export.js`, with what `--public` leaves out. |
+| `tests/scripts/` | `scripts/create-tables.js` and `scripts/update-workflow.js` against a fake n8n API, `deploy/data-tables.json` against the columns the workflows write, and `scripts/normalize-export.js`, with what `--public` leaves out. |
 
 Some fixtures are recorded data, kept because n8n deletes executions after about 14 days:
 

@@ -104,6 +104,23 @@ an import new ids. It is the form of the files in a public repository.
 Difference from Download in the UI: no `meta.instanceId` (MCP does not return it) — irrelevant for import,
 n8n fills in its own. Verified 2026-09-11 against a UI export: nodes, connections, settings identical.
 
+## Update an instance through the n8n API
+
+For an instance that n8n MCP does not reach, `scripts/update-workflow.js` replaces a workflow in place with a file
+of `workflows/` (`push`, a version that is not published), publishes a chosen version (`publish`) and compares
+(`status`); with `--ssh` it runs `curl` on a host that reaches n8n, and the API key stays there. Publishing follows
+rule 4. Observed on n8n 3.2 (16.12.2026, a throwaway workflow):
+
+- **`PUT /api/v1/workflows/{id}` republishes** a published workflow at once unless the query says
+  `publishIfActive=false`; the script always sends it. A version whose nodes changed then leaves the published one
+  running.
+- **Settings have no versions:** a changed setting is in effect at once, and n8n restarts the triggers of the
+  published version. `binaryMode` cannot be set through the API; settings the body leaves out stay.
+- A credential `{ id: null, name }` is bound by its name and type in the workflow's project; `staticData` stays when
+  the body leaves it out; n8n gives a node with a webhook (a Telegram node too) a `webhookId` of its own.
+- The CLI is no substitute: `import:workflow` unpublishes a workflow with the same id and replaces its settings.
+- From Git Bash set `MSYS_NO_PATHCONV=1`: it rewrites an argument such as `/data/…` into a Windows path.
+
 ## Tests
 
 Code nodes are tested locally, without n8n and without model calls: `node --test "tests/**/*.test.js"`. How the
