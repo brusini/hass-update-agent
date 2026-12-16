@@ -302,9 +302,14 @@ test('run 3143 replayed: the recorded tool calls, plus the items that were missi
   const repoOf = (url) => url.split('/').slice(3, 5).join('/');
   assert.ok(calls[3].items.every(i => repoOf(i.url) !== run.REPO));
   assert.ok(calls[4].items.every(i => repoOf(i.url) !== run.REPO));
+  // Their query names only the add-on repository; the repositories of the results give the escape away (§8 item 95).
+  assert.deepEqual(out._verdict._toolMisuse.map(m => [m.query, m.problem]),
+    [calls[3], calls[4]].map(c => [c.query, 'results from another repository']));
   assert.equal(calls[0].items[0].number, 507);
   assert.equal(out._verdict.verdict, 'wait');
-  assert.deepEqual(out._verdict._adjusted, ['Blocker longer than 200 characters, shortened.']);
+  assert.equal(out._verdict._adjusted.length, 2);
+  assert.equal(out._verdict._adjusted[0], 'Blocker longer than 200 characters, shortened.');
+  assert.match(out._verdict._adjusted[1], /^Tool searches outside the allowed repositories: /);
   assert.equal(out._verdict._languageDrift, null);   // English (translated) on en: Latin script, not judged
   assert.equal(out._verdict._modelAnswer.blocker.length > 200, true);
 });

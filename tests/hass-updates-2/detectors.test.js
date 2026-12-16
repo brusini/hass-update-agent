@@ -54,6 +54,127 @@ test('searches without repo: or in the wrong repository are flagged', async () =
   assert.ok(v._adjusted.some(a => a.startsWith('Tool searches outside the allowed repositories')));
 });
 
+// §8 item 95: the queries name an allowed repository first, then leave it through a parenthesis. Before, only the
+// query was read: no misuse, the foreign issues counted as verified sources and auto-install stayed on. Now the
+// repositories of the results give the escape away, whichever way the query took.
+test('a search that left its repository is misuse: the repository of every result counts', async () => {
+  const random = 'https://github.com/random/project/issues/1';
+  const other = 'https://github.com/someone/other/issues/9';
+  const loop = loopRow({}, { upstream_repos: ['nicolargo/glances'] });
+  const v = await validate(verdict({ sources: [RELEASE, random, other] }), loop, [
+    call('github_search_issues', 'repo:hassio-addons/addon-glances crash) OR (mqtt', [random]),
+    call('github_search_issues', 'repo:hassio-addons/addon-glances crash) OR (repo:someone/other mqtt', [other]),
+    call('github_search_upstream', 'repo:nicolargo/glances crash) OR (repo:someone/other mqtt', [other]),
+  ]);
+  assert.deepEqual(v._toolMisuse.map(m => [m.tool, m.problem]), [
+    ['github_search_issues', 'results from another repository'],
+    ['github_search_issues', 'results from another repository'],
+    ['github_search_upstream', 'results from another repository'],
+  ]);
+  assert.deepEqual(v._unverifiedSources, [random, other]);
+  assert.deepEqual(v.sources, [RELEASE]);
+  assert.ok(v._ruleViolations.includes('upstream_not_checked'), 'a misused upstream search checks nothing');
+  assert.equal(v.autoAllowed, false);
+});
+
+test('one foreign issue among the results is enough; a result without a link is no finding', async () => {
+  const own = 'https://github.com/hassio-addons/addon-glances/issues/5';
+  const mixed = await validate(verdict({ sources: [RELEASE, own] }), loopRow(), [
+    call('github_search_issues', 'repo:hassio-addons/addon-glances crash', [own, 'https://github.com/random/project/issues/1']),
+  ]);
+  assert.deepEqual(mixed._toolMisuse.map(m => m.problem), ['results from another repository']);
+  assert.deepEqual(mixed._unverifiedSources, [own]);
+  const noLink = await validate(verdict({ sources: [RELEASE, own] }), loopRow(), [{
+    action: { tool: 'github_search_issues', toolInput: { query: 'repo:hassio-addons/addon-glances crash' } },
+    observation: JSON.stringify([{ title: 'no link', state: 'open', number: 3 }, 'a bare string',
+      { title: 'own', html_url: own, state: 'open', number: 5 }]),
+  }]);
+  assert.deepEqual(noLink._toolMisuse, []);
+  assert.deepEqual(noLink._unverifiedSources, []);
+  assert.equal(noLink.autoAllowed, true);
+});
+
+// PR #1 review, finding 1: the tool node searches the first repo: only (it drops further ones; one it keeps, such as
+// -repo:, only narrows the search), so a second repo: in the query is no finding.
+test('a second repo: or a -repo: in the query is no misuse: the search ran in the first repository', async () => {
+  const own = 'https://github.com/hassio-addons/addon-glances/issues/5';
+  const loop = loopRow({}, { upstream_repos: ['nicolargo/glances'] });
+  const upstreamCall = call('github_search_upstream', 'repo:nicolargo/glances "4.3.1"', ['https://github.com/nicolargo/glances/issues/1']);
+  for (const query of ['repo:hassio-addons/addon-glances crash repo:nicolargo/glances',
+    'repo:hassio-addons/addon-glances crash -repo:other/x']) {
+    const v = await validate(verdict({ sources: [RELEASE, own] }), loop, [call('github_search_issues', query, [own]), upstreamCall]);
+    assert.deepEqual(v._toolMisuse, [], query);
+    assert.deepEqual(v._unverifiedSources, [], query);
+    assert.equal(v.autoAllowed, true, query);
+  }
+});
+
+// PR #1 review, finding 4: only a list of issues is a result; links in an error or a text answer verify nothing.
+test('links in a text or error answer of a search verify no source', async () => {
+  const link = 'https://github.com/hassio-addons/addon-glances/issues/12';
+  const v = await validate(verdict({ sources: [RELEASE, link] }), loopRow(), [
+    call('github_search_issues', 'repo:hassio-addons/addon-glances crash', []),
+    { action: { tool: 'github_search_issues', toolInput: { query: 'repo:hassio-addons/addon-glances x' } },
+      observation: `There was an error: see ${link}` },
+    { action: { tool: 'github_search_issues', toolInput: { query: 'repo:hassio-addons/addon-glances y' } },
+      observation: JSON.stringify([{ error: `Bad request, see ${link}` }]) },
+  ]);
+  assert.deepEqual(v._unverifiedSources, [link]);
+  assert.deepEqual(v.sources, [RELEASE]);
+});
+
+// PR #1 review, finding 2: a call GitHub refused (422 for an unpaired quote or an old repository name) read nothing.
+test('an upstream search that got no answer does not count as checking the upstream', async () => {
+  const loop = loopRow({}, { upstream_repos: ['nicolargo/glances'] });
+  const failed = { action: { tool: 'github_search_upstream', toolInput: { query: 'repo:nicolargo/glances "4.3.1' } },
+    observation: JSON.stringify([{ error: 'Validation Failed' }]) };
+  const v = await validate(verdict(), loop, [failed]);
+  assert.ok(v._ruleViolations.includes('upstream_not_checked'));
+  assert.equal(v.autoAllowed, false);
+  const empty = await validate(verdict(), loop, [failed, call('github_search_upstream', 'repo:nicolargo/glances "4.3.1"', [])]);
+  assert.deepEqual(empty._ruleViolations, [], 'a search that found nothing did check');
+  assert.equal(empty.autoAllowed, true);
+});
+
+test('results from the allowed repositories are no misuse: old and new name, upstream, any case', async () => {
+  const issue = 'https://github.com/Hassio-Addons/App-Glances/issues/5';
+  const upstreamIssue = 'https://github.com/NicolarGo/glances/issues/7';
+  const loop = loopRow({}, { repo: 'hassio-addons/app-glances', upstream_repos: ['nicolargo/glances'] });
+  const v = await validate(verdict({ sources: [RELEASE, issue, upstreamIssue] }), loop, [
+    call('github_search_issues', 'repo:hassio-addons/addon-glances crash', [issue]),
+    call('github_search_issues', 'repo:hassio-addons/app-glances crash repo:hassio-addons/addon-glances', [issue]),
+    call('github_search_upstream', 'repo:nicolargo/glances "4.3.1"', [upstreamIssue]),
+  ]);
+  assert.deepEqual(v._toolMisuse, []);
+  assert.deepEqual(v._unverifiedSources, []);
+  assert.deepEqual(v._foreignRepo, []);
+  assert.equal(v.autoAllowed, true);
+});
+
+// PR #1 review, finding 5: the pages of GitHub itself are no repository, foreign or not. Release notes of the
+// community add-ons credit `renovate[bot]` with a link to github.com/apps/renovate.
+test('a page of GitHub, a full stop or .git after a link: no unrelated repository', async () => {
+  const pages = ['https://github.com/apps/renovate', 'https://github.com/orgs/hassio-addons/discussions/12',
+    'https://github.com/advisories/GHSA-xxxx-yyyy-zzzz', 'https://github.com/users/frenck/projects/1',
+    'https://github.com/hassio-addons/addon-glances.git', 'https://github.com/hassio-addons/addon-glances.'];
+  const v = await validate(verdict({ sources: [RELEASE, ...pages] }),
+    loopRow({}, { release_notes_text: pages.join('\n') }));
+  assert.deepEqual(v._foreignRepo, []);
+  assert.deepEqual(v._unverifiedSources, []);
+  assert.equal(v.autoAllowed, true);
+});
+
+test('a verified source from an unrelated repository turns auto-install off', async () => {
+  const foreign = 'https://github.com/someone/other/issues/3';
+  const v = await validate(verdict({ sources: [RELEASE, foreign] }),
+    loopRow({}, { release_notes_text: `Fixed the crash reported in ${foreign}` }));
+  assert.deepEqual(v._unverifiedSources, []);
+  assert.deepEqual(v._foreignRepo, [foreign]);
+  assert.deepEqual(v.sources, [RELEASE, foreign]);
+  assert.equal(v.confidence, 'high', 'a correction, not a lower confidence');
+  assert.equal(v.autoAllowed, false);
+});
+
 test('results of a misused search do not verify a source', async () => {
   const foreign = 'https://github.com/someone/other/issues/9';
   const v = await validate(verdict({ sources: [RELEASE, foreign] }), loopRow(), [
