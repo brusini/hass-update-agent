@@ -14,9 +14,9 @@
 //   the fields of n8n's Luxon DateTime the workflows read; n8n gives it the time zone of the instance
 // Time is frozen: Date.now() and new Date() return `now`.
 //
-// Sandbox: the code runs in its own vm context with the globals n8n's task runner gives a Code node and no others
+// Globals: the code runs in its own vm context with the globals n8n's task runner gives a Code node and no others
 // (SANDBOX_GLOBALS), so a global that n8n lacks — URL, URLSearchParams, fetch, structuredClone, crypto — throws here
-// as it does there.
+// as it does there. The vm context is no security boundary (tests/README.md).
 //
 // Pairing: $('<node>').item returns the item with the same index as the current input item. That matches
 // the 1:1 chains of these workflows. A node absent from `refs` throws, as n8n does for a node that did not

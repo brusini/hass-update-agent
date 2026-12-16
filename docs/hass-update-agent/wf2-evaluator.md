@@ -163,7 +163,7 @@ on its next run (21:00). Otherwise one rule would live in two workflows.
 
 | Node | Call | Why |
 | --- | --- | --- |
-| `Code: read addon info` | Supervisor `/addons/{Slug}/info` through `helpers.httpRequest`; passes on only `url`, `changelog`, `state`, `stage`, `detached`, `auto_update`, `version_latest` — the answer also holds the add-on's options (passwords, tokens), which an HTTP Request node would keep in the execution | add-on repository (`url`), `state`, `stage`, `detached`, `auto_update` |
+| `Code: read addon info` | Supervisor `/addons/{Slug}/info` through `helpers.httpRequest`; passes on only `url`, `changelog`, `state`, `stage`, `detached`, `auto_update`, `version_latest` — before Supervisor 2026.07.0, and still for n8n itself, the answer also holds the add-on's options (passwords, tokens), which an HTTP Request node would keep in the execution | add-on repository (`url`), `state`, `stage`, `detached`, `auto_update` |
 | `Code: resolve repo` | — | repository: system classes are constants (`home-assistant/core`, `/operating-system`, `/supervisor`); a `Slug` of the form `owner/repo`; `url` from Supervisor; `release_url` from HA |
 | `IF: repo known` | — | no GitHub call without a repository |
 | `HTTP GET: GitHub release`, `HTTP GET: GitHub release v-tag` | `/repos/{repo}/releases/tags/{v}` and `/tags/v{v}` | `published_at`, notes. Core tags without a prefix (`2026.9.1`), `hassio-addons` and Zigbee2MQTT with `v`. Both are called, the one with `tag_name` wins |
@@ -390,16 +390,21 @@ HASS_UPDATES_HARDWARE_NOTE: Raspberry Pi 5 at 192.168.1.20 in the boiler room, 2
   - `github_search_upstream` — only a repository from `upstream_repos`.
 
   **Search guard.** The query `q` comes from `$fromAI`. The node expression takes the first `repo:owner/name`
-  qualifier out of it and sends `is:issue repo:<owner/name> (<the rest>)`: the rest is grouped, so an `OR` in it stays
-  inside the repository (`c852a931`, published 25.09, [`history.md`](history.md) §8 item 36). Before, the qualifier only
+  qualifier out of it and sends `is:issue repo:<owner/name> (<the rest>)`: the rest is grouped, so a plain `OR` in it
+  stays inside the repository (`c852a931`, published 25.09, [`history.md`](history.md) §8 item 36). Parentheses in the
+  rest are not removed, so they can close the group: `repo:X a) OR (b` goes out as `is:issue repo:X (a) OR (b)` and
+  searches all of GitHub ([`history.md`](history.md) §8 item 95, open). Before, the qualifier only
   had to be present, and `repo:X "v3.0.0" OR "3.0.0" release` searched all of GitHub — run 3143 got 2 × 20 issues of
   unrelated projects; the same query against the GitHub API finds 25 057 issues in the old form and 8, all in the
-  add-on repository, in the new one. Further `repo:` qualifiers are dropped. A query without one is pinned to
-  `repo:hass-updates-agent/repo-qualifier-missing`, a repository that does not exist: GitHub answers 422 and the tool
+  add-on repository, in the new one. Further `repo:` qualifiers are dropped, except one right after a parenthesis.
+  A query without one is pinned to `repo:hass-updates-agent/repo-qualifier-missing`, a repository that does not exist
+  (the organization is held so that nobody else can create it): GitHub answers 422 and the tool
   returns `[{"error": "…"}]` — an error, not an empty list, which the model would read as "searched, nothing found".
   Both tool descriptions say that a call without a query or without the qualifier is rejected.
-  Which repository the model names is still up to the prompt; a search in a wrong one is caught afterwards by the
-  detectors ([`architecture.md`](architecture.md) §7).
+  Which repository the model names is still up to the prompt. The detectors ([`architecture.md`](architecture.md) §7)
+  read the first `repo:` of each query: they catch a search in a wrong repository named there, and miss one that
+  leaves the repository through a parenthesis, whose results then count as checked sources
+  ([`history.md`](history.md) §8 item 95).
 
 **Why AI Agent, not "Message a Model".** The Chat Model sub-node has no Web Search. The Anthropic node
 "Message a Model" with Web Search returns only `encrypted_content` and has no structured output.

@@ -863,6 +863,18 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     HA refuses its token from outside as long as it sees the real address of the client.
     Consequences: an installation set up before keeps its token until it is replaced: new user, new token in the
     credential, the old token deleted. Open until both log nodes have been checked with such a token.
+95. **A parenthesis in a search query escapes `repo:`.** `open` · 15.12.2026
+    Context: the search tools of WF2 group the rest of the query (item 36) but leave the parentheses in it:
+    `repo:X a) OR (b` goes out as `is:issue repo:X (a) OR (b)` and searches all of GitHub, `repo:X a) OR (repo:Y b`
+    searches Y too. The detectors of `Code: validate verdict` read only the first `repo:` of a query, so the results
+    of such a search count as checked sources; a source from an unrelated repository adds a correction and keeps
+    `AutoAllowed`.
+    Consequences: nothing is installed without a press yet. The fix is a change of the live WF2 — both tool nodes and
+    `Code: validate verdict`, with tests — made with the owner's consent and published before auto-install starts
+    (§7 item 38).
+    Evidence: the query expression evaluated on these queries; GitHub search with a token, as the nodes send it:
+    224 625 issues of unrelated projects for the first form, only issues of Y for the second (15.12). Without a token
+    GitHub ignores `advanced_search=true`, and the search stays in X.
 
 ---
 
@@ -939,3 +951,4 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 04.12.2026 | WF0, WF2–WF5 | Button presses without a public address: WF3 fetches them from Telegram every minute (`HASS_UPDATES_BUTTONS: poll`, the default; `HASS_UPDATES_BUTTON_POLL_MINUTES`) or registers its own webhook (`webhook`); a press fetched late is not applied; one alert after 60 minutes without Telegram; WF0 checks both settings and answers «Test the buttons» in the chat (28 checks); WF2 alerts in either mode; new texts in `Code: pick locale` (WF0, WF2–WF5) (§8 item 91; mock runs 16340–16346). Upgrade: to keep receiving the presses by webhook, add `HASS_UPDATES_BUTTONS: webhook` before publishing WF3; otherwise WF3 removes the webhook, and the `/webhook/` location of the proxy can go ([`deploy.md`](deploy.md) Appendix C) | WF0 — (run by hand; `1f1fadc8`), WF2 `3d4c5bc3`, WF3 `58c9301f`, WF4 `2515973c`, WF5 `c1b8180e` |
 | 07.12.2026 | WF0, WF2, WF3 | Every message sends HTML and escapes its text: the setup check report, the hardware and webhook alerts of WF2, the press-lost correction and the reply to «Test the buttons» of WF3 had no parse mode, so Telegram read them as Markdown and refused a text with `_`; WF0 says what a 404 of the audit documents means instead of quoting its body (§8 item 92) | WF0 — (run by hand; `384aaf2d`), WF2 `894860ce`, WF3 `93827292` |
 | 09.12.2026 | — | Items 86 and 87 closed on a second instance set up by the guide alone, the upgrade in place tried on it; the guide asks to write down the version an installation runs, the date of the newest row of this changelog (§7 item 93); the tests give a workflow without an id a stand-in id, so they run on the public exports | — |
+| 15.12.2026 | WF2, WF5 | A comment in `Code: build verdict log` (WF2) and `Code: build audit facts` (WF5); no behaviour change, `ConfigHash` unchanged | WF2 `bb551ffb`, WF5 `063fed9a` |

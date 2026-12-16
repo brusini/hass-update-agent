@@ -1,5 +1,10 @@
 .claude/settings.local.json
 
+# The facts of one instance (CLAUDE.md): never in git
+CLAUDE.local.md
+.claude/rules/
+docs/instances.md
+
 # Locales: git ignores every locale file that is not listed here, so a local-only one is read by the tests on this
 # machine and never shipped or pushed (locales/README.md)
 locales/*.json

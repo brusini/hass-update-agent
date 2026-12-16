@@ -183,6 +183,12 @@ n8n runs the agent. It is an app for Home Assistant.
    | `HASS_UPDATES_ALERT_CHAT_ID` | The alert chat ID from step 1, or your chat ID again. |
    | `TELEGRAM_UPDATES_BOT_TOKEN` | The bot token from step 1. |
 
+   > [!WARNING]
+   > `N8N_BLOCK_ENV_ACCESS_IN_NODE: false` holds for all of n8n, not only for the agent. Any workflow on this n8n can
+   > then read the lines of **env_vars_list** and `SUPERVISOR_TOKEN`, the token the app gets from the Supervisor.
+   > With that token a workflow acts as an administrator of Home Assistant. Keep this n8n for the agent only, or
+   > import only workflows you have read.
+
    Don't add `N8N_EDITOR_BASE_URL`: the app sets it for the editor inside Home Assistant.
 
    Optional settings:
@@ -205,7 +211,8 @@ n8n runs the agent. It is an app for Home Assistant.
    > chat.
 
 4. Select **Save**, go to the **Info** tab, turn on **Show in sidebar**, and select **Start**.
-5. Select **Open Web UI** and create your n8n owner account. Use a password you don't use anywhere else.
+5. As soon as the app has started, select **Open Web UI** and create your n8n owner account: until you do, anyone on
+   your home network can create it before you through port **8081**. Use a password you don't use anywhere else.
 6. Protect both sign-ins. You open the n8n editor inside Home Assistant, behind your Home Assistant sign-in, but that
    is not the only way in. The app also publishes port **8081** on your home network, and that port passes n8n's own
    sign-in and the whole back end of the editor, not only webhooks and the API. The Home Assistant sign-in doesn't
@@ -431,17 +438,22 @@ tables and checks their columns.
 You need Node.js 18 or later on your computer.
 
 1. In n8n, go to **Settings** > **n8n API**, select **Create an API key**, and copy the key.
-2. On a computer in your home network, open a terminal in the folder of this repository and run this command.
-   Replace `192.168.1.10` with the address of your Home Assistant and `<key>` with the key. Port 8081 is the n8n
-   app's port for the API; the API isn't reachable from the internet.
+2. On a computer in your home network, open a terminal in the folder of this repository and run these commands.
+   Replace `192.168.1.10` with the address of your Home Assistant. The first command asks for the key without
+   showing it, so the key stays out of the command line and the shell history. Port 8081 is the n8n app's port for
+   the API; the API isn't reachable from the internet.
 
    ```bash
-   node scripts/create-tables.js --url http://192.168.1.10:8081 --key <key>
+   read -rsp 'n8n API key: ' N8N_API_KEY && export N8N_API_KEY
+   node scripts/create-tables.js --url http://192.168.1.10:8081
    ```
+
+   In PowerShell 7, the first command is `$env:N8N_API_KEY = Read-Host 'n8n API key' -MaskInput`.
 
 3. The script prints one line per table, for example `✓ HassUpdates: created with 28 columns`. If a line starts
    with `✗`, the table already exists with different columns; fix it in n8n and run the script again.
-4. When all three lines start with `✓`, delete the API key in n8n if you don't need it anymore.
+4. When all three lines start with `✓`, delete the API key in n8n under **Settings** > **n8n API**, and close the
+   terminal.
 
 > [!TIP]
 > You can run the script again at any time. It never changes or deletes a table that already exists. To only

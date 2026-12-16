@@ -44,9 +44,10 @@ Fixtures hold no real address, chat ID or token.
 ## How a Code node runs here
 
 `runCode()` in `tests/n8n-code-harness.js` reads the `jsCode` of the node from the export in `workflows/`, so a test
-always runs what is in git. It runs the code in a sandbox with the same globals that n8n's task runner gives a Code
-node: `URL`, `URLSearchParams`, `fetch`, `structuredClone` and `crypto` don't exist there, and using one fails here
-as it does in n8n.
+always runs what is in git. It runs the code in its own vm context with the same globals that n8n's task runner gives
+a Code node: `URL`, `URLSearchParams`, `fetch`, `structuredClone` and `crypto` don't exist there, and using one fails
+here as it does in n8n. The vm context is not a security boundary: a test runs the code of the exports and of
+`tests/` with your rights, so don't run the tests on a branch you haven't read.
 
 ```js
 const { loadWorkflow, runCode } = require('../n8n-code-harness');

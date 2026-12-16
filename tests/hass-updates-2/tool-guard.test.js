@@ -1,7 +1,8 @@
 'use strict';
 // The query expression of the two GitHub search tools: a search must stay inside one repository. The repo:
-// qualifier is taken out of the model's query and the rest is grouped in parentheses, so an OR in it cannot escape
-// the repository (history.md §8 item 36, run 3143); a query without a qualifier is pinned to an empty repository.
+// qualifier is taken out of the model's query and the rest is grouped in parentheses, so a plain OR in it stays
+// inside the repository (history.md §8 item 36, run 3143); parentheses in the rest are not removed yet and can still
+// close the group (§8 item 95, open). A query without a qualifier is pinned to an empty repository.
 // The expression is evaluated here as plain JavaScript with a stub $fromAI; whether n8n's expression engine accepts
 // it is confirmed only by a live agent run.
 const test = require('node:test');

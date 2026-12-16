@@ -562,7 +562,9 @@ without reading every Telegram message.
 - **Detectors of explicit failures** in `Code: validate verdict` (§7): invented sources, searches in the wrong
   repository, `install` against the hard rules. They act on the verdict at once and leave counters in the log.
 - **Search guard** in the tool nodes: a query without `repo:` cannot search all of GitHub, and since `c852a931`
-  (published 25.09) an `OR` in the query cannot escape the repository either ([`history.md`](history.md) §8 item 36).
+  (published 25.09) a plain `OR` in the query stays inside the repository ([`history.md`](history.md) §8 item 36).
+  A parenthesis in the query still closes the group: `repo:X a) OR (b` searches all of GitHub, and the detectors,
+  which read only the first `repo:`, don't see it ([`history.md`](history.md) §8 item 95, open).
 
 **What the log answers**
 
