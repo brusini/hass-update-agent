@@ -316,6 +316,8 @@ The answer goes first also because Telegram expects it within seconds.
   unpublished version, `Telegram: answer unknown` got Telegram's refusal of the made-up query and continued; 16346 —
   `Code: sync buttons` pinned to a fault → `Fail: buttons unreachable`.
 - **Live, `waiting` rows:** «+7 days» under a `wait` verdict, since 27.09 ([`history.md`](history.md) §8 item 41).
+- **Live, a class installed by hand:** 8320 (29.10) — «Install» under OS 18.4 and 10131 (06.11) — «🖐 By hand» under
+  Sonoff LAN 3.13.3, while `os` and `hacs` were still installed by hand → nothing written, `toast.manual_class`, the
+  row kept its status ([`history.md`](history.md) §8 items 72, 74). The same path answers `supervisor` now.
 - Not verified live: «💥 Problem», a press on a row that is no longer current, a write that matches no row, `cancel`,
-  a press on a class installed by hand, «🔄 Reboot», «🔄 Restart HA», a fetched press, the webhook this workflow
-  registers.
+  «🔄 Reboot», «🔄 Restart HA», a fetched press, the webhook this workflow registers.
