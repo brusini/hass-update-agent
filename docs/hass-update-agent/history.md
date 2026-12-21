@@ -941,6 +941,12 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     32014 (both forms, caught by their results: two tool misuses, the foreign source removed, no auto-install) and
     32015 (a `-repo:` search, an upstream search and a `github.com/apps/renovate` source: no finding, auto-install
     stays).
+96. **The later patches of the installed minor were labelled as a skipped minor.** `open` · 21.12.2026
+    Context: for core, WF2 `Code: build signals` lists every patch release outside the target's minor in
+    `release_notes_versions` as `left out: bug fixes of a skipped minor`, the patches after the installed version in
+    its own minor too (2026.11.3 when 2026.11.1 is installed and the target is 2026.12.2), and the model reads the
+    label. Found while checking item 70; reproduced locally (`release-notes.test.js`).
+    Decision: label them `left out: bug fixes of the installed minor`, and name them so in `release_notes_note`.
 
 ---
 

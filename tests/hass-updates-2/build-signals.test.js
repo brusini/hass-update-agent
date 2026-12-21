@@ -85,12 +85,14 @@ test('plain tag wins over the v-prefixed one', async () => {
   assert.equal(out._signals.release_tag, '0.22.2');
 });
 
-test('release notes are cut at 12 000 characters, at a line end, and flagged', async () => {
+test('release notes are cut at 12 000 characters, at a line end, and flagged; the marker of the cut stays', async () => {
   const body = 'line of notes\n'.repeat(1000);   // 14 000 characters
   const out = await build(resolved({ InstalledVersion: '0.22.1' }), fullGh({ 'HTTP GET: GitHub release v-tag': ghRelease({ body }) }));
   const text = out._signals.release_notes_text;
+  // the marker counts against the limit: before, the final cut took it away (history §8 item 12)
   assert.ok(text.length <= 12000 && text.length > 11900, String(text.length));
-  assert.ok(text.endsWith('line of notes'));
+  assert.ok(text.endsWith('line of notes\n… (cut here; full notes: https://github.com/hassio-addons/addon-glances/releases/tag/v0.22.2)'),
+    text.slice(-120));
   assert.equal(out._signals.release_notes_truncated, true);
   assert.equal(out._dataComplete, true, 'cut notes are still complete data; the hard rule acts on core / os');
 });
@@ -380,4 +382,44 @@ test('system hardware: the note of what the Supervisor cannot see comes from the
   assert.equal(await note({ HASS_UPDATES_HARDWARE_NOTE: '  Two NVMe drives on a PCIe switch.  ' }), 'Two NVMe drives on a PCIe switch.');
   for (const env of [{}, { HASS_UPDATES_HARDWARE_NOTE: '   ' }]) assert.equal(await note(env), null);
   assert.equal((await note({ HASS_UPDATES_HARDWARE_NOTE: 'x'.repeat(800) })).length, 500);
+});
+
+// ── this exact version installed here before (history §8 item 52) ──
+
+// Table: get all is every row of HassUpdates, one item each.
+const withTable = (resolvedRow, table) => runCode({ workflow: WF, node: 'Code: build signals', input: [{}],
+  refs: { 'Code: resolve repo': [resolvedRow], 'Table: get all': table,
+    ...Object.fromEntries(Object.entries(fullGh()).map(([k, v]) => [k, [v]])) } }).then(r => r.items[0]);
+
+test('previous_outcomes: the earlier done and failed rows of the same pair, oldest first', async () => {
+  const table = [
+    row({ id: 2900, TargetVersion: '0.22.2', Status: 'failed', VerifyResult: 'failed', InstalledAt: '2026-09-01T10:00:00.000Z',
+      Error: 'update.install failed: 500 - {"message":"boom"}' }),
+    row({ id: 2910, TargetVersion: '0.22.2', Status: 'done', VerifyResult: 'problem', InstalledAt: '2026-09-05T10:00:00.000Z' }),
+    row({ id: 2920, TargetVersion: '0.22.1', Status: 'done', VerifyResult: 'ok' }),          // another version
+    row({ id: 2930, EntityId: 'update.other_update', TargetVersion: '0.22.2', Status: 'failed' }), // another entity
+    row({ id: 2940, TargetVersion: '0.22.2', Status: 'superseded' }),                        // never installed
+    row(),                                                                                   // this row
+  ];
+  const s = (await withTable(resolved(), table.reverse()))._signals;
+  assert.deepEqual(s.previous_outcomes, [
+    { status: 'failed', verify_result: 'failed', installed_at: '2026-09-01T10:00:00.000Z', error: 'update.install failed: 500 - {"message":"boom"}' },
+    { status: 'done', verify_result: 'problem', installed_at: '2026-09-05T10:00:00.000Z', error: null },
+  ]);
+  assert.match(s.previous_outcomes_note, /installed here before and is offered again/);
+});
+
+test('previous_outcomes: empty when never installed, null when the table was not read', async () => {
+  const never = (await withTable(resolved(), [row(), row({ id: 1, TargetVersion: '0.22.1', Status: 'done' })]))._signals;
+  assert.deepEqual(never.previous_outcomes, []);
+  assert.equal(never.previous_outcomes_note, null);
+  const unread = (await build(resolved(), fullGh()))._signals;
+  assert.equal(unread.previous_outcomes, null);
+});
+
+test('a downgrade and a revision carry a note for the model; other deltas none (history §8 items 19, 26)', async () => {
+  const note = async (SemverDelta) => (await build(resolved({ SemverDelta }), fullGh()))._signals.semver_delta_note;
+  assert.match(await note('downgrade'), /lower than the installed one/);
+  assert.match(await note('revision'), /same version numbers with another suffix/);
+  assert.equal(await note('patch'), null);
 });

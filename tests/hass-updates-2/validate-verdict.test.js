@@ -397,3 +397,46 @@ test('German locale: by script German and English look alike, so neither is judg
   assert.deepEqual(cyrillic._adjusted, ['Answer not in the expected language (de).']);
   assert.equal((await inLocale('de-AT', GREEK))._languageDrift, true);
 });
+
+// ── a URL ending in the punctuation of its sentence (history §8 item 58) ────────
+
+test('a quote, a full stop or an unbalanced bracket after a URL is not part of it; a balanced one stays', async () => {
+  const rel = 'https://github.com/hassio-addons/addon-glances/releases/tag/v0.22.2';
+  const out = await validate(agentOutput(verdict({ sources: [`${rel}"`, `${rel}.`, `(${rel})`.slice(1), `${rel}'",`] })));
+  assert.deepEqual(out._verdict.sources, [rel]);
+  assert.deepEqual(out._verdict._unverifiedSources, []);
+  const wiki = 'https://www.home-assistant.io/integrations/mqtt_(legacy)';
+  const kept = await validate(agentOutput(verdict({ sources: [rel, wiki] })),
+    loopRow({}, { release_notes_text: `see ${wiki}` }));
+  assert.ok(kept._verdict.sources.includes(wiki), JSON.stringify(kept._verdict.sources));
+});
+
+// ── facts that always mean wait (history §8 items 26, 52) ────────────────────────
+
+test('a downgrade is never an install: wait, no auto-install, the card says why', async () => {
+  const out = await validate(agentOutput(), loopRow({ SemverDelta: 'downgrade' }, { semver_delta: 'downgrade' }));
+  const v = out._verdict;
+  assert.equal(v._valid, true);
+  assert.equal(v.verdict, 'wait');
+  assert.equal(v.autoAllowed, false);
+  assert.ok(v._adjusted.includes('The offered version is lower than the installed one — "install" downgraded to "wait".'), v._adjusted.join('\n'));
+});
+
+test('a version that failed here before, or had a problem reported, is not installed again on the model\'s word', async () => {
+  for (const o of [{ status: 'failed', verify_result: 'failed' }, { status: 'done', verify_result: 'problem' }]) {
+    const out = await validate(agentOutput(), loopRow({}, { previous_outcomes: [{ installed_at: null, error: null, ...o }] }));
+    assert.equal(out._verdict.verdict, 'wait', JSON.stringify(o));
+    assert.equal(out._verdict.autoAllowed, false);
+    assert.ok(out._verdict._adjusted.some(a => /failed here before or a problem was reported/.test(a)));
+  }
+});
+
+test('an earlier install that went well, a wait verdict and no earlier install are left as they are', async () => {
+  const ok = await validate(agentOutput(), loopRow({}, { previous_outcomes: [{ status: 'done', verify_result: 'ok', installed_at: null, error: null }] }));
+  assert.equal(ok._verdict.verdict, 'install');
+  assert.equal(ok._verdict.autoAllowed, true);
+  const wait = await validate(agentOutput(verdict({ verdict: 'wait' })), loopRow({}, { semver_delta: 'downgrade' }));
+  assert.deepEqual(wait._verdict._adjusted, [], 'nothing was corrected');
+  const none = await validate(agentOutput(), loopRow({}, { previous_outcomes: [] }));
+  assert.equal(none._verdict.autoAllowed, true);
+});

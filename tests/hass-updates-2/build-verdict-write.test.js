@@ -67,3 +67,51 @@ test('missing reasons and sources give an empty list and zero, not an exception'
   assert.equal(out.Reasons, '[]');
   assert.equal(out.SourcesCount, 0);
 });
+
+// ── verdicts not obtained, counted per row in a row (history §8 item 55) ──────────
+
+const bail = { verdict: 'wait', confidence: 'low', risk: 'high', _valid: false, _fallback: 'no_verdict',
+  _fallbackReason: 'The AI model returned an empty response to the Structured Output Parser' };
+
+function run(verdictOver, { staticData, customData = {}, table = [row()], rowOver = {} }) {
+  const formatted = { ...row(rowOver), _signals: signals(), _verdict: verdict(verdictOver), _tg: { text: 'x', length: 1 } };
+  return runCode({ workflow: WF, node: 'Code: build verdict write', input: [{ ok: true, result: { message_id: 11 } }],
+    refs: { 'Code: format telegram': [formatted], 'Table: get all': table }, staticData, customData })
+    .then(r => ({ out: r.items[0], customData }));
+}
+
+test('a verdict not obtained is not written and counted; from the third in a row the run is told to alert', async () => {
+  const staticData = {};
+  for (const n of [1, 2]) {
+    const { out, customData } = await run(bail, { staticData });
+    assert.equal(out._write, false);
+    assert.deepEqual(staticData.verdictFailures, { 2946: n });
+    assert.deepEqual(customData, {}, `no alert after ${n}`);
+  }
+  const third = await run(bail, { staticData });
+  assert.deepEqual(staticData.verdictFailures, { 2946: 3 });
+  assert.equal(third.customData.verdictMissing, 'row 2946 update.glances_update 0.22.0 → 0.22.2, 3 runs '
+    + '(The AI model returned an empty response to the Structured Output Parser)');
+  const fourth = await run(bail, { staticData });
+  assert.match(fourth.customData.verdictMissing, /, 4 runs/, 'every run from the third');
+});
+
+test('a verdict obtained clears the count of its row; rows that left the live statuses drop out', async () => {
+  const staticData = { verdictFailures: { 2946: 2, 3000: 5, 3001: 1 } };
+  const table = [row(), row({ id: 3000, Status: 'skipped' }), row({ id: 3001, Status: 'awaiting_approval' })];
+  const { out, customData } = await run({}, { staticData, table });
+  assert.equal(out._write, true);
+  assert.deepEqual(staticData.verdictFailures, { 3001: 1 });
+  assert.deepEqual(customData, {});
+});
+
+test('several rows without a verdict share one alert text, cut to the 255 characters n8n keeps', async () => {
+  const staticData = { verdictFailures: { 2946: 2, 2947: 2 } };
+  const customData = {};
+  const table = [row(), row({ id: 2947, EntityId: 'update.home_assistant_operating_system_update' })];
+  await run(bail, { staticData, customData, table });
+  await run(bail, { staticData, customData, table, rowOver: { id: 2947, EntityId: 'update.home_assistant_operating_system_update',
+    InstalledVersion: '18.3', TargetVersion: '18.5' } });
+  assert.match(customData.verdictMissing, /^row 2946 .*; row 2947 update\.home_assistant_operating_system_update 18\.3 → 18\.5, 3 runs/);
+  assert.ok(customData.verdictMissing.length <= 255);
+});

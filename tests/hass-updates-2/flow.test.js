@@ -162,15 +162,16 @@ test('HA does not answer for the entity: the row ends at Skip: HA error, before 
 });
 
 function row({ telegram = [{ ok: true, result: { message_id: 41 } }], agent = [agentOutput(verdict())], rows = [loopRow()],
-  write = (items) => [{ id: items[0]._rowId || 2946 }] } = {}) {
+  write = (items) => [{ id: items[0]._rowId || 2946 }], staticData = {} } = {}) {
   const calls = [];
   const pins = {
     'AI: verdict agent': () => { calls.push('model'); return agent; },
     'Telegram: send verdict': () => { calls.push('send'); return telegram; },
+    'Telegram: send no verdict': () => { calls.push('send without buttons'); return telegram; },
     'Table: write verdict': (items) => { calls.push(`write ${items[0].Status}`); return write(items); },
     'Table: log verdict': () => { calls.push('log'); return [{ id: 1 }]; },
   };
-  return runFlow({ workflow: WF, start: 'Loop: per row', input: rows, pins, now: NOW }).then(r => ({ ...r, calls }));
+  return runFlow({ workflow: WF, start: 'Loop: per row', input: rows, pins, now: NOW, staticData }).then(r => ({ ...r, calls }));
 }
 
 // The compare-and-set write matches nothing when a press changed the row meanwhile. The loop goes on only when an item
@@ -202,12 +203,33 @@ test('a send that fails: nothing is written for the row, and the run fails at th
   assert.ok(!r.ran('Skip: all sent'));
 });
 
-test('a model that gave no answer: the row is still sent and logged, the run ends green', async () => {
+test('a model that gave no answer: the card goes without buttons, is logged, the run ends green (history §8 item 55)', async () => {
   const r = await row({ agent: { outputs: [[], [{ error: 'Overloaded' }]] } });
   assert.equal(r.failed, null);
-  assert.ok(r.calls.includes('send'));
+  assert.deepEqual(r.calls.filter(c => c.startsWith('send')), ['send without buttons']);
   assert.ok(r.calls.includes('log'));
   // An invalid verdict is not written to the row: IF: verdict obtained goes back to the loop.
   assert.ok(!r.calls.some(c => c.startsWith('write ')));
   assert.ok(r.ran('Skip: all sent'));
+});
+
+test('the third run in a row without a verdict for a row ends in an error for the alert chat (history §8 item 55)', async () => {
+  const staticData = { verdictFailures: { 2946: 2 } };
+  // Code: check verdict log throws at the end, after the card was sent: the run fails, Global Error Handler alerts
+  await assert.rejects(row({ agent: { outputs: [[], [{ error: 'Overloaded' }]] }, staticData }),
+    /^Error: No verdict again, the card went without buttons.*: row 2946 update\.glances_update 0\.22\.0 → 0\.22\.2, 3 runs \(Agent node failed: Overloaded\)$/);
+  assert.deepEqual(staticData.verdictFailures, { 2946: 3 });
+});
+
+test('the card without buttons is the verdict card without a keyboard: same chat, text and parse mode', () => {
+  const node = (n) => WF.nodes.find(x => x.name === n);
+  const a = node('Telegram: send verdict'), b = node('Telegram: send no verdict');
+  const { replyMarkup, inlineKeyboard, ...rest } = a.parameters;
+  assert.equal(replyMarkup, 'inlineKeyboard');
+  assert.deepEqual(b.parameters, rest);
+  for (const k of ['retryOnFail', 'maxTries', 'waitBetweenTries', 'onError']) assert.equal(b[k], a[k], k);
+  assert.deepEqual(b.credentials && b.credentials.telegramApi && b.credentials.telegramApi.name, a.credentials.telegramApi.name);
+  assert.deepEqual(WF.connections['IF: verdict valid'].main.map(o => o.map(t => t.node)),
+    [['Telegram: send verdict'], ['Telegram: send no verdict']]);
+  assert.deepEqual(WF.connections['Telegram: send no verdict'], WF.connections['Telegram: send verdict']);
 });

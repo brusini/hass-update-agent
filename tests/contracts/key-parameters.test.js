@@ -209,6 +209,7 @@ test('the verdict schema the model gets allows exactly the values Code: validate
 const MESSAGES = {
   'HASS Updates 0 · Setup check → Telegram: send report': ['={{ $json.text }}', 'HTML'],
   'HASS Updates 2 · AI verdict → Telegram: send verdict': ['={{ $json._tg.text }}', 'HTML'],
+  'HASS Updates 2 · AI verdict → Telegram: send no verdict': ['={{ $json._tg.text }}', 'HTML'],
   'HASS Updates 2 · AI verdict → Telegram: webhook alert': ['={{ $json.text }}', 'HTML'],
   'HASS Updates 2 · AI verdict → Telegram: hardware alert': ['={{ $json.text }}', 'HTML'],
   'HASS Updates 3 · Verdict buttons → Telegram: press lost': ["={{ $('Code: build reply').first().json.lostText }}", 'HTML'],

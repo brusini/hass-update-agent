@@ -138,12 +138,12 @@ Side transitions (WF1 only), from the open statuses discovered / waiting / await
 | --- | --- | --- |
 | — → `discovered` | WF1 | no row of the pair `EntityId|TargetVersion` is live (open, `installing`, `verifying`, `awaiting_reboot`) or `skipped` (§5) |
 | open → `superseded` / `resolved_externally` / `skipped_externally` / `gone` | WF1 | see above; a Skip in the HA UI closes the row of the skipped version as `skipped_externally` and an open row of an older target as `superseded`; rows in `installing` / `verifying` / `awaiting_reboot` are not touched; the write is compare-and-set (§5) |
-| `discovered` / `waiting` → `awaiting_approval` | WF2 `Table: write verdict` | verdict `install`, sent to Telegram; compare-and-set (§5) |
-| `discovered` / `waiting` → `waiting` | WF2 `Table: write verdict` | verdict `wait`, sent to Telegram; re-analysed 7 days after `AnalyzedAt` |
+| `discovered` / `waiting` / `awaiting_approval` → `awaiting_approval` | WF2 `Table: write verdict` | verdict `install`, sent to Telegram; compare-and-set (§5); an `awaiting_approval` row nobody pressed is analysed again 14 days after `AnalyzedAt` |
+| `discovered` / `waiting` / `awaiting_approval` → `waiting` | WF2 `Table: write verdict` | verdict `wait`, sent to Telegram; re-analysed 7 days after `AnalyzedAt` |
 | `awaiting_approval` → `approved` | WF3 button `install` | `DecisionBy = user`; compare-and-set. Only for a class WF4 installs (`addon`, `core`, `os`, `hacs`); on another class nothing is written and the row waits for a manual install ([`wf3-buttons.md`](wf3-buttons.md) §4) |
 | `approved` → `awaiting_approval` / `waiting` | WF3 button `cancel` | back to the status of the row's verdict, `DecisionBy` cleared; compare-and-set, so it cannot undo an install WF4 has started |
 | `awaiting_approval` → `skipped` | WF3 button `skip` | terminal, no confirmation; compare-and-set |
-| `awaiting_approval` → `discovered` | WF3 button `snooze7` | `SnoozeUntil = now + 7 days`; the gate skips the row until then |
+| `awaiting_approval` → `discovered` | WF3 button `snooze7` | `SnoozeUntil = now + 7 days`; the gate skips the row until that date |
 | `waiting` → `approved` / `skipped` / `discovered` | WF3 buttons | the owner overrides a `wait` verdict with the same three buttons (decided 25.09; before it a press on a `waiting` row answered "no longer relevant" and recorded nothing) |
 | `done` → `done`, `VerifyResult = problem` | WF3 button «💥 Problem» | under WF4's «✅ Installed»; a label for the verdict audit, no rollback (decided 25.09) |
 | `approved` → `installing` | WF4 `Table: mark installing` | status written **before** calling `update.install`; compare-and-set |
@@ -266,7 +266,10 @@ and the fast-moving add-ons this is starvation: core 2026.9.0 → 9.1 → 9.2 ar
   such a row never survives to analysis.
 - **The `x.y.0` rule** checks the last numeric component of the version, however many there are: HAOS uses
   two-component versions (`16.1`), betas (`2026.9.0b3`) are cut by the same rule.
-- **Re-analysis** of a `waiting` row — 7 days after `AnalyzedAt`.
+- **Re-analysis** of a `waiting` row — 7 days after `AnalyzedAt`; of an `awaiting_approval` row nobody pressed — 14 days
+  after it ([`history.md`](history.md) §8 item 60).
+- **Days are calendar days** in the time zone of n8n: a stamp or a snooze counts from its date, so a week is seven
+  runs of the gate (§8 item 57).
 - **`update.n8n_update`** has no override: the add-on has Supervisor auto-update on, its rows close as
   `resolved_externally`. If auto-update hangs, the row ages out and reaches Telegram. Auto-install is forbidden for
   it in the matrix (§7).
@@ -306,7 +309,12 @@ required until 22.10 and never shown or checked.
   no display text, because its code is a hashed configuration part (§12) and a fixed translation must not look
   like a model change;
 - empty `sources` + `install` → `wait` with confidence `low`; empty `sources` + `high` → `medium`;
-- `sources` entries that are not `http(s)` URLs are dropped and recorded as a correction;
+- `sources` entries that are not `http(s)` URLs are dropped and recorded as a correction; a quote, a full stop or
+  similar punctuation at the end of a URL, and a closing bracket without an opening one, are not part of it
+  ([`history.md`](history.md) §8 item 58);
+- `install` → `wait` when the offered version is lower than the installed one (`semver_delta` `downgrade`, §8 item
+  26) or the same version failed to install here before or had a problem reported (`previous_outcomes`, item 52),
+  recorded as a correction; the owner can still press «Install»;
 - `blocker` over 200 characters is cut, `reasons` beyond 6 are dropped — both recorded (the prompt and the parser set
   these limits but do not enforce them);
 - components outside `loaded_components` are removed — only for `core` / `os`, where the list exists. For add-ons
@@ -453,7 +461,8 @@ language of `HASS_UPDATES_LOCALE` ([`locales/README.md`](../../locales/README.md
   `=` in the expression was removed on 17.09; live run 3037 confirmed the data (`2925:install`).
 - No `details` button — details are folded into the message itself.
 - The buttons are drawn under every verdict, `wait` included; WF3 acts on `awaiting_approval` and on `waiting`, so the
-  owner can override a `wait` (§4).
+  owner can override a `wait` (§4). A verdict that was not obtained goes without buttons: its row stays `discovered`,
+  and from the third such run in a row the run fails, so the alert chat hears of it (§8 item 55).
 - Under a core verdict a ⚠️ line names the HACS updates still waiting in the table (`card.hacs_pending`; §8 item 88 of
   [`history.md`](history.md)).
 - After «Install» WF3 leaves one button under the message, «↩️ Cancel» (`<row id>:cancel`): it takes the approval
@@ -578,10 +587,10 @@ without reading every Telegram message.
 | Owner agreement | the verdict (`HassVerdicts`, joined by `RowId`) against the owner's button (`HassUpdates.Status`, `DecisionBy`, `SnoozeUntil`) |
 | Cost | `ToolCalls` per row |
 
-Joining a decision to its verdict needs no extra column: a row in `awaiting_approval` is never analysed again, so a
-button press always answers the last verdict of the row; `snooze7` is visible in `SnoozeUntil`. A `waiting` row
-(override) is re-analysed every 7 days; a press there answers the last verdict before it — close enough, since
-a press on an older message of the same row is rare.
+Joining a decision to its verdict needs no extra column: a press answers the last verdict of the row before it;
+`snooze7` is visible in `SnoozeUntil`. A `waiting` row (override) is re-analysed every 7 days, an `awaiting_approval`
+row nobody pressed after 14 days; a press on the older message of such a row is joined to the newer verdict — close
+enough, since it is rare.
 
 **What counts as right.** There is no true label for "safe". Three proxies: the owner's button (agreement or not),
 the install outcome (`VerifyResult`, «💥 Problem» later), and hindsight — did a hotfix in the same line follow soon,

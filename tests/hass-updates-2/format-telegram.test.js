@@ -229,3 +229,8 @@ test('the HACS line is escaped and stays when the message is shortened', async (
   assert.match(long._tg.text, /Shortened/);
   assert.ok(hacsLine(long));
 });
+
+test('a quote in a source URL is escaped in the href, the link stays whole (history §8 item 58)', async () => {
+  const out = await format({ sources: ['https://github.com/hassio-addons/addon-glances/issues/7"><b>x'] });
+  assert.ok(out._tg.text.includes('<a href="https://github.com/hassio-addons/addon-glances/issues/7&quot;&gt;&lt;b&gt;x">'), out._tg.text);
+});
