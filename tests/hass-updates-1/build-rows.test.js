@@ -91,8 +91,26 @@ test('version delta per class: each pair, and which rule decides it', async () =
     ['update.glances_update', '1.2.3', '1.2.3', 'same'],
     ['update.glances_update', '1.2', '1.2.1', 'patch'],        // missing parts count as 0
     ['update.glances_update', 'latest', '1.0.0', 'unknown'],
-    [OS, '16.2', '16.3', 'minor'],
     ['update.sonoff_lan_update', 'v3.12.2', 'v3.13.1', 'minor'],
+    // os: HAOS major.minor, the minor is the bugfix level (history §8 item 20); semver would say minor
+    [OS, '16.2', '16.3', 'patch'],
+    [OS, '17.3', '18.0', 'major'],
+    [OS, '18.0.rc1', '18.0', 'revision'],
+    // the same numbers with another suffix: a packaging revision, or the release of an installed prerelease (item 19)
+    ['update.glances_update', '2.14.1-1', '2.14.1-2', 'revision'],
+    ['update.glances_update', '2.14.1', '2.14.1-1', 'revision'],
+    ['update.sonoff_lan_update', 'v3.13.0b2', 'v3.13.0', 'revision'],
+    [CORE, '2026.10.0b3', '2026.10.0', 'revision'],
+    // a prerelease is older than its release, not newer: a beta to its release is no downgrade
+    ['update.sonoff_lan_update', 'v3.13.0', 'v3.13.1b1', 'patch'],
+    // lower than installed (item 26), whatever the rule of the class
+    ['update.glances_update', '1.2.3', '1.2.2', 'downgrade'],
+    ['update.glances_update', '2.14.1-2', '2.14.1-1', 'downgrade'],
+    ['update.sonoff_lan_update', 'v3.13.0', 'v3.13.0b2', 'downgrade'],
+    [CORE, '2026.9.3', '2026.8.5', 'downgrade'],
+    [CORE, '2026.9.3', '2026.9.2', 'downgrade'],
+    [SUPERVISOR, '2026.10.0', '2026.09.1', 'downgrade'],
+    [OS, '18.3', '18.2', 'downgrade'],
   ];
   for (const [entity, from, to, delta] of cases) {
     const r = await rowsOf([state(entity, { installed_version: from, latest_version: to })]);

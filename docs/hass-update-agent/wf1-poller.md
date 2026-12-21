@@ -36,7 +36,7 @@ Trigger: daily poll → HTTP POST: HA classify entities → Table: get all → H
 | Node | Type | Role |
 | --- | --- | --- |
 | `Trigger: daily poll` | Schedule | daily 21:00 (08:00 until 18.09) |
-| `HTTP POST: HA classify entities` | HTTP POST `/api/template` | entity lists of the `hassio` integration and of `hacs` with `marketplace` (the Marketplace of HA 2026.11 that replaced HACS) and the add-on slugs (`slugs`: `[entity, slug]`) in one template |
+| `HTTP POST: HA classify entities` | HTTP POST `/api/template` | entity lists of the `hassio` integration and of `hacs` with `marketplace` (the Marketplace of HA 2026.11 that replaced HACS) and the add-on slugs (`slugs`: `[entity, slug]`) in one template; the body is plain JSON with the Jinja of HA, never an n8n expression, which would read its `{{ … }}` as JavaScript (`tests/contracts/lint.test.js`) |
 | `Table: get all` | Data Table Get, Return All, **Always Output Data** | the whole table |
 | `HTTP GET: HA states` | HTTP GET `/api/states`, **Execute Once** | ~466 entities |
 | `Code: build rows` | Code | `update.*` filter, class, version delta, slug |
@@ -72,9 +72,17 @@ HTTP nodes to HA: `http://supervisor/core/api` with the Supervisor token of the 
 - **Version delta.**
   - `core` and `supervisor` use calendar versions (`YEAR.MONTH.patch`): one month apart — `minor`, two or more —
     `major` (the breaking changes of several releases accumulate).
-  - `os`, add-ons, HACS — semver on the first three numbers.
-  - Result values: `patch` / `minor` / `major` / `same` / `unknown`. `same` also covers revision-only bumps such as
-    `2.14.1-1 → 2.14.1-2`, because only the first three numbers are compared.
+  - `os`: HAOS versions are `major.minor`, where the minor is the bugfix level: `18.2 → 18.3` is `patch`, a new
+    first number `major`.
+  - Add-ons and HACS — semver on the first three numbers.
+  - A version is its leading numbers and the suffix after them. A version lower than the installed one is
+    `downgrade` (a release the publisher withdrew, a prerelease installed before), whatever the class; HASS Updates 2
+    never installs it on its own. The same numbers with another suffix are `revision`: a packaging revision
+    (`2.14.1-1 → 2.14.1-2`) or the release of an installed prerelease (`v3.13.0b2 → v3.13.0`). A prerelease comes
+    before the release of its numbers, so a beta of the next version (`v3.13.0 → v3.13.1b1`) is a `patch`.
+  - Result values: `patch` / `minor` / `major` / `revision` / `same` / `downgrade` / `unknown`. A version that does
+    not start with a number (`dev`, `latest`) is `unknown`. Only `patch` lets an add-on take the shortcut of HASS
+    Updates 2.
 - **Slug** — add-ons only. First from the device registry: the classify template returns `[entity, slug]` for every
   `hassio` update entity whose device carries the identifier `('hassio', <slug>)` (`device_attr(e, 'identifiers')`;
   an entity without a device yields nothing, not an error). The fallback is `entity_picture` (`/addons/<slug>/`),

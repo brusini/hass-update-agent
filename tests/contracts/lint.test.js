@@ -87,6 +87,25 @@ test('raw {{ … }} outside an expression only where HA renders it (the two temp
   assert.deepEqual(raw.filter(r => !allowed.has(r)), []);
 });
 
+// The two template calls carry Jinja for HA in a plain body: n8n sends it as written. Switched to an expression, n8n
+// would read {{ … }} as its own JavaScript (and much of the Jinja compiles as JavaScript): accepted that way, with
+// this check (history §8 item 25).
+test('the two template calls send a plain JSON body with the template, never an expression', () => {
+  const calls = [['HASS Updates 1 · Poll HA', 'HTTP POST: HA classify entities'],
+    ['HASS Updates 0 · Setup check', 'HTTP POST: HA setup template']];
+  for (const [wfName, nodeName] of calls) {
+    const wf = HASS.find(w => w.name === wfName);
+    const n = wf.nodes.find(x => x.name === nodeName);
+    assert.ok(n, `${wfName} → ${nodeName}`);
+    assert.equal(n.parameters.specifyBody, 'json', nodeName);
+    const body = n.parameters.jsonBody;
+    assert.ok(!body.startsWith('='), `${nodeName}: the body is an n8n expression`);
+    const parsed = JSON.parse(body);
+    assert.deepEqual(Object.keys(parsed), ['template'], nodeName);
+    assert.match(parsed.template, /\{\{[\s\S]*\}\}/, `${nodeName}: no Jinja output in the template`);
+  }
+});
+
 test('every HassUpdates update is compare-and-set on id + the expected Status and maps only its own columns', () => {
   const updates = [];
   let schemaIds = null;
