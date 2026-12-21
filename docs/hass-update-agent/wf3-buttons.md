@@ -315,5 +315,7 @@ The answer goes first also because Telegram expects it within seconds.
   `Trigger: poll buttons` with `Code: sync buttons` pinned to a press from a foreign chat → `Execute: each press` ran the
   unpublished version, `Telegram: answer unknown` got Telegram's refusal of the made-up query and continued; 16346 —
   `Code: sync buttons` pinned to a fault → `Fail: buttons unreachable`.
-- Not verified live: a press on a row that is no longer current, a write that matches no row, `cancel`, a press on a
-  class installed by hand, «🔄 Reboot», «🔄 Restart HA», a fetched press, the webhook this workflow registers.
+- **Live, `waiting` rows:** «+7 days» under a `wait` verdict, since 27.09 ([`history.md`](history.md) §8 item 41).
+- Not verified live: «💥 Problem», a press on a row that is no longer current, a write that matches no row, `cancel`,
+  a press on a class installed by hand, «🔄 Reboot», «🔄 Restart HA», a fetched press, the webhook this workflow
+  registers.

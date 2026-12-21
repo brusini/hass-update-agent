@@ -264,10 +264,13 @@ Technical items: to check or fix, no owner decision needed (some name a step of 
 6. **`callback_data` started with `==`.** `closed` · 17.09.2026 — fixed in `afe75401`; live run 3037 sent
    `2925:install`.
 7. **WF2 had no Error Workflow.** `closed` · 17.09.2026 — Global Error Handler assigned (`afe75401`).
-8. **HACS: `Slug` is empty.** `open` · 11.09.2026
+8. **HACS: `Slug` is empty.** `closed` · 21.12.2026 — the repository comes from `release_url`: every HACS verdict so
+   far resolved it there and found the release and the issues.
    Context: `Code: build rows` fills `Slug` for add-ons only, so the "`Slug` of the form `owner/repo`" branch of
-   `Code: resolve repo` never fires for HACS; the repository comes only from `release_url`. Unverified on a real HACS
-   row; see items 24, 74.
+   `Code: resolve repo` never fires for HACS; the repository comes only from `release_url`. That branch stays unused;
+   see items 24, 74.
+   Evidence: rows 2990 and 3011 (Sonoff LAN 3.13.2 and 3.13.3, a release URL without `/tag/`) and 3029 (Alarmo
+   1.10.20): `Slug` empty, `repo_source: release_url`, `release_found: true`, the issue search answered.
 9. **Upstream not on GitHub** (Plex). `open` · 11.09.2026
    Context: `upstream_repos` is empty, so the wrapper rule does not fire.
    Consequences: partly covered by the prompt rule on `confidence ≤ medium`, which the detector
@@ -284,18 +287,25 @@ Technical items: to check or fix, no owner decision needed (some name a step of 
 12. **`release_notes_text` length off by escaping.** `open` · 11.09.2026
     Context: the cut at 4000 characters showed 4097 in the UI — probably escaping in the count; not re-checked since
     the limit became 12 000 (item 62).
-13. **`<blockquote expandable>` on older clients.** `open` · 11.09.2026
-    Context: it came with Bot API 7.x; older clients show a plain quote. Not tested.
+13. **`<blockquote expandable>` on older clients.** `closed` · 21.12.2026 — not reproducible: the Telegram clients
+    that read the agent's messages update themselves and are newer than the quote.
+    Context: it came with Bot API 7.4 (May 2024); an older client shows a plain quote, so the text is there in full
+    either way. The verdicts (`card.why`, `card.manual`) and the alerts of Global Error Handler use it.
 14. **Rows of entities that left HA were never closed.** `closed` · 16.09.2026 — WF1 closes them as `gone`, with a
     per-class liveness guard and a minimum of 10 tracked entities (`9d991c51`).
 15. **Validator gaps.** `closed` · 16.09.2026 — `blocker` ≤ 200 characters and `reasons` ≤ 6 enforced, non-URL
     `sources` recorded, off-domain hosts shown with 🌐.
-16. **Tool repository not enforced in the node.** `open` · 16.09.2026
+16. **Tool repository not enforced in the node.** `closed` · 21.12.2026 — enforced: both search tools keep a search
+    in the first `repo:` of the query, and a wrong but well-formed `repo:` is the tool-misuse detector's.
     Decision: a query without `repo:` is pinned to an empty repository by the node expression (16.09), the whole query
     is scoped `is:issue repo:X (rest)` (item 36) with the rest's parentheses dropped (item 95), a call without query
     or qualifier is rejected (item 28).
     Consequences: a wrong but well-formed `repo:` is still allowed and caught only afterwards by the tool-misuse
-    detector.
+    detector, which since item 95 also checks the repository of every result. The node cannot check the repository
+    itself: a tool sub-node does not see the row (§6.7).
+    Evidence: the `q` expression of `github_search_issues` and `github_search_upstream` and
+    `tests/hass-updates-2/tool-guard.test.js` (the scope, `OR`, parentheses, a missing qualifier);
+    `tests/hass-updates-2/detectors.test.js` (a search without `repo:` or in the wrong repository is flagged).
 17. **Time zone not pinned.** `closed` · 17.09.2026 — WF1 (16.09) and WF2 (17.09) pin the time zone.
 18. **Stale "Core included" comment in `Code: build rows`.** `closed` · 16.09.2026 — fixed.
 19. **`SemverDelta = same` for a real revision bump.** `open` · 16.09.2026
@@ -362,16 +372,31 @@ Items 40–45 were gathered on 26.09 from notes made in passing.
 40. **An `approved` row of a class WF4 did not install hung.** `closed` · 30.09.2026 — WF4 installs core; the Install button on
     `os`, `supervisor` or `hacs` is not written, WF3 answers "install by hand" and keeps skip and snooze (WF4
     `4d0437ef`, WF3 `dfde17a5`). Owner decision 30.09: core now, OS next (item 72), HACS later (item 74).
-41. **Live presses on the button paths of 25.09 never tested.** `open` · 26.09.2026
+41. **Live presses on the button paths of 25.09 never tested.** `closed` · 21.12.2026 — the verdict buttons on
+    `waiting` rows ran live: «+7 days» under a `wait` verdict on 12 rows since 27.09; «💥 Problem» was never pressed
+    and stays checked by mock run 3756 only.
     Context: the verdict buttons on `waiting` rows and the Problem button under an "installed" message ran only in mock runs
     3756 / 3757.
     Consequences: a live press changes a real row — agree the row and the revert with the owner first.
-42. **Compare-and-set against the real table is not verified by mocks.** `open` · 26.09.2026
+    Evidence: rows 2950, 2956, 2958, 2975, 2991, 3009, 3014, 3016, 3023, 3025, 3029 and 3033 — a `wait` verdict
+    (`waiting`), then `discovered` with a `SnoozeUntil` seven days after the press; only WF3 `Table: write decision`
+    writes `SnoozeUntil`, compare-and-set from `waiting`. No `waiting` row was approved or skipped, and no row carries
+    `VerifyResult = problem`. WF3 keeps no successful execution (`saveDataSuccessExecution: none`): the table is
+    the record.
+42. **Compare-and-set against the real table is not verified by mocks.** `closed` · 21.12.2026 — not reproducible:
+    no write is known to have missed, and a miss would leave no record.
     Context: pinned Data Table nodes do not evaluate their filter, so every mock run skips the `id` + expected `Status`
     condition. Live writes went through without a mismatch; a write that should miss has not happened yet.
-43. **A write that matches no row was never seen live.** `open` · 26.09.2026
+    Evidence: no live status write is known to have missed up to 21.12: the verdicts of WF2, the presses of WF3, the
+    installs of WF4 (20 rows `done` since 22.09) all reached their status. The writers of one row rarely run at the
+    same moment: WF1 at 21:00, done within seconds, WF2 at 21:30, WF4 every 20 minutes counted from the start of its
+    trigger, WF3 on a press, after reading the row. WF3 and WF4 keep no successful execution, and WF3 rereads the row
+    after its write and corrects a lost press in the chat (item 87). An empty result of the update node is covered by
+    mock runs 3041 (WF3) and 3324 (WF4).
+43. **A write that matches no row was never seen live.** `closed` · 21.12.2026 — not reproducible, as item 42.
     Context: WF1 closes the row between the read and the compare-and-set write of WF2, WF3 or WF4.
-    Evidence: checked by a mock only for WF4 (run 3324: nothing is sent).
+    Evidence: checked by a mock only for WF4 (run 3324: nothing is sent) and WF3 (run 3041: the write matched no
+    row).
 44. **Canary.** `postponed` · 30.09.2026
     Context: re-run recorded cases through the real agent before a prompt, model, tool or validator change is
     published (decided 16.09, deferred 17.09; not part of the audit).
@@ -382,9 +407,12 @@ Items 40–45 were gathered on 26.09 from notes made in passing.
     Consequences: the smallest version needs no n8n change — cases as files in git with the expected verdict and the
     `signals` part hash, `test_workflow` with `Code: build signals` pinned and the agent live, two mismatches of two
     make a finding; never 21:00–22:30 (the GitHub search limit is shared with the nightly run).
-45. **Exports of WF1 of 26.09 were assembled, not downloaded.** `open` · 26.09.2026
+45. **Exports of WF1 of 26.09 were assembled, not downloaded.** `closed` · 21.12.2026 — a full read of WF1 matches
+    git: `normalize-export.js --check --public` is in sync on `4f387486`.
     Context: MCP returned the workflow inline, so the exports of `cd0bd2c1` and `5c380080` are the previous export plus
     the `get_workflow_versions_diff` values. Run `normalize-export.js --check` at the next full export.
+    Evidence: `get_workflow_details` still returns WF1 inline; the response, written to a file as returned, is the raw
+    file of the check.
 
 Items 46–61 come from the design and test review of 26.09 (reviewer in brackets): 46–51 real (seen already or bound to
 happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9.
@@ -475,10 +503,17 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     upstream` for n8n until it is up (probe run 4297).
     Decision: not a pipeline issue; the owner's step — the add-on's logrotate config, and whether the proxy host for
     n8n should wait for it. They show as ⚠️ after an NPM install only if new inside the check window.
-70. **The core path of the release notes has not run live.** `open` · 30.09.2026
+70. **The core path of the release notes has not run live.** `closed` · 21.12.2026 — ran live from the first core row
+    on: the model got the backward-incompatible changes of the target's minor from the blog post and the patch notes of
+    the minor, filtered to the loaded integrations.
     Context: the first production run with the new notes (4322) had one add-on row; the blog post of the target's minor
     and the patch lines filtered by `loaded_components` ran only in tests and mock run 4270.
     Decision: check the first core row — 2026.9.5 or 2026.10.1 (an `x.y.0` is never offered). (e2e)
+    Evidence: row 2984 (2026.9.4 → 2026.10.1, analysed 15.10): `release_notes_versions` names the blog post of
+    2026.10.0 and the notes of 2026.10.1 (`patch notes, integrations loaded here`); 18 blocks of integrations not
+    loaded are named, not shown; three of the reasons cite the post (MQTT, Telegram bot, authentication). Every core
+    verdict since carries the same parts (rows 3016, 3020, 3030 with a minor, 2991, 3003, 3023, 3033 patches only);
+    row 3030 (2026.11.2 → 2026.12.1) leaves out 2026.11.3, a patch outside the target's minor.
 71. **Glances always loses `high`.** `open` · 30.09.2026
     Context: its notes bump the bundled Glances (`Update glances to v4.5.7`) without a link to the upstream project, so
     `upstream_repos` is empty and `bundled_bump_unverified` caps the confidence at `medium` (run 4322); one such line
@@ -546,13 +581,18 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     Context: as in item 45, the export is the local draft with the new `versionId`, the edits read back with
     `get_workflow_versions_diff` (mock runs 4419–4421). Check with `normalize-export.js --check` at the next export
     that comes as a file.
-77. **The first live verdict with `system_hardware`.** `open` · 21.10.2026
+77. **The first live verdict with `system_hardware`.** `closed` · 21.12.2026 — the OS verdict of 29.10 (18.2 → 18.4)
+    named the matching hardware and dismissed the absent; 18.3 was superseded before a verdict with the signal.
     Context: since `0773d076` (§7 item 81) only mock run 7140 used the signal.
     Decision: check that the model names the matching hardware and dismisses the absent one (on 18.3: #5098 matches
     board and storage, #5094 is dismissed for the disabled `wlan0`) and that no `Dismissed:` entry still argues from
     integration names. (e2e)
     Consequences: the rows analysed on 20.10 are snoozed until 27.10; unless a new update comes in, the first such
     verdict is the run of 28.10.
+    Evidence: row 3005 (18.4): the board, the NVMe system disk and the wired interface named; a Wi-Fi issue dismissed
+    for the disabled `wlan0`, issues of x86-64, of virtual machines and of a Z-Wave stick dismissed as absent hardware,
+    the Bluetooth fix for another USB id held neutral. Row 3014 (18.5, 13.12) ties four issues to the board, the wired
+    interface and the USB stack of the Zigbee stick. No `Dismissed:` entry infers hardware from integration names.
 78. **Hand-kept hardware note.** `closed` · 23.10.2026
     Context: the parts the Supervisor cannot see — the UPS HAT, its battery, the NVMe adapter — are in
     `HASS_UPDATES_HARDWARE_NOTE` of the add-on environment since 23.10 (`43f9cea3`), in `Code: build signals`
