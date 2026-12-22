@@ -177,7 +177,7 @@ Owner decisions, open and taken. §7 and §8 share one numbering.
    Decision: `waiting` — re-analysed after 7 days without a human; a verdict that was not obtained is not written and
    the row is retried on the next run.
    Consequences: the buttons under `wait` did nothing until WF3 accepted `waiting` (§8 item 37); a verdict not obtained
-   still sends dead buttons (§8 item 55).
+   sent dead buttons until 22.12 (§8 item 55).
    Evidence: `afe75401`; live run 3037, the first write-back.
 3. **Which rule enables auto-install.** `decided` · 16.09.2026
    Context: `autoAllowed` (after the model) or `_shortcut` (deterministic, before the model)?
@@ -284,9 +284,9 @@ Technical items: to check or fix, no owner decision needed (some name a step of 
     change, so not attributable.
 11. **Discourse API of the HA forum as an agent tool.** `open` · 11.09.2026
     Context: `community.home-assistant.io/search.json?q=` is free; not tested.
-12. **`release_notes_text` length off by escaping.** `open` · 11.09.2026
-    Context: the cut at 4000 characters showed 4097 in the UI — probably escaping in the count; not re-checked since
-    the limit became 12 000 (item 62).
+12. **`release_notes_text` length off by escaping.** `closed` · 22.12.2026 — the 97 characters were the marker of the
+    cut, added behind the limit, not escaping; the marker counts against the limit now, so a single release that is
+    cut keeps it (WF2 `786ea132`).
 13. **`<blockquote expandable>` on older clients.** `closed` · 21.12.2026 — not reproducible: the Telegram clients
     that read the agent's messages update themselves and are newer than the quote.
     Context: it came with Bot API 7.4 (May 2024); an older client shows a plain quote, so the text is there in full
@@ -308,12 +308,11 @@ Technical items: to check or fix, no owner decision needed (some name a step of 
     `tests/hass-updates-2/detectors.test.js` (a search without `repo:` or in the wrong repository is flagged).
 17. **Time zone not pinned.** `closed` · 17.09.2026 — WF1 (16.09) and WF2 (17.09) pin the time zone.
 18. **Stale "Core included" comment in `Code: build rows`.** `closed` · 16.09.2026 — fixed.
-19. **`SemverDelta = same` for a real revision bump.** `open` · 16.09.2026
-    Context: `2.14.1-1 → 2.14.1-2` — WF2 sees "same" on an offered update.
-    Decision: candidate — a new value `revision`; `_shortcut` requires `patch`, so it only disables the shortcut.
-20. **`os` delta one level too high.** `open` · 16.09.2026
-    Context: HAOS `18.2 → 18.3` is a bugfix, but semver yields `minor`; `AgingFrom` treats the HAOS major as the line,
-    `SemverDelta` does not.
+19. **`SemverDelta = same` for a real revision bump.** `closed` · 22.12.2026 — new value `revision`: the first three
+    numbers are the same (a packaging revision, a fourth number, the release of an installed prerelease); never the
+    shortcut (WF1 `a39d6956`).
+20. **`os` delta one level too high.** `closed` · 22.12.2026 — the HAOS minor is a `patch`, as in the release line
+    (WF1 `a39d6956`).
 21. **`resolved_externally` mixed two cases.** `closed` · 26.09.2026 — a Skip in the HA UI (`off`, `skipped_version`
     set) closes the row as the new terminal status `skipped_externally`, not `skipped`, which blocks the pair: an
     undone skip would never come back (`5c380080`, mock run 3853).
@@ -325,11 +324,11 @@ Technical items: to check or fix, no owner decision needed (some name a step of 
 24. **HACS `Slug` as `owner/repo`.** `postponed` · 16.09.2026
     Context: taken from `release_url`, it would feed the untested branch of `Code: resolve repo` (item 8).
     Decision: deferred until WF2 is worked on.
-25. **Raw Jinja in `HTTP POST: HA classify entities`.** `open` · 16.09.2026
-    Context: the `jsonBody` carries `{{ … }}` for HA; it works only while the field is not an n8n expression.
-    Consequences: the lint allows raw `{{` only there (`tests/contracts/lint.test.js`).
-26. **Downgrades are not recognised.** `open` · 16.09.2026
-    Context: `semver` / `calverDelta` yield `patch` or `same` for a lower version (`months < 0`).
+25. **Raw Jinja in `HTTP POST: HA classify entities`.** `closed` · 22.12.2026 — accepted: the bodies stay plain JSON;
+    `tests/contracts/lint.test.js` checks that both template calls (WF1, WF0) are no n8n expression.
+26. **Downgrades are not recognised.** `closed` · 22.12.2026 — a lower number is `unknown`, so it never takes the
+    shortcut (WF1 `a39d6956`). No value for a step back: HA turns an update entity on only when the version is higher
+    or not comparable, so a label fired only on hashes, dates with hyphens and prerelease suffixes.
 27. **Auto-updated add-ons are noise.** `open` · 16.09.2026
     Context: 9 of 20 `hassio` entities update themselves; WF1 records `AutoUpdate`, and since 16.09 such add-ons are
     excluded from auto-install.
@@ -432,48 +431,29 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
 51. **The changes published 25–26.09 ran only pinned.** `closed` · 30.09.2026 — checked live: WF1 run 4317 closed four
     rows through `Table: mark resolved`, WF3 run 4330 wrote `approved`, rows 2950 and 2958 carry a `SnoozeUntil`; WF4
     `Telegram: send done` cannot be read back (successful WF4 runs are not saved), the row ended `done` / `ok`.
-52. **A reported problem or a failed install is forgotten when the version comes back.** `open` · 26.09.2026
-    Context: `done` + `VerifyResult = problem` and `failed` do not block the pair (WF1 `Code: diff rows`, `BLOCKING`).
-    After a rollback HA offers the same version, WF1 re-inserts it, and WF2 `Code: build signals` has no signal of the
-    earlier outcome, so it may offer the Install button again.
-    Decision: candidates — a `previous_outcomes` signal that forces `wait`, or `problem` blocking like `skipped`.
-    Consequences: no rollback so far; needed before phase 4. (architect, adversarial senior)
+52. **A reported problem or a failed install is forgotten when the version comes back.** `closed` · 22.12.2026 — the
+    signal `previous_outcomes` names the earlier `done` and `failed` rows of the pair; after a failure or a reported
+    problem an `install` becomes `wait` with confidence `low`, the owner can still press «Install» (WF2 `786ea132`).
 53. **WF4 failed an install that was still running.** `closed` · 30.09.2026 — the timeout waits while HA reports
     `in_progress` or cannot be asked; 90 minutes for core, 4 hours at most (`4d0437ef`).
-54. **WF4 head-of-line blocking.** `open` · 26.09.2026
-    Context: `Code: plan run` always takes the oldest approved row; when `Code: check install` rejects it (not current,
-    `unavailable`, `in_progress`) nothing is written or sent, and the other approved rows wait until WF1 closes it at
-    21:00. Needs two approved rows at once.
-    Decision: candidate — install the first current row. (architect, adversarial senior)
-55. **A verdict that was not obtained keeps dead buttons and retries every night.** `open` · 26.09.2026
-    Context: `Code: validate verdict` → `bail()` still sends the three buttons, WF3 rejects presses on `discovered`,
-    and the row takes one of the 5 slots every night with no alert; 0 of 16 log rows up to 26.09.
-    Decision: candidates — no keyboard (or skip / snooze accepted on `discovered`), a retry backoff. (architect,
-    adversarial senior)
+54. **WF4 head-of-line blocking.** `closed` · 22.12.2026 — `Code: plan run` passes on every approved row that may go,
+    `Code: check install` installs the first one HA still offers; a running install of a candidate stops the run for
+    240 minutes at most, core waits behind an approved HACS row and the OS with it (WF4 `b5d166f7`).
+55. **A verdict that was not obtained keeps dead buttons and retries every night.** `closed` · 22.12.2026 — the card
+    goes without buttons (`IF: verdict valid` → `Telegram: send no verdict`); the row is still analysed every run, and
+    from the third failure in a row the run ends red, so the alert chat hears of it (WF2 `786ea132`).
 56. **An Install press could not be taken back.** `closed` · 30.09.2026 — after an Install press the message keeps one button,
     Cancel, which returns the row to the status of its verdict (WF3 `dfde17a5`).
-57. **"7 days" is 8.** `open` · 26.09.2026
-    Context: `AnalyzedAt` is stamped after the answer (21:30:30 or later); a week later the gate runs at 21:30:0x, so
-    `since < 7` still holds and the row waits a day; a snooze pressed after 21:30 likewise. The unit test uses 8 days.
-    Decision: candidate — compare with slack or by calendar date. (e2e)
-58. **A source ending in `"` breaks the message.** `open` · 26.09.2026
-    Context: `Code: validate verdict` strips a trailing quote when checking but keeps the original URL;
-    `Code: format telegram` escapes only `& < >`, giving `href="…""`; the send likely fails and the row is retried
-    every night. Reproduced locally.
-    Decision: candidate — escape `"`, keep the normalised URL. (adversarial senior, tests, failures)
-59. **The `ConfigText` marker is set before the insert.** `open` · 26.09.2026
-    Context: `Code: build verdict log` records `verdictLogParts` in static data before `Table: log verdict`; a failed
-    insert loses the text for that hash.
-    Decision: candidate — reset it in `Code: note log failure`. (architect)
-60. **`awaiting_approval` never expires.** `open` · 26.09.2026
-    Context: an install verdict weeks old can still be pressed (zigbee2mqtt waited five days).
-    Decision: candidate — re-analyse after about 14 days. (architect)
-61. **Dead code and stale comments.** `open` · 29.09.2026
-    Context: unused `_addonChangelog`, `_addonVersionLatest`, `_minAgeDays`; comments in `Code: aging gate` (n8n rows)
-    and `Code: install result` ("takes minutes"); a summary field required but never shown — to be dropped (§7 item 80).
-    (tech lead)
-    Evidence: partly closed 29.09 — `HTTP GET: Supervisor backups` and `findBackup` gone, `HTTP GET: HA addon log` in
-    the node's place (`7df9c46f`).
+57. **"7 days" is 8.** `closed` · 22.12.2026 — the gate counts calendar days in the time zone of n8n (WF2 `786ea132`).
+58. **A source ending in `"` breaks the message.** `closed` · 22.12.2026 — punctuation after a cited URL is cut and
+    `"` is escaped in the `href` (WF2 `786ea132`).
+59. **The `ConfigText` marker is set before the insert.** `closed` · 22.12.2026 — `Code: note log failure` clears the
+    marks, so the next run logs the texts again (WF2 `786ea132`).
+60. **`awaiting_approval` never expires.** `closed` · 22.12.2026 — analysed again 14 days after `AnalyzedAt`; the
+    buttons of the older card keep acting on the row, as under `waiting` (WF2 `786ea132`).
+61. **Dead code and stale comments.** `closed` · 22.12.2026 — the unused fields and the stale comments are gone (WF2
+    `786ea132`, WF4 `b5d166f7`). Left: `Code: read addon info` (WF2 and WF4, one code) still passes `changelog` and
+    `version_latest`, which nobody reads.
 62. **Core never got `install` while its notes were truncated.** `closed` · 29.09.2026 — found by the first audit:
     link-reference lines (~60% of a core patch) are dropped, core notes filtered to the loaded integrations, limit
     12 000 (`ace3f593`).
@@ -941,12 +921,8 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     32014 (both forms, caught by their results: two tool misuses, the foreign source removed, no auto-install) and
     32015 (a `-repo:` search, an upstream search and a `github.com/apps/renovate` source: no finding, auto-install
     stays).
-96. **The later patches of the installed minor were labelled as a skipped minor.** `open` · 21.12.2026
-    Context: for core, WF2 `Code: build signals` lists every patch release outside the target's minor in
-    `release_notes_versions` as `left out: bug fixes of a skipped minor`, the patches after the installed version in
-    its own minor too (2026.11.3 when 2026.11.1 is installed and the target is 2026.12.2), and the model reads the
-    label. Found while checking item 70; reproduced locally (`release-notes.test.js`).
-    Decision: label them `left out: bug fixes of the installed minor`, and name them so in `release_notes_note`.
+96. **The later patches of the installed minor were labelled as a skipped minor.** `closed` · 22.12.2026 — labelled
+    `left out: bug fixes of the installed minor`, and named so in `release_notes_note` (WF2 `786ea132`).
 97. **A press while its row is analysed again.** `open` · 22.12.2026
     Context: the gate reads a `waiting` or `awaiting_approval` row at the start of the run; an «Install» pressed on its
     earlier card before the verdict is written makes it `approved`. The write then matches nothing (compare-and-set, as
@@ -1038,3 +1014,4 @@ package version names it: an upgrade needs it ([`deploy.md`](deploy.md), "Update
 | 15.12.2026 | WF2, WF5 | A comment in `Code: build verdict log` (WF2) and `Code: build audit facts` (WF5); no behaviour change, `ConfigHash` unchanged | WF2 `bb551ffb`, WF5 `063fed9a` |
 | 16.12.2026 | WF2 | Search guard: both search tools drop the parentheses of a query and say that AND binds tighter than OR; `Code: validate verdict` checks the repository a search ran in and the repository of every result, a source from an unrelated repository removes auto-install, an upstream search counts only with an answer; `upstream_repos` skips pages of GitHub and a full stop after a link (§8 item 95) | `0980d3b1` |
 | 16.12.2026 | — | `scripts/update-workflow.js` replaces a workflow in place through the n8n public API: `push` saves a file as a new version that isn't published and keeps the credentials, the error workflow, the target of `Execute: alert test` and the static data; `publish` puts a chosen version live ([`deploy.md`](deploy.md), "Update to a new version"); Appendix D of the guide says how Claude Code reaches n8n | — |
+| 22.12.2026 | WF1, WF2, WF4 | WF1: `SemverDelta` by the first number that differs, new value `revision`, a HAOS minor is a `patch`, a version that cannot be read or is lower is `unknown`. WF2: the gate counts calendar days and analyses an unpressed `awaiting_approval` row again after 14 days; the signals `previous_outcomes` and `semver_delta_note`; `wait` after an earlier failure of the same version; a card without a verdict has no buttons, and the third such run in a row alerts (`IF: verdict valid`, `Telegram: send no verdict`); URLs trimmed and escaped. WF4: installs the first approved row HA still offers. `ConfigHash` and every `SignalsHash` change once (§8 items 12, 19, 20, 25, 26, 52, 54, 55, 57–61, 96; mock runs 40478, 40480, 40481, 41904, 41905, 41931, 41938, 41940) | WF1 `a39d6956`, WF2 `786ea132`, WF4 `b5d166f7` |
