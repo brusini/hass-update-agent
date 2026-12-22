@@ -405,7 +405,8 @@ HASS_UPDATES_HARDWARE_NOTE: Raspberry Pi 5 at 192.168.1.20 in the boiler room, 2
   `Max Iterations` = 10; the prompt allows at most 4 tool calls; *Return Intermediate Steps* on — the tool calls
   (`[{action: {tool, toolInput: {query}}, observation}]`) feed the detectors and the log.
 - **`Model: claude sonnet`**: `claude-sonnet-5`, `Maximum Number of Tokens` = 8192, `Prompt Caching` = 5m.
-  No temperature (deprecated for the model). Thinking Mode off.
+  No temperature (deprecated for the model). Thinking Mode is not set, so n8n sends no `thinking` and the model thinks
+  by default; the thinking counts against the same limit ([`history.md`](history.md) §8 item 99).
 - **Tools** (HTTP Request Tool, `/search/issues`, return `title`, `html_url`, `state`, `created_at`, `number`; names
   stay snake_case because the model sees them):
   - `github_search_issues` — only the repository from the `repo` field;
