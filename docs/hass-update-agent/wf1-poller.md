@@ -36,7 +36,7 @@ Trigger: daily poll → HTTP POST: HA classify entities → Table: get all → H
 | Node | Type | Role |
 | --- | --- | --- |
 | `Trigger: daily poll` | Schedule | daily 21:00 (08:00 until 18.09) |
-| `HTTP POST: HA classify entities` | HTTP POST `/api/template` | entity lists of the `hassio` integration and of `hacs` with `marketplace` (the Marketplace of HA 2026.11 that replaced HACS) and the add-on slugs (`slugs`: `[entity, slug]`) in one template |
+| `HTTP POST: HA classify entities` | HTTP POST `/api/template` | entity lists of the `hassio` integration and of `hacs` with `marketplace` (the Marketplace of HA 2026.11 that replaced HACS) and the add-on slugs (`slugs`: `[entity, slug]`) in one template; the body is plain JSON with the Jinja of HA, never an n8n expression, which would read its `{{ … }}` as JavaScript (`tests/contracts/lint.test.js`) |
 | `Table: get all` | Data Table Get, Return All, **Always Output Data** | the whole table |
 | `HTTP GET: HA states` | HTTP GET `/api/states`, **Execute Once** | ~466 entities |
 | `Code: build rows` | Code | `update.*` filter, class, version delta, slug |
@@ -72,9 +72,19 @@ HTTP nodes to HA: `http://supervisor/core/api` with the Supervisor token of the 
 - **Version delta.**
   - `core` and `supervisor` use calendar versions (`YEAR.MONTH.patch`): one month apart — `minor`, two or more —
     `major` (the breaking changes of several releases accumulate).
-  - `os`, add-ons, HACS — semver on the first three numbers.
-  - Result values: `patch` / `minor` / `major` / `same` / `unknown`. `same` also covers revision-only bumps such as
-    `2.14.1-1 → 2.14.1-2`, because only the first three numbers are compared.
+  - `os`: HAOS versions are `major.minor`, where the minor is the bugfix level: `18.2 → 18.3` is `patch`, a new
+    first number `major`.
+  - Add-ons and HACS — semver on the first three numbers.
+  - A version is its leading numbers and the suffix after them; the first number that differs decides. When the first
+    three numbers are the same, it is a `revision`: a packaging revision (`2.14.1-1 → 2.14.1-2`), a fourth number
+    (`2.63.23 → 2.63.23.1`) or the release of an installed prerelease (`v3.13.0b2 → v3.13.0`).
+  - `unknown`: a version that does not start with a number (`dev`, `latest`); one lone number with a suffix, which is
+    a commit hash (HACS shows one for a repository without releases) or a date (`2024-10-31`); a number lower than the
+    installed one. HA turns an update entity on only when the offered version is higher or the two cannot be compared,
+    so a lower number is a scheme this node does not understand, not a step back
+    ([`history.md`](history.md) §8 item 26).
+  - Result values: `patch` / `minor` / `major` / `revision` / `same` / `unknown`. Only `patch` lets an add-on take the
+    shortcut of HASS Updates 2.
 - **Slug** — add-ons only. First from the device registry: the classify template returns `[entity, slug]` for every
   `hassio` update entity whose device carries the identifier `('hassio', <slug>)` (`device_attr(e, 'identifiers')`;
   an entity without a device yields nothing, not an error). The fallback is `entity_picture` (`/addons/<slug>/`),

@@ -186,7 +186,7 @@ columns, and a new table needs the same 28. 28 columns plus the system columns `
 | `Slug` | string | WF1 | add-on slug from the device registry (`('hassio', <slug>)`), `entity_picture` (`/addons/<slug>/`) as the fallback; empty for the other classes |
 | `InstalledVersion` | string | WF1 | at discovery |
 | `TargetVersion` | string | WF1 | `latest_version` |
-| `SemverDelta` | string | WF1 | `patch` / `minor` / `major` / `same` / `unknown` |
+| `SemverDelta` | string | WF1 | `patch` / `minor` / `major` / `revision` / `same` / `unknown` |
 | `SupportsBackup` | boolean | WF1 | `supported_features & 8` |
 | `ReleaseUrl` | string | WF1 | `release_url` from HA; empty for add-ons |
 | `FirstSeen` | date | WF1 | when this exact version first showed up |
