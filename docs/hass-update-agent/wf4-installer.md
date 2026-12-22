@@ -63,7 +63,7 @@ Trigger: every 20 min
  → Table: get busy rows            (Status approved / installing / verifying / awaiting_reboot, or InstalledAt in the
                                     last 24 h; any condition)
  → Code: plan run
- → Switch: route action ─┬─ install → HTTP GET: HA check entity (errors as items)
+ → Switch: route action ─┬─ install → HTTP GET: HA check entity (one read per candidate, errors as items)
                          │            → Code: check install
                          │            → IF: install current ─ false → Skip: install not current
                          │            → Table: mark installing (Always Output Data)
@@ -109,7 +109,10 @@ clutter the list); failed runs are.
 1. Any row in `installing` / `verifying` / `awaiting_reboot` → `verify`, one item per busy row. Nothing is installed
    in this run. A new OS or a HACS integration waiting for the owner's press holds the lock as long as it waits.
 2. Otherwise the `approved` rows of the classes in `INSTALL_CLASSES` (`addon`, `core`, `os`, `hacs`), oldest `id`
-   first → `install` with exactly one row, if the hour of `$now` (the time zone of n8n) is within `[10, 20)`. A `core`
+   first → `install`, one item per row that may go, in that order, if the hour of `$now` (the time zone of n8n) is
+   within `[10, 20)`. `Code: check install` installs the first of them that HA still offers (§4), so one install per
+   run, and a row HA moved past does not hold back the others until WF1 closes it ([`history.md`](history.md) §8
+   item 54). A `core`
    or `os` row is held while a row of the other of the two has an `InstalledAt` less than 24 hours old (owner decision
    05.11): the table read returns those rows too, by `InstalledAt`, whatever their status. A `hacs` row is never held
    and holds nothing (owner decision 09.11), and it goes first: the approved `hacs` rows, oldest first, before the
@@ -129,9 +132,19 @@ like any busy row.
 
 ## 4. Install
 
-- **`Code: check install`** re-reads the entity and installs nothing (no write) when the read failed, an installation
-  is already running, the target is already installed, the entity is not `on`, or HA offers another version. WF1
-  closes such a row on its next run (decision of 16.09).
+- **`Code: check install`** reads the result of `HTTP GET: HA check entity` for every candidate, in the order of
+  `Code: plan run` (one item each), and installs the first row whose entity is `on`, offers exactly its target version
+  and has not installed it yet. A row whose read failed, whose target is already installed, whose entity is not `on`
+  or that HA offers another version of is passed over, with no write. WF1 closes such a row on its next run when the
+  entity is `off` or offers a newer version (decision of 16.09); while the entity is `unavailable` or cannot be read,
+  the row stays `approved`, and no message says so ([`history.md`](history.md) §8 item 98). A candidate HA already
+  installs (`in_progress`) stops the run, wherever it stands in the order: nothing is installed. HA drops that mark
+  only when the installed version changes or the call fails, so after 240 minutes without a change of the entity
+  (`last_updated`; `STUCK_MINUTES`) it holds back its own row only. A `core` row is passed over while an approved
+  `hacs` row ahead of it was passed over for another reason than "already installed": HACS goes before core. An `os`
+  row behind such a `core` row waits with it: installed first, it would hold core back for a day. With no row left, `_reason` names every row and its reason, and
+  the run ends at `Skip: install not current`. The output carries the class of the chosen row (`_updateClass`),
+  which `Code: install result` reads.
 - `backup` is `true` only when both `SupportsBackup` of the row and bit 8 of the entity's `supported_features` say so.
 - **`Table: mark installing`** writes `Status = installing` and `InstalledAt`, compare-and-set from the status just
   read (`approved`). A write that matches nothing ends the run (`Skip: install lost race`), so a press or a WF1 close

@@ -384,7 +384,9 @@ the last day, and does one thing:
    HACS may need its update to run on a new core, and its wait in `awaiting_reboot` holds core back until HA has
    restarted on the new code.
    - re-read the entity: if HA offers a different version or the update is already installed, do not install and
-     do not write — WF1 closes the row on its next run (decision of 16.09);
+     do not write — WF1 closes the row on its next run (decision of 16.09) — and take the next approved row in the
+     same order, so one stale row does not hold back the others ([`history.md`](history.md) §8 item 54); an
+     approved row HA already installs stops the run, for four hours at most;
    - write `installing` and `InstalledAt` **before** the call, compare-and-set from `approved` (§5);
    - `POST /api/services/update/install` with `backup: true` where supported, timeout 30 s. HA blocks until the
      update is done (plex: 27 s); a timeout counts as "sent" → `verifying`, another error → `failed`. A core update

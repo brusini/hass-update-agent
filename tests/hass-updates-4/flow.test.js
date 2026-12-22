@@ -65,6 +65,22 @@ test('the update is no longer offered: nothing is marked or installed', async ()
   assert.ok(!r.ran('Table: mark installing'));
 });
 
+// History §8 item 54: a row HA moved past does not hold back the next approved one until WF1 closes it.
+test('two approved rows, the first no longer offered: the second is marked, installed and written', async () => {
+  const second = row({ id: 2990, EntityId: 'update.glances_update', FriendlyName: 'Glances Update', TargetVersion: '0.23.1' });
+  const glances = { ...entity({ installed: '0.23.0', latest: '0.23.1' }), entity_id: 'update.glances_update' };
+  const reads = [], written = [];
+  const r = await flow({ rows: [row(), second], marked: [{ ...second, Status: 'installing' }], extra: {
+    'HTTP GET: HA check entity': (items) => items.map(i => { reads.push(i.id); return i.id === 2990 ? glances : entity({ latest: '4.1.2' }); }),
+    'Table: write install result': (items) => { written.push(items[0]); return [{ ...second, ...items[0], id: items[0]._rowId }]; },
+  } });
+  assert.deepEqual(reads, [2925, 2990]);
+  assert.ok(r.ran('Table: mark installing'));
+  assert.match(r.calls.find(c => c.startsWith('install ')), /"entity_id":"update\.glances_update"/);
+  assert.deepEqual(written.map(x => [x._rowId, x.Status]), [[2990, 'verifying']]);
+  assert.ok(r.calls.includes('send result'));
+});
+
 test('outside the install window: the run is idle', async () => {
   const r = await flow({ now: '2026-09-22T19:00:00.000Z' });   // 21:00 CEST
   assert.ok(r.ran('Skip: nothing to do'));
