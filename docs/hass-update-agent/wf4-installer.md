@@ -135,10 +135,14 @@ like any busy row.
 - **`Code: check install`** reads the result of `HTTP GET: HA check entity` for every candidate, in the order of
   `Code: plan run` (one item each), and installs the first row whose entity is `on`, offers exactly its target version
   and has not installed it yet. A row whose read failed, whose target is already installed, whose entity is not `on`
-  or that HA offers another version of is passed over, with no write: WF1 closes it on its next run (decision of
-  16.09). A candidate HA already installs (`in_progress`) stops the run, wherever it stands in the order: nothing is
-  installed. A `core` row is passed over while an approved `hacs` row ahead of it was passed over for another reason
-  than "already installed": HACS goes before core. With no row left, `_reason` names every row and its reason, and
+  or that HA offers another version of is passed over, with no write. WF1 closes such a row on its next run when the
+  entity is `off` or offers a newer version (decision of 16.09); while the entity is `unavailable` or cannot be read,
+  the row stays `approved`, and no message says so ([`history.md`](history.md) §8 item 98). A candidate HA already
+  installs (`in_progress`) stops the run, wherever it stands in the order: nothing is installed. HA drops that mark
+  only when the installed version changes or the call fails, so after 240 minutes without a change of the entity
+  (`last_updated`; `STUCK_MINUTES`) it holds back its own row only. A `core` row is passed over while an approved
+  `hacs` row ahead of it was passed over for another reason than "already installed": HACS goes before core. An `os`
+  row behind such a `core` row waits with it: installed first, it would hold core back for a day. With no row left, `_reason` names every row and its reason, and
   the run ends at `Skip: install not current`. The output carries the class of the chosen row (`_updateClass`),
   which `Code: install result` reads.
 - `backup` is `true` only when both `SupportsBackup` of the row and bit 8 of the entity's `supported_features` say so.

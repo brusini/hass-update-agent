@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runCode } = require('../n8n-code-harness');
-const { WF, NOW, row, entity, httpError, coreRow, coreEntity, hacsRow, hacsEntity } = require('./fixtures');
+const { WF, NOW, row, entity, httpError, coreRow, coreEntity, hacsRow, hacsEntity, osRow, osEntity } = require('./fixtures');
 
 const check = (entityJson, rowOver = {}) => runCode({
   workflow: WF, node: 'Code: check install', input: [entityJson], now: NOW,
@@ -102,7 +102,26 @@ test('core waits behind an approved HACS row HA does not offer as approved; a HA
   assert.equal(goes._go, true);
   assert.equal(goes._rowId, 2970);
   assert.equal(goes._updateClass, 'core');
+  // the OS behind the waiting core waits with it: installed first, it would hold core back for a day
+  const hacsOff = [hacsRow(), hacsEntity({ state: 'unavailable' })];
+  const [os] = await checkAll([hacsOff, [coreRow(), coreEntity()], [osRow(), osEntity()]]);
+  assert.equal(os._go, false);
+  assert.match(os._reason, /row 2970: waits for HACS row 3011; row 3005: waits for core row 2970$/);
+  assert.equal((await checkAll([hacsOff, [osRow(), osEntity()]]))[0]._rowId, 3005, 'without a waiting core the OS goes');
   // an add-on behind the HACS row is not held
   const [addon] = await checkAll([[hacsRow(), hacsEntity({ latest: 'v3.13.4' })], [row(), entity()]]);
   assert.equal(addon._rowId, 2925);
+});
+
+test('a mark of a running install that has not moved for four hours holds back its own row only', async () => {
+  const minutesAgo = (m) => new Date(Date.parse(NOW) - m * 60000).toISOString();
+  const marked = (at) => ({ ...entity({ inProgress: true }), last_updated: at });
+  const pick = async (at) => (await checkAll([[row(), marked(at)], [row({ id: 2990 }), entity()]]))[0];
+  assert.equal((await pick(minutesAgo(239)))._go, false, 'still running');
+  const stuck = await pick(minutesAgo(241));
+  assert.equal(stuck._go, true);
+  assert.equal(stuck._rowId, 2990);
+  for (const at of [undefined, 'not a date']) assert.equal((await pick(at))._go, false, 'unknown age counts as running');
+  const alone = await check(marked(minutesAgo(600)));
+  assert.equal(alone._reason, 'row 2925: marked as installing for more than 240 minutes');
 });
