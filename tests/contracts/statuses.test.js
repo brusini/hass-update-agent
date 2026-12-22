@@ -15,7 +15,7 @@ const f5 = require('../hass-updates-5/fixtures');
 const WF4 = loadWorkflow('hass-updates-4.json');
 
 // Columns: WF1 blocks a new row of the same pair · WF1 closes the row when HA reports the entity off · WF2 analyses it
-// (aged, AnalyzedAt 8 days old) · WF3 verdict buttons (install / skip / snooze7) act · WF3 «💥 Problem» acts · WF3
+// (aged): true with AnalyzedAt 8 days old, 'after 14 d' only with AnalyzedAt 14 days old (history §8 item 60) · WF3 verdict buttons (install / skip / snooze7) act · WF3 «💥 Problem» acts · WF3
 // «↩️ Cancel» acts · WF3 «🔄 Reboot» acts · WF4 plan · WF5 audit result label (a status the audit does not know is
 // labelled 'unknown').
 // The row is an add-on; how the class changes «Install» and the plan is in classes.test.js.
@@ -24,7 +24,7 @@ const MATRIX = {
   discovered:          [true,  true,  true,  false, false, false, false, '-',       'open'],
   analyzing:           [true,  true,  false, false, false, false, false, '-',       'open'],
   waiting:             [true,  true,  true,  true,  false, false, false, '-',       'open'],
-  awaiting_approval:   [true,  true,  false, true,  false, false, false, '-',       'open'],
+  awaiting_approval:   [true,  true,  'after 14 d', true,  false, false, false, '-',       'open'],
   approved:            [true,  true,  false, false, false, true,  false, 'install', 'open'],
   installing:          [true,  false, false, false, false, false, false, 'verify',  'open'],
   verifying:           [true,  false, false, false, false, false, false, 'verify',  'open'],
@@ -52,9 +52,10 @@ async function wf1(Status) {
 }
 
 async function wf2(Status) {
-  const out = await runCode({ workflow: f2.WF, node: 'Code: aging gate', now: f2.NOW,
-    input: [f2.row({ Status, AnalyzedAt: f2.daysAgo(8) })] }).then(items);
-  return { wf2Analyses: out.length === 1 };
+  const gate = (days) => runCode({ workflow: f2.WF, node: 'Code: aging gate', now: f2.NOW,
+    input: [f2.row({ Status, AnalyzedAt: f2.daysAgo(days) })] }).then(items).then(out => out.length === 1);
+  const week = await gate(8), fortnight = await gate(14);
+  return { wf2Analyses: week ? true : (fortnight ? 'after 14 d' : false) };
 }
 
 async function wf3(Status) {

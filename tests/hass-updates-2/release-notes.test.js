@@ -119,9 +119,21 @@ test('core, more than one minor crossed: the skipped minors are missing, the not
   ]);
   assert.equal(s.release_notes_truncated, true, 'the hard rule notes_truncated keeps install away');
   assert.equal(out._dataComplete, false);
-  // the patches of skipped minors are bug fixes: listed, not read, not missing
-  assert.deepEqual(s.release_notes_versions.filter(v => v.part.startsWith('left out')).map(v => v.version),
-    ['2026.8.3', '2026.8.2', '2026.8.1', '2026.7.4', '2026.7.3', '2026.7.2', '2026.7.1', '2026.6.4']);
+  // the patches of skipped minors are bug fixes: listed, not read, not missing; the later patch of the installed
+  // minor was not skipped and says so
+  assert.deepEqual(s.release_notes_versions.filter(v => v.part.startsWith('left out')).map(v => `${v.version} ${v.part}`), [
+    '2026.8.3 left out: bug fixes of a skipped minor', '2026.8.2 left out: bug fixes of a skipped minor',
+    '2026.8.1 left out: bug fixes of a skipped minor', '2026.7.4 left out: bug fixes of a skipped minor',
+    '2026.7.3 left out: bug fixes of a skipped minor', '2026.7.2 left out: bug fixes of a skipped minor',
+    '2026.7.1 left out: bug fixes of a skipped minor', '2026.6.4 left out: bug fixes of the installed minor']);
+});
+
+test('core, one minor crossed from an older patch: the later patches of the installed minor are not a skipped minor', async () => {
+  const { s } = await core('2026.8.1', '2026.9.4');
+  assert.deepEqual(s.release_notes_versions.filter(v => v.part.startsWith('left out')).map(v => `${v.version} ${v.part}`),
+    ['2026.8.3 left out: bug fixes of the installed minor', '2026.8.2 left out: bug fixes of the installed minor']);
+  assert.deepEqual(s.release_notes_missing, []);
+  assert.match(s.release_notes_note, /Later patch releases of the installed minor and patch releases of a skipped minor/);
 });
 
 test('core: the blog post missing or not parsable leaves the notes incomplete', async () => {

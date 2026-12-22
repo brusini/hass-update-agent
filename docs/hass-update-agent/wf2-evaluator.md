@@ -88,11 +88,13 @@ Trigger: daily evaluate (21:30; 08:30 until 22.09)
                                                     │               ├─ 1st: Code: build verdict log → Table: log verdict
                                                     │               │        ├─ Success → Skip: verdict logged
                                                     │               │        └─ Error   → Code: note log failure
-                                                    │               └─ 2nd: Code: format telegram → Telegram: send verdict
-                                                    │                  ├─ Success → Code: build verdict write → IF: verdict obtained
-                                                    │                  │              ├─ true  → Table: write verdict ─┐
-                                                    │                  │              └─ false ────────────────────────┤
-                                                    │                  └─ Error ───────────────────────────────────────┤
+                                                    │               └─ 2nd: Code: format telegram → IF: verdict valid
+                                                    │                  ├─ true  → Telegram: send verdict (with buttons)
+                                                    │                  └─ false → Telegram: send no verdict (without buttons)
+                                                    │                  each: ├─ Success → Code: build verdict write → IF: verdict obtained
+                                                    │                        │              ├─ true  → Table: write verdict ─┐
+                                                    │                        │              └─ false ────────────────────────┤
+                                                    │                        └─ Error ───────────────────────────────────────┤
                                                     └──────────────────────────────────────────────────────────────────┘
                                                   done → IF: send failed ─┬─ true  → Fail: telegram send failed
                                                                           └─ false → Code: check verdict log → Skip: all sent
@@ -112,8 +114,8 @@ Trigger: daily evaluate (21:30; 08:30 until 22.09)
   `Code: format telegram` (two sticky notes on the canvas say so). Then the verdict is in `HassVerdicts` even when the
   send fails. With the log below, both logs ran only after the whole loop and after `IF: send failed` (mock run 3034),
   so `Fail: telegram send failed` would have stopped the run before any log was written; restored in mock run 3036.
-- **A failed send does not stop the run.** `Telegram: send verdict` retries (3 tries, 3 s apart), then leaves through
-  its error output, which also returns into the loop. After the last row `IF: send failed` looks for an `error` item and
+- **A failed send does not stop the run.** `Telegram: send verdict` and `Telegram: send no verdict` retry (3 tries,
+  3 s apart), then leave through their error output, which also returns into the loop. After the last row `IF: send failed` looks for an `error` item and
   fails the run with the execution id; the other rows have been analysed, logged and sent by then.
 - **A failed log write does not stop the run either** (owner decision 25.09). `Table: log verdict`
   continues on its error output into `Code: note log failure`, which counts the failure in the execution's custom data
@@ -127,8 +129,11 @@ Trigger: daily evaluate (21:30; 08:30 until 22.09)
 
 **`Code: aging gate`** passes a row when all of these hold:
 
-- status `discovered`, or `waiting` with `AnalyzedAt` at least 7 days ago (`REANALYZE_AFTER_DAYS`);
-- `SnoozeUntil` empty or in the past;
+- status `discovered`, `waiting` with `AnalyzedAt` at least 7 days ago (`REANALYZE_AFTER_DAYS`), or
+  `awaiting_approval` with `AnalyzedAt` at least 14 days ago (`REANALYZE_APPROVAL_AFTER_DAYS`): an install verdict
+  nobody pressed is analysed again, and its new card replaces the old one; the buttons of the old card act on the row
+  with its new verdict, as under a `waiting` card ([`history.md`](history.md) §8 item 60);
+- `SnoozeUntil` empty or not after today: a snoozed row comes back on the date of `SnoozeUntil`;
 - **line age** ≥ threshold: per-entity override, else class threshold, else 7. The line age counts from `AgingFrom`
   (start of the release line, written by WF1), from `FirstSeen` on rows inserted before 16.09, and is never smaller
   than the version age ([`architecture.md`](architecture.md) §6);
@@ -136,10 +141,15 @@ Trigger: daily evaluate (21:30; 08:30 until 22.09)
   go out the day it appears;
 - for `core` / `os` the last numeric component of `TargetVersion` ≥ 1.
 
+Every age and wait is counted in calendar days in the time zone of n8n (`$now`), not in periods of 24 hours: the gate
+runs once a day, and a stamp written half a minute after the gate (`AnalyzedAt` is set after the model answered), or a
+snooze pressed after it, counts from its date. A week is seven runs of the gate, not eight ([`history.md`](history.md)
+§8 item 57).
+
 Of the rows that pass, at most 5 go on (`MAX_ROWS_PER_RUN`), the oldest line first. Each row costs a paid model
 call and up to five GitHub searches (limit 30 per minute); the rest stay untouched and pass again the next day. The log
 line reports passed, deferred and rejected counts (line too young and version too young separately). Rows get
-`_ageDays` (line), `_versionAgeDays` and `_minAgeDays`.
+`_ageDays` (line) and `_versionAgeDays`, in whole days.
 
 Statuses WF1 writes since 16.09 need nothing from the gate: `gone` does not pass it, and `approved` (now closed by
 WF1 when HA moves on) never did.
@@ -214,7 +224,8 @@ is `[]` when the search failed, `repo_renamed` is `false` when unknown, `addon_i
 
 | Group | Fields |
 | --- | --- |
-| row | `entity_id`, `friendly_name`, `update_class`, `slug`, `installed_version`, `target_version`, `semver_delta`, `supports_backup`, `age_days` (line), `version_age_days`, `ha_core_version` |
+| row | `entity_id`, `friendly_name`, `update_class`, `slug`, `installed_version`, `target_version`, `semver_delta`, `semver_delta_note` (for `revision`), `supports_backup`, `age_days` (line), `version_age_days`, `ha_core_version` |
+| earlier installs | `previous_outcomes` (`[{status, verify_result, installed_at, error}]`), `previous_outcomes_note` |
 | add-on (Supervisor) | `addon_info_ok`, `addon_url`, `addon_stage`, `addon_state`, `addon_detached`, `addon_auto_update` |
 | repository | `repo` (canonical), `repo_requested`, `repo_renamed`, `repo_source`, `repo_found`, `repo_archived`, `repo_pushed_days_ago`, `repo_active` (not archived and pushed within 90 days), `repo_has_issues` |
 | upstream | `upstream_repos`, `upstream_note` |
@@ -222,6 +233,13 @@ is `[]` when the search failed, `repo_renamed` is `false` when unknown, `addon_i
 | issues | `issue_search_ok`, `post_release_issues`, `issue_search_note`, `issue_titles` (up to 20) |
 | system | `loaded_components`, `loaded_components_count`, `loaded_components_note`, `system_hardware`, `system_hardware_note` |
 
+- **`previous_outcomes`** ([`history.md`](history.md) §8 item 52) — the earlier rows of the same pair (entity and
+  target version) in `done` or `failed`, oldest first, from `Table: get all`, which every run reads whole. After a
+  rollback HA offers a version again that was installed before, and WF1 inserts a new row for it; the old rows stay.
+  Empty when the version was never installed here, `null` when the table could not be read. A failed install or a
+  reported problem (`verify_result` `problem`) makes `Code: validate verdict` answer `wait` (§6);
+  `previous_outcomes_note` tells the model so, and says whether the version was installed and rolled back (`done`) or
+  the attempt failed. `error` stops at ` | `: the lines of the add-on log behind it can hold addresses.
 - **Notes from `CHANGELOG.md`** (since 25.09, [`history.md`](history.md) §8 item 34): without a GitHub release
   the notes are the sections of the add-on's `CHANGELOG.md` from the target version down to the installed one, skipped
   versions included; headings `## 7.1.1`, `## [7.1.1] - date`, `## v7.1.1 (…)`. The installed version not listed —
@@ -235,8 +253,10 @@ is `[]` when the search failed, `repo_renamed` is `false` when unknown, `addon_i
   - **core:** the "Backward-incompatible changes" of the target's minor from the release blog post, then the patch
     notes of the target's minor, newest first. Both are filtered to `loaded_components`: a blog block is left out only
     when it links integrations and none is loaded (its title is still named), a patch line stays when one of its
-    `([domain docs])` tags is loaded or it has none; the post's "Farewell" (removed integrations) is kept whole. Patch
-    releases of a skipped minor are bug fixes and are left out (listed in `release_notes_versions`). One minor per
+    `([domain docs])` tags is loaded or it has none; the post's "Farewell" (removed integrations) is kept whole. The
+    later patch releases of the installed minor and the patch releases of a skipped minor are bug fixes and are left
+    out, listed in `release_notes_versions` as `left out: bug fixes of the installed minor` or `… of a skipped
+    minor`. One minor per
     verdict: a jump across more than one minor lists the others in `release_notes_missing` ("install the minors in
     between by hand");
   - **other classes:** every stable release after the installed version from `HTTP GET: GitHub releases`, newest
@@ -248,7 +268,8 @@ is `[]` when the search failed, `repo_renamed` is `false` when unknown, `addon_i
   - whatever the range needs but could not be read — the list, the blog post, a crossed minor — goes into
     `release_notes_missing` and sets `release_notes_truncated`, so the hard rule `notes_truncated` (core / os) and prompt
     rule 7 act as for cut notes; `_dataComplete` requires `release_notes_missing` to be empty. The limit is 12 000
-    characters, cut at a line end. `release_notes_versions` carries the URL of every part (blog post, release pages),
+    characters, cut at a line end; a release cut ends with `… (cut here; full notes: <url>)`, which counts against
+    its limit, so a target cut alone keeps it ([`history.md`](history.md) §8 item 12). `release_notes_versions` carries the URL of every part (blog post, release pages),
     so the validator can verify what the model cites.
 - **`upstream_repos`** — links to other GitHub projects found in the release notes, extracted by code (pages of
   GitHub itself — owners `apps`, `sponsors`, `orgs`, `users`, `marketplace`, `advisories` — and the own repository
@@ -490,7 +511,8 @@ Contract and validation: [`architecture.md`](architecture.md) §7.
 
 ## 8. Telegram message
 
-`Code: format telegram` → `Telegram: send verdict` (*Send a text message*, credential `Updates Bot`, chat
+`Code: format telegram` → `IF: verdict valid` → `Telegram: send verdict`, or `Telegram: send no verdict` for a verdict
+that was not obtained (*Send a text message*, credential `Updates Bot`, chat
 `HASS_UPDATES_CHAT_ID` from the n8n environment, Parse Mode `HTML`, *Disable WebPage Preview*, *Append n8n Attribution* off; *Retry On Fail* 3 tries 3 s
 apart, *On Error → error output*, §2). The texts are the `card.*` and `level.*` keys in the language
 `Code: pick locale` chose; the code adds the icons, the markup and the escaping
@@ -515,7 +537,8 @@ shown as written.
   ([`history.md`](history.md) §8 item 88). The model does not get the list.
 - In `<blockquote expandable>`: `card.why` (`reasons`) and `card.manual` (`manual_steps`). The reason the model starts
   with the prompt's marker "Dismissed:" shows `card.dismissed` in its place.
-- Sources: up to 5 links. Labels: `/issues/N` and `/pull/N` → `repo #N`, `/releases/tag/X` → `release X`, anything
+- Sources: up to 5 links, the URL escaped for the attribute (`"` too: a quote in a URL broke the message,
+  [`history.md`](history.md) §8 item 58). Labels: `/issues/N` and `/pull/N` → `repo #N`, `/releases/tag/X` → `release X`, anything
   else → host name.
 - Length limit 3900: on overflow whole blocks are dropped (details first, then sources) with the note
   `card.shortened`. The full analysis is in `HassVerdicts` (§9); `HassUpdates` keeps the verdict, reasons and
@@ -528,7 +551,10 @@ in `_tg.buttons`; the button texts are `={{ $json._tg.buttons.install }}` (`skip
 draws the same labels when it redraws the keyboard (`tests/contracts/buttons.test.js`). Under a class HASS Updates 4 ·
 Install and verify does not install (`supervisor`; `hacs` too until 12.11) the first button is «🖐 By hand» (`button.by_hand`, the same
 `<row id>:install`): `Telegram: send verdict` always draws three buttons, and HASS Updates 3 answers that press with
-where to install it. The list of installable classes is `INSTALL_CLASSES`, the same as in HASS Updates 4 → `Code: plan
+where to install it. A verdict that was not obtained (⛔ `card.head.invalid`) goes without buttons, through
+`Telegram: send no verdict`, the same node without the keyboard: the row keeps the status it had, and on a `discovered`
+row HASS Updates 3 acts on no verdict button ([`history.md`](history.md) §8 item 55). A `waiting` or
+`awaiting_approval` row that was analysed again keeps its earlier verdict, and the buttons of its earlier card work. The list of installable classes is `INSTALL_CLASSES`, the same as in HASS Updates 4 → `Code: plan
 run` (`tests/contracts/classes.test.js`; owner decisions 05.11 and 09.11, [`history.md`](history.md) §8 items 72, 74). The doubled `=` of earlier
 versions was removed on 17.09; live run 3037 confirmed the real data (`2925:install`). The presses are handled by
 HASS Updates 3 · Verdict buttons (§11).
@@ -583,6 +609,8 @@ means a row from before.
 - **`ConfigHash`** — the hash of `ConfigParts`, the version key for grouping.
 - **`ConfigText`** — the self-describing log: the text of every part whose hash the workflow has not logged before
   (kept in the workflow static data, `verdictLogParts`), so `hash(text)` of a part equals its hash in `ConfigParts`.
+  The marks are set before the insert: when `Table: log verdict` fails, `Code: note log failure` clears them all, so
+  the next run logs the texts again ([`history.md`](history.md) §8 item 59).
   Written on the first row after a change, about 31 KB; empty otherwise. n8n keeps static data between production
   runs only: a manual run writes the text again.
 - **`N8nVersion`** — `$env.N8N_VERSION`; empty in the n8n add-on, which does not set it (mock run 3729).
@@ -604,13 +632,19 @@ means a row from before.
 
 ## 10. Verdict write-back
 
-`Telegram: send verdict` (Success) → `Code: build verdict write` → `IF: verdict obtained` → `Table: write verdict` →
-`Loop: per row`.
+`Telegram: send verdict` or `Telegram: send no verdict` (Success) → `Code: build verdict write` → `IF: verdict obtained`
+→ `Table: write verdict` → `Loop: per row`.
 
 - **`Code: build verdict write`** reads the row and the verdict from `$('Code: format telegram').first().json` (the
   Telegram node replaced the item) and `message_id` from the Telegram answer.
 - **`IF: verdict obtained`** (`_write`): a valid verdict of a row with an id. An invalid verdict (⛔ `card.head.invalid`) is
   not written — the row stays as it was and is analysed again on the next run (owner decision 17.09).
+- **Verdicts not obtained in a row** ([`history.md`](history.md) §8 item 55): `Code: build verdict write` counts them per
+  row in the workflow static data (`verdictFailures`; production runs only) and clears the count when a verdict comes
+  or the row leaves `discovered` / `waiting` / `awaiting_approval`. From the third in a row it notes the row in the
+  execution's custom data (`verdictMissing`: the number of such rows, then as many of them as fit), and after the loop `Code: check verdict log` fails the run, so the
+  Global Error Handler alerts in the alert chat every run until a verdict comes. The row keeps its place in the queue:
+  it is analysed every run, as before.
 - **`Table: write verdict`** (update, *Always Output Data*, §7): filter — the row `id` **and** `Status` equal to the
   status the gate read, exactly as stored (compare-and-set, [`architecture.md`](architecture.md) §5). WF1 may close the
   row between its run (21:00) and the write; the verdict must not resurrect it, so such a write matches nothing. The column

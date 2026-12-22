@@ -941,6 +941,24 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     32014 (both forms, caught by their results: two tool misuses, the foreign source removed, no auto-install) and
     32015 (a `-repo:` search, an upstream search and a `github.com/apps/renovate` source: no finding, auto-install
     stays).
+96. **The later patches of the installed minor were labelled as a skipped minor.** `open` · 21.12.2026
+    Context: for core, WF2 `Code: build signals` lists every patch release outside the target's minor in
+    `release_notes_versions` as `left out: bug fixes of a skipped minor`, the patches after the installed version in
+    its own minor too (2026.11.3 when 2026.11.1 is installed and the target is 2026.12.2), and the model reads the
+    label. Found while checking item 70; reproduced locally (`release-notes.test.js`).
+    Decision: label them `left out: bug fixes of the installed minor`, and name them so in `release_notes_note`.
+97. **A press while its row is analysed again.** `open` · 22.12.2026
+    Context: the gate reads a `waiting` or `awaiting_approval` row at the start of the run; an «Install» pressed on its
+    earlier card before the verdict is written makes it `approved`. The write then matches nothing (compare-and-set, as
+    meant), but the new card has gone out: it can say `wait` under a row that will be installed, and nothing tells the
+    owner. Reproduced locally in the review of the fixes of items 52–61.
+    Decision: candidate — read the row again before the card is sent and leave the card out when `Status` changed.
+    Consequences: a window of minutes a day; since item 60 it also covers `awaiting_approval` rows.
+98. **An approved row can wait without a word.** `open` · 22.12.2026
+    Context: WF4 leaves an approved row alone while its entity is `unavailable` or its read fails, and core waits behind
+    such a HACS row. WF1 closes a row only on an explicit `off`, on a newer version or as an orphan, so this can last,
+    and no message says so: a successful run of WF4 is not saved, and `_reason` with it.
+    Decision: candidate — one Telegram line when a row stays `approved` for more than a day inside the install window.
 
 ---
 

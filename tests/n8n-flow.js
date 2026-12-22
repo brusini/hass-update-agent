@@ -81,11 +81,12 @@ function filterHolds(f, json, run) {
  * @param {object} [o.env]      $env of the Code nodes and expressions
  * @param {string} [o.now]      the frozen time of the Code nodes
  * @param {object} [o.staticData]  the workflow static data the Code nodes share (changed in place)
+ * @param {object} [o.customData]  $execution.customData, which the Code nodes of one run share (changed in place)
  * @param {function} [o.http]   answers this.helpers.httpRequest of the Code nodes, as in runCode
  * @returns {Promise<{order: string[], ran: (name) => boolean, output: (name) => object[], failed: string|null, logs: string[]}>}
  */
 async function runFlow({ workflow, start, input = [{}], pins = {}, before = {}, stop = [], env = {}, now,
-  staticData = {}, http = null }) {
+  staticData = {}, customData = {}, http = null }) {
   const byName = new Map(workflow.nodes.map(n => [n.name, n]));
   const outputs = new Map(Object.entries(before).map(([k, v]) => [k, v.map(wrap)]));
   const runs = new Map();
@@ -149,7 +150,7 @@ async function runFlow({ workflow, start, input = [{}], pins = {}, before = {}, 
       const refs = Object.fromEntries([...outputs].map(([k, v]) => [k, v.map(i => i.json)]));
       try {
         const r = await runCode({ workflow, node: name, input: inItems.map(i => i.json), refs, env, runIndex,
-          staticData, http, ...(now ? { now } : {}) });
+          staticData, customData, http, ...(now ? { now } : {}) });
         logs.push(...r.logs.map(l => `${name}: ${l}`));
         outs = [r.items.map(wrap)];
       } catch (e) {

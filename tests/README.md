@@ -94,7 +94,8 @@ from one node onwards:
 - A pinned answer with `error` is a failed call: it stops the run unless the node continues on error, as in n8n, and
   goes to the error output where the node has one. A pin given as a function gets the items and the run, and
   `run.param(node, key, item)` evaluates a parameter of that node, such as the body or the address it would send.
-- Always Output Data and Execute Once work as in n8n. A Loop goes on only while its branch brings the items back.
+- Always Output Data and Execute Once work as in n8n. The Code nodes of one run share `$execution.customData`, and
+  the static data of the workflow if the test passes it. A Loop goes on only while its branch brings the items back.
 - The branches of one output run top to bottom by canvas position, as n8n runs them.
 
 ```js

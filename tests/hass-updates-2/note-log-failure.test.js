@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { runCode } = require('../n8n-code-harness');
 const { WF } = require('./fixtures');
 
-const note = (items, customData) => runCode({ workflow: WF, node: 'Code: note log failure', input: items, customData });
+const note = (items, customData, staticData = {}) => runCode({ workflow: WF, node: 'Code: note log failure', input: items, customData, staticData });
 const check = (items, customData) => runCode({
   workflow: WF, node: 'Code: check verdict log', input: items, customData, execution: { id: '5150' },
 });
@@ -43,6 +43,19 @@ test('the end check passes every item on when nothing failed', async () => {
 test('the end check fails the run when an insert failed', async () => {
   await assert.rejects(check([{ id: 1 }], { verdictLogFailed: '2', verdictLogError: 'Data table size limit exceeded' }),
     /HassVerdicts insert failed for 2 row\(s\); the verdicts were sent and written back \(execution 5150\): Data table size limit exceeded/);
+});
+
+test('a failed insert clears the marks of the logged configuration texts, so the next run logs them again (history §8 item 59)', async () => {
+  const staticData = { verdictLogParts: { agent: 'aaa', validator: 'bbb' }, other: 1 };
+  await note([{ error: 'insert failed' }], {}, staticData);
+  assert.deepEqual(staticData, { verdictLogParts: {}, other: 1 });
+});
+
+test('the end check fails the run when a row got no verdict for the third run in a row (history §8 item 55)', async () => {
+  await assert.rejects(check([{ id: 1 }], { verdictMissing: 'row 7 update.x 1.0 → 1.1, 3 runs (boom)' }),
+    /^Error: No verdict again, the card went without buttons; the row is analysed again on the next run \(execution 5150\): row 7 update\.x 1\.0 → 1\.1, 3 runs \(boom\)$/);
+  await assert.rejects(check([{ id: 1 }], { verdictMissing: 'row 7', verdictLogFailed: '1', verdictLogError: 'full' }),
+    /HassVerdicts insert failed for 1 row\(s\).*: full \| No verdict again.*: row 7$/);
 });
 
 test('wiring: the error output of the insert is noted, the check runs after the Telegram check', () => {
