@@ -113,8 +113,8 @@ test('a structural finding needs two cases of the period, with claims on both', 
 test('"known" must cite an item of history §7–§8, "repeat" a finding of the previous audit; else shown as new', async () => {
   const one = async (over) => (await check(answer([finding(over)]))).findings[0];
   assert.deepEqual(await one({ kind: 'known', history_item: 33 }).then(f => [f.kind, f.history_item]), ['known', 33]);
-  const bad = await one({ kind: 'known', history_item: 99 });
-  assert.deepEqual([bad.kind, bad.history_item, bad.notes], ['new', null, ['history item 99 not found: shown as new']]);
+  const bad = await one({ kind: 'known', history_item: 999 });
+  assert.deepEqual([bad.kind, bad.history_item, bad.notes], ['new', null, ['history item 999 not found: shown as new']]);
   assert.deepEqual(await one({ kind: 'repeat', previous: 'P1' }).then(f => [f.kind, f.previous]), ['repeat', 'P1']);
   assert.equal((await one({ kind: 'repeat', previous: 'P7' })).kind, 'new');
   assert.equal((await one({ kind: 'odd' })).kind, 'new');

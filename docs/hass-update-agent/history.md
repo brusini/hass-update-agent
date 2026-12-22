@@ -935,6 +935,16 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     such a HACS row. WF1 closes a row only on an explicit `off`, on a newer version or as an orphan, so this can last,
     and no message says so: a successful run of WF4 is not saved, and `_reason` with it.
     Decision: candidate — one Telegram line when a row stays `approved` for more than a day inside the install window.
+99. **A verdict can run out of output tokens.** `open` · 22.12.2026
+    Context: on 16.12 a second instance got no verdict for HAOS 18.3 → 18.5: "The AI model returned an empty response
+    to the Structured Output Parser". The first answer of the model used all 8192 tokens of `Model: claude sonnet`.
+    The node sets no Thinking Mode, so n8n sends no `thinking`, and Claude Sonnet 5 then thinks by default, inside the
+    same limit; nothing was left for the answer.
+    Decision: wait (owner, 17.12); if it comes back, raise the limit to 16 000, which still needs no streaming.
+    Consequences: the row is analysed again on the next run, its card goes without buttons, and the third failure in a
+    row alerts (item 55). A change of the limit changes `ConfigHash` once.
+    Evidence: run 12337 there; the next evening the same row got a verdict. One failure in the 9 verdicts of that
+    instance so far; the largest answer on the first instance took 5601 tokens.
 
 ---
 
