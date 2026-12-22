@@ -15,10 +15,11 @@ test('one approved add-on inside the window is installed', async () => {
   assert.equal(out[0].EntityId, 'update.plex_media_server_update');
 });
 
-test('only one row per run, the oldest id first', async () => {
+// Every row that may go is passed on, the oldest id first: Code: check install installs the first one HA still
+// offers, one per run (history §8 item 54).
+test('every eligible row goes on as a candidate, the oldest id first', async () => {
   const out = await plan([row({ id: 3001 }), row({ id: 2990 }), row({ id: 3100 })]);
-  assert.equal(out.length, 1);
-  assert.equal(out[0].id, 2990);
+  assert.deepEqual(out.map(i => [i._action, i.id]), [['install', 2990], ['install', 3001], ['install', 3100]]);
 });
 
 test('a busy row is the lock: the run only verifies', async () => {
@@ -70,14 +71,14 @@ test('an approved HACS row is installed like an add-on, the day after core or OS
 });
 
 // History §8 item 40.
-test('an approved core row is installed like an add-on: same window, oldest id first, one per run', async () => {
+test('an approved core row is installed like an add-on: same window, oldest id first', async () => {
   const out = await plan([coreRow()]);
   assert.equal(out.length, 1);
   assert.equal(out[0]._action, 'install');
   assert.equal(out[0].EntityId, 'update.home_assistant_core_update');
   assert.equal((await plan([coreRow()], '2026-09-22T18:00:00.000Z'))[0]._action, 'idle');   // 20:00 CEST
   const both = await plan([row({ id: 2980 }), coreRow()]);
-  assert.deepEqual(both.map(i => i.id), [2970]);
+  assert.deepEqual(both.map(i => i.id), [2970, 2980]);
 });
 
 // ── OS (history §8 item 72) ──
@@ -144,8 +145,7 @@ test('the window follows the time zone of n8n, not a zone of its own', async () 
 test('an approved HACS row is installed before older approved rows of other classes', async () => {
   const hacs = row({ id: 3011, UpdateClass: 'hacs', EntityId: 'update.sonoff_lan_update' });
   const out = await plan([coreRow({ id: 2990 }), row({ id: 2995 }), osRow({ id: 2999 }), hacs]);
-  assert.equal(out.length, 1);
-  assert.deepEqual([out[0]._action, out[0].id], ['install', 3011]);
+  assert.deepEqual(out.map(i => [i._action, i.id]), [['install', 3011], ['install', 2990], ['install', 2995], ['install', 2999]]);
   // Two HACS rows: the older first; without HACS the oldest of the rest, as before.
   assert.equal((await plan([hacs, row({ id: 3005, UpdateClass: 'hacs' }), coreRow({ id: 2990 })]))[0].id, 3005);
   assert.equal((await plan([coreRow({ id: 2990 }), row({ id: 2995 })]))[0].id, 2990);

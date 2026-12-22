@@ -11,7 +11,8 @@ const checkInstall = {
 
 const result = (answer, planRow = row({ _action: 'install' })) => runCode({
   workflow: WF, node: 'Code: install result', input: [answer], now: NOW,
-  refs: { 'Code: check install': [checkInstall], 'Code: plan run': [planRow] },
+  refs: { 'Code: check install': [{ ...checkInstall, _rowId: planRow.id, _updateClass: planRow.UpdateClass }],
+    'Code: plan run': [planRow] },
 }).then(r => r.items[0]);
 
 // Error items as probe run 4415 recorded them: a refused connection has a code and no status,
@@ -113,4 +114,14 @@ test('a long error is cut to 500 characters', async () => {
   const out = await result(httpError('500 - ' + 'x'.repeat(900)));
   assert.equal(out.Error.length, 500);
   assert.ok(out.Error.endsWith('…'));
+});
+
+// The installed row is the one Code: check install chose, not the first candidate of Code: plan run (history §8
+// item 54): a dropped connection of a core install behind an add-on candidate still counts as "went out".
+test('the class comes from the row Code: check install chose', async () => {
+  const out = await runCode({ workflow: WF, node: 'Code: install result', input: [RESET], now: NOW,
+    refs: { 'Code: check install': [{ ...checkInstall, _rowId: 2970, _updateClass: 'core' }],
+      'Code: plan run': [row({ _action: 'install' }), coreRow({ _action: 'install' })] } }).then(r => r.items[0]);
+  assert.equal(out._rowId, 2970);
+  assert.equal(out.Status, 'verifying');
 });
