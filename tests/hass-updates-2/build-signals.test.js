@@ -395,7 +395,8 @@ test('previous_outcomes: the earlier done and failed rows of the same pair, olde
   const table = [
     row({ id: 2900, TargetVersion: '0.22.2', Status: 'failed', VerifyResult: 'failed', InstalledAt: '2026-09-01T10:00:00.000Z',
       Error: 'update.install failed: 500 - {"message":"boom"}' }),
-    row({ id: 2910, TargetVersion: '0.22.2', Status: 'done', VerifyResult: 'problem', InstalledAt: '2026-09-05T10:00:00.000Z' }),
+    row({ id: 2910, TargetVersion: '0.22.2', Status: 'done', VerifyResult: 'problem', InstalledAt: '2026-09-05T10:00:00.000Z',
+      Error: 'log: new=2 repeated=0 lines=40 window=10m | ERROR no route to host 10.0.0.5' }),
     row({ id: 2920, TargetVersion: '0.22.1', Status: 'done', VerifyResult: 'ok' }),          // another version
     row({ id: 2930, EntityId: 'update.other_update', TargetVersion: '0.22.2', Status: 'failed' }), // another entity
     row({ id: 2940, TargetVersion: '0.22.2', Status: 'superseded' }),                        // never installed
@@ -404,9 +405,15 @@ test('previous_outcomes: the earlier done and failed rows of the same pair, olde
   const s = (await withTable(resolved(), table.reverse()))._signals;
   assert.deepEqual(s.previous_outcomes, [
     { status: 'failed', verify_result: 'failed', installed_at: '2026-09-01T10:00:00.000Z', error: 'update.install failed: 500 - {"message":"boom"}' },
-    { status: 'done', verify_result: 'problem', installed_at: '2026-09-05T10:00:00.000Z', error: null },
-  ]);
+    { status: 'done', verify_result: 'problem', installed_at: '2026-09-05T10:00:00.000Z', error: 'log: new=2 repeated=0 lines=40 window=10m' },
+  ], 'lines of the add-on log stay out of the signals: they can hold addresses');
   assert.match(s.previous_outcomes_note, /installed here before and is offered again/);
+});
+
+test('previous_outcomes_note: a refused install is not called a rollback', async () => {
+  const s = (await withTable(resolved(), [row(), row({ id: 2900, TargetVersion: '0.22.2', Status: 'failed', VerifyResult: 'failed' })]))._signals;
+  assert.match(s.previous_outcomes_note, /^An earlier attempt to install this exact version here failed\. .*means wait\.$/);
+  assert.doesNotMatch(s.previous_outcomes_note, /rolled back/);
 });
 
 test('previous_outcomes: empty when never installed, null when the table was not read', async () => {
@@ -417,9 +424,8 @@ test('previous_outcomes: empty when never installed, null when the table was not
   assert.equal(unread.previous_outcomes, null);
 });
 
-test('a downgrade and a revision carry a note for the model; other deltas none (history §8 items 19, 26)', async () => {
+test('a revision carries a note for the model; other deltas none (history §8 item 19)', async () => {
   const note = async (SemverDelta) => (await build(resolved({ SemverDelta }), fullGh()))._signals.semver_delta_note;
-  assert.match(await note('downgrade'), /lower than the installed one/);
-  assert.match(await note('revision'), /same version numbers with another suffix/);
-  assert.equal(await note('patch'), null);
+  assert.match(await note('revision'), /first three version numbers are the same/);
+  for (const delta of ['patch', 'unknown']) assert.equal(await note(delta), null, delta);
 });

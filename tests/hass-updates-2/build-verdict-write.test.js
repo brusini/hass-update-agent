@@ -90,7 +90,7 @@ test('a verdict not obtained is not written and counted; from the third in a row
   }
   const third = await run(bail, { staticData });
   assert.deepEqual(staticData.verdictFailures, { 2946: 3 });
-  assert.equal(third.customData.verdictMissing, 'row 2946 update.glances_update 0.22.0 → 0.22.2, 3 runs '
+  assert.equal(third.customData.verdictMissing, '1 row(s): row 2946 update.glances_update 0.22.0 → 0.22.2, 3 runs '
     + '(The AI model returned an empty response to the Structured Output Parser)');
   const fourth = await run(bail, { staticData });
   assert.match(fourth.customData.verdictMissing, /, 4 runs/, 'every run from the third');
@@ -112,6 +112,16 @@ test('several rows without a verdict share one alert text, cut to the 255 charac
   await run(bail, { staticData, customData, table });
   await run(bail, { staticData, customData, table, rowOver: { id: 2947, EntityId: 'update.home_assistant_operating_system_update',
     InstalledVersion: '18.3', TargetVersion: '18.5' } });
-  assert.match(customData.verdictMissing, /^row 2946 .*; row 2947 update\.home_assistant_operating_system_update 18\.3 → 18\.5, 3 runs/);
+  assert.match(customData.verdictMissing, /^2 row\(s\): row 2946 .*\); row 2947 update\.home_assistant_operating_system_update 18\.3 → 18\.5, 3 runs$/);
+  assert.ok(customData.verdictMissing.length <= 255);
+});
+
+test('more rows than the text holds: whole rows only, and the number counts every one', async () => {
+  const ids = [1, 2, 3, 4, 5];
+  const staticData = { verdictFailures: Object.fromEntries(ids.map(i => [i, 2])) }, customData = {};
+  const table = ids.map(id => row({ id, EntityId: `update.some_addon_with_a_long_name_${id}_update` }));
+  for (const r of table) await run(bail, { staticData, customData, table, rowOver: r });
+  assert.match(customData.verdictMissing, /^5 row\(s\): row 1 /);
+  assert.match(customData.verdictMissing, /3 runs$/, 'no row is cut in the middle');
   assert.ok(customData.verdictMissing.length <= 255);
 });

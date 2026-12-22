@@ -224,7 +224,7 @@ is `[]` when the search failed, `repo_renamed` is `false` when unknown, `addon_i
 
 | Group | Fields |
 | --- | --- |
-| row | `entity_id`, `friendly_name`, `update_class`, `slug`, `installed_version`, `target_version`, `semver_delta`, `semver_delta_note` (for `downgrade` and `revision`), `supports_backup`, `age_days` (line), `version_age_days`, `ha_core_version` |
+| row | `entity_id`, `friendly_name`, `update_class`, `slug`, `installed_version`, `target_version`, `semver_delta`, `semver_delta_note` (for `revision`), `supports_backup`, `age_days` (line), `version_age_days`, `ha_core_version` |
 | earlier installs | `previous_outcomes` (`[{status, verify_result, installed_at, error}]`), `previous_outcomes_note` |
 | add-on (Supervisor) | `addon_info_ok`, `addon_url`, `addon_stage`, `addon_state`, `addon_detached`, `addon_auto_update` |
 | repository | `repo` (canonical), `repo_requested`, `repo_renamed`, `repo_source`, `repo_found`, `repo_archived`, `repo_pushed_days_ago`, `repo_active` (not archived and pushed within 90 days), `repo_has_issues` |
@@ -238,7 +238,8 @@ is `[]` when the search failed, `repo_renamed` is `false` when unknown, `addon_i
   rollback HA offers a version again that was installed before, and WF1 inserts a new row for it; the old rows stay.
   Empty when the version was never installed here, `null` when the table could not be read. A failed install or a
   reported problem (`verify_result` `problem`) makes `Code: validate verdict` answer `wait` (§6);
-  `previous_outcomes_note` tells the model so.
+  `previous_outcomes_note` tells the model so, and says whether the version was installed and rolled back (`done`) or
+  the attempt failed. `error` stops at ` | `: the lines of the add-on log behind it can hold addresses.
 - **Notes from `CHANGELOG.md`** (since 25.09, [`history.md`](history.md) §8 item 34): without a GitHub release
   the notes are the sections of the add-on's `CHANGELOG.md` from the target version down to the installed one, skipped
   versions included; headings `## 7.1.1`, `## [7.1.1] - date`, `## v7.1.1 (…)`. The installed version not listed —
@@ -551,8 +552,9 @@ draws the same labels when it redraws the keyboard (`tests/contracts/buttons.tes
 Install and verify does not install (`supervisor`; `hacs` too until 12.11) the first button is «🖐 By hand» (`button.by_hand`, the same
 `<row id>:install`): `Telegram: send verdict` always draws three buttons, and HASS Updates 3 answers that press with
 where to install it. A verdict that was not obtained (⛔ `card.head.invalid`) goes without buttons, through
-`Telegram: send no verdict`, the same node without the keyboard: its row stays `discovered`, where HASS Updates 3 acts on
-no verdict button ([`history.md`](history.md) §8 item 55). The list of installable classes is `INSTALL_CLASSES`, the same as in HASS Updates 4 → `Code: plan
+`Telegram: send no verdict`, the same node without the keyboard: the row keeps the status it had, and on a `discovered`
+row HASS Updates 3 acts on no verdict button ([`history.md`](history.md) §8 item 55). A `waiting` or
+`awaiting_approval` row that was analysed again keeps its earlier verdict, and the buttons of its earlier card work. The list of installable classes is `INSTALL_CLASSES`, the same as in HASS Updates 4 → `Code: plan
 run` (`tests/contracts/classes.test.js`; owner decisions 05.11 and 09.11, [`history.md`](history.md) §8 items 72, 74). The doubled `=` of earlier
 versions was removed on 17.09; live run 3037 confirmed the real data (`2925:install`). The presses are handled by
 HASS Updates 3 · Verdict buttons (§11).
@@ -640,7 +642,7 @@ means a row from before.
 - **Verdicts not obtained in a row** ([`history.md`](history.md) §8 item 55): `Code: build verdict write` counts them per
   row in the workflow static data (`verdictFailures`; production runs only) and clears the count when a verdict comes
   or the row leaves `discovered` / `waiting` / `awaiting_approval`. From the third in a row it notes the row in the
-  execution's custom data (`verdictMissing`), and after the loop `Code: check verdict log` fails the run, so the
+  execution's custom data (`verdictMissing`: the number of such rows, then as many of them as fit), and after the loop `Code: check verdict log` fails the run, so the
   Global Error Handler alerts in the alert chat every run until a verdict comes. The row keeps its place in the queue:
   it is analysed every run, as before.
 - **`Table: write verdict`** (update, *Always Output Data*, §7): filter — the row `id` **and** `Status` equal to the

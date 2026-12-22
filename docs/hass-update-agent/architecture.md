@@ -312,9 +312,8 @@ required until 22.10 and never shown or checked.
 - `sources` entries that are not `http(s)` URLs are dropped and recorded as a correction; a quote, a full stop or
   similar punctuation at the end of a URL, and a closing bracket without an opening one, are not part of it
   ([`history.md`](history.md) §8 item 58);
-- `install` → `wait` when the offered version is lower than the installed one (`semver_delta` `downgrade`, §8 item
-  26) or the same version failed to install here before or had a problem reported (`previous_outcomes`, item 52),
-  recorded as a correction; the owner can still press «Install»;
+- `install` → `wait` with confidence `low` when the same version failed to install here before or had a problem
+  reported (`previous_outcomes`, §8 item 52), recorded as a correction; the owner can still press «Install»;
 - `blocker` over 200 characters is cut, `reasons` beyond 6 are dropped — both recorded (the prompt and the parser set
   these limits but do not enforce them);
 - components outside `loaded_components` are removed — only for `core` / `os`, where the list exists. For add-ons
@@ -461,8 +460,8 @@ language of `HASS_UPDATES_LOCALE` ([`locales/README.md`](../../locales/README.md
   `=` in the expression was removed on 17.09; live run 3037 confirmed the data (`2925:install`).
 - No `details` button — details are folded into the message itself.
 - The buttons are drawn under every verdict, `wait` included; WF3 acts on `awaiting_approval` and on `waiting`, so the
-  owner can override a `wait` (§4). A verdict that was not obtained goes without buttons: its row stays `discovered`,
-  and from the third such run in a row the run fails, so the alert chat hears of it (§8 item 55).
+  owner can override a `wait` (§4). A verdict that was not obtained goes without buttons: the row keeps the
+  status it had, and from the third such run in a row the run fails, so the alert chat hears of it (§8 item 55).
 - Under a core verdict a ⚠️ line names the HACS updates still waiting in the table (`card.hacs_pending`; §8 item 88 of
   [`history.md`](history.md)).
 - After «Install» WF3 leaves one button under the message, «↩️ Cancel» (`<row id>:cancel`): it takes the approval
