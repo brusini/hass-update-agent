@@ -101,16 +101,22 @@ test('version delta per class: each pair, and which rule decides it', async () =
     ['update.glances_update', '2.14.1', '2.14.1-1', 'revision'],
     ['update.sonoff_lan_update', 'v3.13.0b2', 'v3.13.0', 'revision'],
     [CORE, '2026.10.0b3', '2026.10.0', 'revision'],
-    // a prerelease is older than its release, not newer: a beta to its release is no downgrade
+    ['update.glances_update', '2.63.23', '2.63.23.1', 'revision'],     // a fourth number
     ['update.sonoff_lan_update', 'v3.13.0', 'v3.13.1b1', 'patch'],
-    // lower than installed (item 26), whatever the rule of the class
-    ['update.glances_update', '1.2.3', '1.2.2', 'downgrade'],
-    ['update.glances_update', '2.14.1-2', '2.14.1-1', 'downgrade'],
-    ['update.sonoff_lan_update', 'v3.13.0', 'v3.13.0b2', 'downgrade'],
-    [CORE, '2026.9.3', '2026.8.5', 'downgrade'],
-    [CORE, '2026.9.3', '2026.9.2', 'downgrade'],
-    [SUPERVISOR, '2026.10.0', '2026.09.1', 'downgrade'],
-    [OS, '18.3', '18.2', 'downgrade'],
+    ['update.sonoff_lan_update', 'v1.0.0-beta9', 'v1.0.0-rc1', 'revision'],
+    ['update.sonoff_lan_update', '1.0.0-nightly', '1.0.0', 'revision'],
+    // not a version: a commit hash (HACS, a repository without releases), a date with hyphens
+    ['update.sonoff_lan_update', '9f8e7d6', '3a1b2c4', 'unknown'],
+    ['update.sonoff_lan_update', '3a1b2c4', '9f8e7d6', 'unknown'],
+    ['update.sonoff_lan_update', '9f8e7d6', '1.2.0', 'unknown'],
+    ['update.sonoff_lan_update', '2024-10-31', '2024-11-01', 'unknown'],
+    // lower than installed: HA offers it only when it cannot compare the two (item 26); never a patch
+    ['update.glances_update', '1.2.3', '1.2.2', 'unknown'],
+    ['update.glances_update', '2023.12.1', '1.0.0', 'unknown'],
+    [CORE, '2026.9.3', '2026.8.5', 'unknown'],
+    [CORE, '2026.9.3', '2026.9.2', 'unknown'],
+    [SUPERVISOR, '2026.10.0', '2026.09.1', 'unknown'],
+    [OS, '18.3', '18.2', 'unknown'],
   ];
   for (const [entity, from, to, delta] of cases) {
     const r = await rowsOf([state(entity, { installed_version: from, latest_version: to })]);

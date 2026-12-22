@@ -75,14 +75,16 @@ HTTP nodes to HA: `http://supervisor/core/api` with the Supervisor token of the 
   - `os`: HAOS versions are `major.minor`, where the minor is the bugfix level: `18.2 → 18.3` is `patch`, a new
     first number `major`.
   - Add-ons and HACS — semver on the first three numbers.
-  - A version is its leading numbers and the suffix after them. A version lower than the installed one is
-    `downgrade` (a release the publisher withdrew, a prerelease installed before), whatever the class; HASS Updates 2
-    never installs it on its own. The same numbers with another suffix are `revision`: a packaging revision
-    (`2.14.1-1 → 2.14.1-2`) or the release of an installed prerelease (`v3.13.0b2 → v3.13.0`). A prerelease comes
-    before the release of its numbers, so a beta of the next version (`v3.13.0 → v3.13.1b1`) is a `patch`.
-  - Result values: `patch` / `minor` / `major` / `revision` / `same` / `downgrade` / `unknown`. A version that does
-    not start with a number (`dev`, `latest`) is `unknown`. Only `patch` lets an add-on take the shortcut of HASS
-    Updates 2.
+  - A version is its leading numbers and the suffix after them; the first number that differs decides. When the first
+    three numbers are the same, it is a `revision`: a packaging revision (`2.14.1-1 → 2.14.1-2`), a fourth number
+    (`2.63.23 → 2.63.23.1`) or the release of an installed prerelease (`v3.13.0b2 → v3.13.0`).
+  - `unknown`: a version that does not start with a number (`dev`, `latest`); one lone number with a suffix, which is
+    a commit hash (HACS shows one for a repository without releases) or a date (`2024-10-31`); a number lower than the
+    installed one. HA turns an update entity on only when the offered version is higher or the two cannot be compared,
+    so a lower number is a scheme this node does not understand, not a step back
+    ([`history.md`](history.md) §8 item 26).
+  - Result values: `patch` / `minor` / `major` / `revision` / `same` / `unknown`. Only `patch` lets an add-on take the
+    shortcut of HASS Updates 2.
 - **Slug** — add-ons only. First from the device registry: the classify template returns `[entity, slug]` for every
   `hassio` update entity whose device carries the identifier `('hassio', <slug>)` (`device_attr(e, 'identifiers')`;
   an entity without a device yields nothing, not an error). The fallback is `entity_picture` (`/addons/<slug>/`),
