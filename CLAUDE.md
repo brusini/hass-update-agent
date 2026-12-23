@@ -268,7 +268,11 @@ Observed in real work (2026-09-11); unverified points are marked.
   `HTTP GET: HA addon log`. Journal times carry the local offset since the end of October (`11:57:30.272+01:00`),
   UTC without one before: `Code: check verify` reads both, with `Date.UTC` and the offset taken off
   (`docs/hass-update-agent/history.md` §8 item 89).
-- Open owner decisions — `docs/hass-update-agent/history.md` §7.
+- **Open work is tracked in GitHub Issues** (https://github.com/brusini/hass-update-agent/issues): defects `bug`, features `enhancement`, owner decisions
+  `decision`, security `security`. Do not write an open question, a TODO or a "later" into a file: open an issue
+  (public: technical facts only, nothing of one instance) and cite it. `history.md` §7–§8 keep the decided and
+  closed items; an open one is a single line with its number and its issue, as the audit of HASS Updates 5 reads
+  the item numbers. A known gap in the tests stays a `todo` test and names its issue.
 - **No secrets in node parameters.** Updates bot token → `$env.TELEGRAM_UPDATES_BOT_TOKEN` (Telegram accepts the
   token only in the URL path); chat ids → `$env.HASS_UPDATES_CHAT_ID` (the owner) and
   `$env.HASS_UPDATES_ALERT_CHAT_ID` (the error group, also Global Error Handler), the hardware the Supervisor cannot see

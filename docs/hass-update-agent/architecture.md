@@ -13,7 +13,7 @@ not built yet, this document defines the target; they are marked **target**.
 | [`wf3-buttons.md`](wf3-buttons.md) | WF3 "HASS Updates 3 · Verdict buttons" — buttons of the verdict messages |
 | [`wf4-installer.md`](wf4-installer.md) | WF4 "HASS Updates 4 · Install and verify" — installer and verifier |
 | [`wf5-audit.md`](wf5-audit.md) | WF5 "HASS Updates 5 · Monthly audit" — verdict audit |
-| [`history.md`](history.md) | How the design got here, incident of 01.09, run results, rejected alternatives, open decisions and questions |
+| [`history.md`](history.md) | How the design got here, incident of 01.09, run results, rejected alternatives, decisions; open work is in GitHub Issues |
 
 ---
 
@@ -444,7 +444,7 @@ gate. `hacs` was out until 12.11 for what its verification now handles: the enti
 files are downloaded, an integration runs the new code only after an HA restart, and HACS keeps no backup
 ([`history.md`](history.md) §8 item 74).
 
-**Target, not built:** auto-install with `DecisionBy = auto` (phase 4).
+**Target, not built:** auto-install with `DecisionBy = auto` (phase 4, off by default: [#16](https://github.com/brusini/hass-update-agent/issues/16)).
 
 ---
 
@@ -646,9 +646,7 @@ add-ons) shows on one to three cases. The audit reads cases, it does not score t
     parameters sent, braces in the system message pass). **Advice only**; if the model fails, the digest carries the
     facts alone.
   - Cost: September 2026 (9 cases, ~76 k tokens in) took 2.5 minutes, about $1.
-  - **Checkpoint** ([`history.md`](history.md) §8 item 66): after three production digests the owner decides whether the
-    model part pays off.
-- **Canary** (decided 16.09, deferred 17.09 until the pipeline works; not part of the audit): a fixed set of recorded
-  inputs re-run monthly and on every prompt or model change; the verdicts are compared with the recorded ones. The
-  tools search live GitHub, so a re-run sees newer issues than the original call. **Postponed** by the owner on 30.09:
-  prompt changes are checked by one paid call ([`history.md`](history.md) §8 item 44).
+  - **Checkpoint** ([`history.md`](history.md) §7 item 66): after three production digests the owner decides whether the
+    model part pays off ([#29](https://github.com/brusini/hass-update-agent/issues/29)).
+- **Canary** (not part of the audit): recorded inputs re-run on a prompt or model change and compared with the
+  recorded verdicts. Not built; prompt changes are checked by one paid call ([#20](https://github.com/brusini/hass-update-agent/issues/20)).
