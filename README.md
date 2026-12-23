@@ -49,10 +49,15 @@ from a fork or a copy: what you import runs with administrator rights on your Ho
 | [Deployment guide](docs/hass-update-agent/deploy.md) | Setup from scratch, updating to a new version, troubleshooting. |
 | [Architecture](docs/hass-update-agent/architecture.md) | The design: row lifecycle, aging, the verdict contract, installation and verification. |
 | `docs/hass-update-agent/wf1-poller.md` … `wf5-audit.md` | One document per workflow. |
-| [Decision records](docs/hass-update-agent/history.md) | Why it looks the way it does, open questions, and the changelog. |
+| [Decision records](docs/hass-update-agent/history.md) | Why it looks the way it does, what was rejected, and the changelog. |
 | [Languages](locales/README.md) | The message texts and how to add a language. |
 | [Tests](tests/README.md) | Local tests of the workflow code, without n8n or a model. |
 | [CLAUDE.md](CLAUDE.md) | Working rules for changing the workflows with Claude Code; how Claude reaches n8n is in [Appendix D](docs/hass-update-agent/deploy.md#appendix-d-work-on-the-agent-with-claude-code) of the guide. |
+
+## Open work
+
+Defects, planned features and open decisions are in [GitHub Issues](https://github.com/brusini/hass-update-agent/issues). Found a problem or miss something?
+Open an issue there; for a vulnerability see [SECURITY.md](SECURITY.md).
 
 ## Languages
 

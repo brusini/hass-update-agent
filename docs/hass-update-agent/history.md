@@ -18,6 +18,10 @@ N. **Title.** `status` · dd.mm.yyyy
 
 **Status:** `open`, `decided`, `closed`, `rejected`, `postponed`, dated by the last status change.
 
+**Open work is tracked in [GitHub Issues](https://github.com/brusini/hass-update-agent/issues),** not here: defects (`bug`), features (`enhancement`) and owner
+decisions (`decision`). An item that is `open` or `postponed` is one line here, its title and its issue; the issue
+holds the context. A new question starts as an issue and gets an item here when it is decided or closed.
+
 **Numbering is load-bearing:** code, tests and documents cite "§6.N", "§7 item N" and "§8 item N", and the audit
 parses the item numbers of §7 and §8. Never renumber. §7 and §8 share one numbering; a new item takes the next free
 number, in §7 if it needs the owner, in §8 otherwise. No other line there starts with a number and a dot.
@@ -160,7 +164,8 @@ Not to be proposed again without new evidence.
 
 ## 7. Open decisions
 
-Owner decisions, open and taken. §7 and §8 share one numbering.
+Owner decisions. The open ones are issues with the label `decision` ([list](https://github.com/brusini/hass-update-agent/issues?q=is%3Aopen+label%3Adecision)).
+§7 and §8 share one numbering.
 
 1. **Core starvation.** `decided` · 17.09.2026
    Context: core patches come every 3–7 days; with 7 days of aging and a timer restart on every version the core row
@@ -187,12 +192,8 @@ Owner decisions, open and taken. §7 and §8 share one numbering.
 4. **An `approved` row when the version changes.** `decided` · 16.09.2026
    Decision: WF1 closes it: `approved` is in WF1's open set. Safe because every status write is compare-and-set; the
    Installer only re-reads the entity and skips the row, it does not write.
-38. **When phase 4 (add-on autopilot) may start.** `open` · 25.09.2026
-    Context: auto-install by the rule of item 3 needs evidence that the rule picks safe updates.
-    Decision: proposal of 25.09 — once the verdict history holds some 15–20 rows where `AutoAllowed` would have been
-    true, the owner installed and no problem was reported.
-    Consequences: there are none so far (§8 item 35); a failed version that comes back must be remembered first (§8
-    item 52).
+38. **When phase 4 (add-on autopilot) may start.** `open` · 25.09.2026 —
+    tracked in [#16](https://github.com/brusini/hass-update-agent/issues/16).
 80. **Telegram texts out of the code.** `decided` · 21.10.2026
     Context: the project is to become a public repository, English by default and any language by one setting; the
     owner's second instance deploys from it. The texts of WF2–WF5 were strings in the Code nodes, in one language.
@@ -202,7 +203,7 @@ Owner decisions, open and taken. §7 and §8 share one numbering.
     read (§6.14). The summary field of the verdict is dropped: required from the model, never shown, never checked. A local,
     git-ignored catalogue of the old texts proves byte for byte that moving a text changes no output.
     Consequences: the home instance changes over workflow by workflow as each change is published (the first
-    digest from the catalogue: 1.11). Own wording that survives an upgrade comes later (an override table, selected By Name). WF2 and
+    digest from the catalogue: 1.11). Own wording that survives an upgrade: [#27](https://github.com/brusini/hass-update-agent/issues/27). WF2 and
     WF3 changed over together on 22.10 (the button contract); until the prompt step the card came from the catalogue
     around the model's own text. The verdict prompt in the output language, the fallback codes, the language check and the
     `Language` columns were built on 22.10; a bailed verdict lost its English "Review this update by hand" step.
@@ -247,7 +248,7 @@ Owner decisions, open and taken. §7 and §8 share one numbering.
     settings; a setting of n8n describes the instance and stays as it was when a workflow is replaced.
     Decision (owner, by form): a sticky note in each workflow, «HASS Update Agent · <date>», with the date of the
     newest row of §9 that names that workflow; a contract test holds the note to §9. The note comes with the import and
-    shows on the canvas, so each workflow tells its own version. Built as the first change of the public repository.
+    shows on the canvas, so each workflow tells its own version. Not built yet: [#17](https://github.com/brusini/hass-update-agent/issues/17).
     Until then the guide asks to write down the date of the newest row of §9 in the files imported (step 5).
     Not chosen: a setting in `env_vars_list` (typed by hand, wrong after a forgotten update); a release with a tag for
     every row of §9 (a step outside the repository for every change); only the date of §9 (lost when not written
@@ -257,7 +258,7 @@ Owner decisions, open and taken. §7 and §8 share one numbering.
 
 ## 8. Open questions
 
-Technical items: to check or fix, no owner decision needed (some name a step of the owner).
+Technical items: checked or fixed, no owner decision needed. What is open is in [GitHub Issues](https://github.com/brusini/hass-update-agent/issues).
 
 5. **Gate dead end: `waiting` with an empty `AnalyzedAt`.** `closed` · 17.09.2026 — the only writer of `waiting`,
    `Table: write verdict`, always writes `AnalyzedAt`.
@@ -271,19 +272,12 @@ Technical items: to check or fix, no owner decision needed (some name a step of 
    see items 24, 74.
    Evidence: rows 2990 and 3011 (Sonoff LAN 3.13.2 and 3.13.3, a release URL without `/tag/`) and 3029 (Alarmo
    1.10.20): `Slug` empty, `repo_source: release_url`, `release_found: true`, the issue search answered.
-9. **Upstream not on GitHub** (Plex). `open` · 11.09.2026
-   Context: `upstream_repos` is empty, so the wrapper rule does not fire.
-   Consequences: partly covered by the prompt rule on `confidence ≤ medium`, which the detector
-   `bundled_bump_unverified` enforces since the model ignored it (plex `install` / `high`, run 2971).
-10. **Unstable `affected_components` and risk.** `open` · 16.09.2026
-    Context: on unchanged signals the components and the risk estimate drift (§5).
-    Decision: candidate — Thinking Mode.
-    Consequences: measurable since 16.09 (equal `SignalsHash`, different verdict); the audit counts a flip only on the
-    same `ConfigHash`, and a change of risk or confidence alone belongs to this item.
-    Evidence: plex 4.1.1 on one `SignalsHash`: `high` in run 2971, `medium` in 2982 and 3037 — across a validator
-    change, so not attributable.
-11. **Discourse API of the HA forum as an agent tool.** `open` · 11.09.2026
-    Context: `community.home-assistant.io/search.json?q=` is free; not tested.
+9. **Upstream not on GitHub** (Plex). `open` · 11.09.2026 —
+   tracked in [#14](https://github.com/brusini/hass-update-agent/issues/14).
+10. **Unstable `affected_components` and risk.** `open` · 16.09.2026 —
+    tracked in [#19](https://github.com/brusini/hass-update-agent/issues/19).
+11. **Discourse API of the HA forum as an agent tool.** `open` · 11.09.2026 —
+    tracked in [#21](https://github.com/brusini/hass-update-agent/issues/21).
 12. **`release_notes_text` length off by escaping.** `closed` · 22.12.2026 — the 97 characters were the marker of the
     cut, added behind the limit, not escaping; the marker counts against the limit now, so a single release that is
     cut keeps it (WF2 `786ea132`).
@@ -318,21 +312,17 @@ Technical items: to check or fix, no owner decision needed (some name a step of 
     undone skip would never come back (`5c380080`, mock run 3853).
 22. **Slug from `entity_picture` was fragile.** `closed` · 26.09.2026 — the classify template also returns
     `[entity, slug]` from the device registry, `entity_picture` is the fallback (`cd0bd2c1`; mock run 3849).
-23. **Two HA calls where one would do.** `open` · 16.09.2026
-    Context: one template over `states.update` could return classes and attributes, removing the node-order and
-    Execute Once dependency behind the incident of 01.09 (§3). Optional refactor.
-24. **HACS `Slug` as `owner/repo`.** `postponed` · 16.09.2026
-    Context: taken from `release_url`, it would feed the untested branch of `Code: resolve repo` (item 8).
-    Decision: deferred until WF2 is worked on.
+23. **Two HA calls where one would do.** `open` · 16.09.2026 —
+    tracked in [#22](https://github.com/brusini/hass-update-agent/issues/22).
+24. **HACS `Slug` as `owner/repo`.** `postponed` · 16.09.2026 —
+    tracked in [#31](https://github.com/brusini/hass-update-agent/issues/31).
 25. **Raw Jinja in `HTTP POST: HA classify entities`.** `closed` · 22.12.2026 — accepted: the bodies stay plain JSON;
     `tests/contracts/lint.test.js` checks that both template calls (WF1, WF0) are no n8n expression.
 26. **Downgrades are not recognised.** `closed` · 22.12.2026 — a lower number is `unknown`, so it never takes the
     shortcut (WF1 `a39d6956`). No value for a step back: HA turns an update entity on only when the version is higher
     or not comparable, so a label fired only on hashes, dates with hyphens and prerelease suffixes.
-27. **Auto-updated add-ons are noise.** `open` · 16.09.2026
-    Context: 9 of 20 `hassio` entities update themselves; WF1 records `AutoUpdate`, and since 16.09 such add-ons are
-    excluded from auto-install.
-    Consequences: open whether the gate should skip them — they still cost a model call.
+27. **Auto-updated add-ons are noise.** `open` · 16.09.2026 —
+    tracked in [#30](https://github.com/brusini/hass-update-agent/issues/30).
 28. **Search guard fallback.** `closed` · 30.09.2026 — a call with `{}` (run 3877) now logs GitHub's 422 as an error
     with `results: null`, and the tool descriptions say it is rejected; not an empty list, which would read as
     "searched, nothing found" (`bbf0e7e3`, mock run 4402).
@@ -351,20 +341,15 @@ Technical items: to check or fix, no owner decision needed (some name a step of 
 34. **Official add-ons have no GitHub releases.** `closed` · 25.09.2026 — the `core_*` add-ons live in the
     `home-assistant/addons` monorepo, so each had `DataComplete = false` (Mosquitto 7.1.1 got `wait` for that alone);
     without a release the notes come from the add-on folder's `CHANGELOG.md` (`a306801e`, mock run 3758).
-35. **`_shortcut` has never been true.** `open` · 25.09.2026
-    Context: 12 of 12 log rows up to 25.09 (plex: one post-release issue; `core_*` add-ons: no release); `AutoAllowed`
-    was true once, in run 2971, before the strict matrix.
-    Consequences: phase 4 in its current form would never install anything (§7 item 38).
+35. **`_shortcut` has never been true.** `open` · 25.09.2026 —
+    tracked in [#15](https://github.com/brusini/hass-update-agent/issues/15).
 36. **`OR` in a search query escaped `repo:`.** `closed` · 25.09.2026 — run 3143 got 20 unrelated issues per query;
     queries go out as `is:issue repo:X (rest)`, which finds 8 issues where the old form found 25 057 (`c852a931`;
     live run 3748 stayed in `home-assistant/addons`).
 37. **Buttons under a `wait` verdict did nothing.** `closed` · 25.09.2026 — WF3 accepts `waiting` rows: the owner can
     override a `wait` (`ba8e0a06`, mock run 3756).
-39. **A stuck auto-update of n8n never reaches review.** `open` · 25.09.2026
-    Context: [`architecture.md`](architecture.md) §6 says a hanging auto-update ages out into Telegram, but n8n
-    releases almost daily and every new target restarts the 2-day version clock.
-    Consequences: theoretical so far — Supervisor installs n8n in steps of 5–6 days. Low priority; candidate: a
-    line-age exception for rows with `AutoUpdate = true`.
+39. **A stuck auto-update of n8n never reaches review.** `open` · 25.09.2026 —
+    tracked in [#30](https://github.com/brusini/hass-update-agent/issues/30).
 
 Items 40–45 were gathered on 26.09 from notes made in passing.
 
@@ -396,16 +381,7 @@ Items 40–45 were gathered on 26.09 from notes made in passing.
     Context: WF1 closes the row between the read and the compare-and-set write of WF2, WF3 or WF4.
     Evidence: checked by a mock only for WF4 (run 3324: nothing is sent) and WF3 (run 3041: the write matched no
     row).
-44. **Canary.** `postponed` · 30.09.2026
-    Context: re-run recorded cases through the real agent before a prompt, model, tool or validator change is
-    published (decided 16.09, deferred 17.09; not part of the audit).
-    Decision: postponed by the owner; prompt changes stay checked by one paid call (run 4403). A build in WF2 was
-    rejected by the adversarial senior: no regression so far would have been caught by it, its worst case is silent (a
-    production row routed to the canary branch), three cases have a known truth (none a `wait`), and recorded signals
-    go stale in about two weeks.
-    Consequences: the smallest version needs no n8n change — cases as files in git with the expected verdict and the
-    `signals` part hash, `test_workflow` with `Code: build signals` pinned and the agent live, two mismatches of two
-    make a finding; never 21:00–22:30 (the GitHub search limit is shared with the nightly run).
+44. **Canary.** `postponed` · 30.09.2026 — tracked in [#20](https://github.com/brusini/hass-update-agent/issues/20).
 45. **Exports of WF1 of 26.09 were assembled, not downloaded.** `closed` · 21.12.2026 — a full read of WF1 matches
     git: `normalize-export.js --check --public` is in sync on `4f387486`.
     Context: MCP returned the workflow inline, so the exports of `cd0bd2c1` and `5c380080` are the previous export plus
@@ -453,7 +429,7 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     buttons of the older card keep acting on the row, as under `waiting` (WF2 `786ea132`).
 61. **Dead code and stale comments.** `closed` · 22.12.2026 — the unused fields and the stale comments are gone (WF2
     `786ea132`, WF4 `b5d166f7`). Left: `Code: read addon info` (WF2 and WF4, one code) still passes `changelog` and
-    `version_latest`, which nobody reads.
+    `version_latest`, which nobody reads ([#31](https://github.com/brusini/hass-update-agent/issues/31)).
 62. **Core never got `install` while its notes were truncated.** `closed` · 29.09.2026 — found by the first audit:
     link-reference lines (~60% of a core patch) are dropped, core notes filtered to the loaded integrations, limit
     12 000 (`ace3f593`).
@@ -468,21 +444,17 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
 66. **Checkpoint of the audit.** `decided` · 27.09.2026
     Context: the adversarial senior advised starting the audit without the model; the owner kept the model (§6.10).
     Decision: after three production digests (1.10, 1.11, 1.12), if no new finding has led to a change, switch the
-    model off at `IF: cases found` and keep the facts digest.
+    model off at `IF: cases found` and keep the facts digest. The three digests have run: the decision is [#29](https://github.com/brusini/hass-update-agent/issues/29).
 67. **The add-on log after an install was not read.** `closed` · 29.09.2026 — the verify branch reads the log of the
     new container through the HA core proxy (Supervisor refuses role `default`), counts error lines by log format and
     shows new ones as ⚠️; `Status` and `VerifyResult` stay — advice, no rollback (`7df9c46f`; probe runs 4291,
     4292, 4297). Alternatives: §6.11.
-68. **The audit does not read the log check.** `open` · 29.09.2026
-    Context: `Code: build audit facts` (WF5) knows `Status` and `VerifyResult` only, not the `log:` value of `Error`.
-    Decision: candidate — case keys `log_check`, `log_new`, `log_repeated` with a legend entry and a tally; a prompt
-    note that the owner sees the ⚠️ before any «💥» press, so a press after a warning is not independent evidence; a
-    producer/consumer test in `tests/contracts/`. About three add-on installs a month: case reading. (architect)
-69. **Nginx Proxy Manager logs real errors every day.** `open` · 29.09.2026
-    Context: logrotate `unknown user 'npm'` every morning, and at a host start `nginx: [emerg] host not found in
-    upstream` for n8n until it is up (probe run 4297).
-    Decision: not a pipeline issue; the owner's step — the add-on's logrotate config, and whether the proxy host for
-    n8n should wait for it. They show as ⚠️ after an NPM install only if new inside the check window.
+68. **The audit does not read the log check.** `open` · 29.09.2026 —
+    tracked in [#23](https://github.com/brusini/hass-update-agent/issues/23).
+69. **Nginx Proxy Manager logs real errors every day.** `closed` · 23.12.2026 —
+    not a matter of the agent: the errors of the add-on's own log (logrotate `unknown user 'npm'`, `host not found in
+    upstream` at a host start) are for the installation to fix; they show as ⚠️ after an install only if new inside
+    the check window.
 70. **The core path of the release notes has not run live.** `closed` · 21.12.2026 — ran live from the first core row
     on: the model got the backward-incompatible changes of the target's minor from the blog post and the patch notes of
     the minor, filtered to the loaded integrations.
@@ -494,12 +466,8 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     loaded are named, not shown; three of the reasons cite the post (MQTT, Telegram bot, authentication). Every core
     verdict since carries the same parts (rows 3016, 3020, 3030 with a minor, 2991, 3003, 3023, 3033 patches only);
     row 3030 (2026.11.2 → 2026.12.1) leaves out 2026.11.3, a patch outside the target's minor.
-71. **Glances always loses `high`.** `open` · 30.09.2026
-    Context: its notes bump the bundled Glances (`Update glances to v4.5.7`) without a link to the upstream project, so
-    `upstream_repos` is empty and `bundled_bump_unverified` caps the confidence at `medium` (run 4322); one such line
-    anywhere in the skipped releases is enough.
-    Decision: correct by the rule; the cost is no auto-install for this add-on. Candidate: a static upstream for
-    add-ons whose notes never link it (`hassio-addons/app-glances` → `nicolargo/glances`).
+71. **Glances always loses `high`.** `open` · 30.09.2026 —
+    tracked in [#14](https://github.com/brusini/hass-update-agent/issues/14).
 72. **OS through the Installer — the next step after core.** `closed` · 05.11.2026 — built: WF4 installs `os`, and the
     owner reboots the host with «🔄 Reboot».
     Context: owner decision 30.09 — core now, OS next. The update does not reboot the host: Supervisor writes the image
@@ -523,11 +491,8 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     Evidence: probe run 9835 (an admin action of HA called through the Supervisor proxy reaches the Supervisor;
     `boot_timestamp` in microseconds; 18.4 installed by hand that day, 18.2 left in the other slot); mock runs
     9837–9839 (WF4) and 9840, 9841 (WF3). The first OS install with the press is the live test (18.5.rc1 out 03.11).
-73. **The core log after a core update is not read.** `open` · 30.09.2026
-    Context: the integration check sees only an integration that did not load at all; a custom integration whose
-    setup fails logs `ERROR (MainThread) [homeassistant.setup] Setup failed for custom integration …`.
-    Decision: candidate — the log check of item 67 for core rows: the core journal reads the same way
-    (`/api/hassio/core/logs`, probe run 4416), with the same start marker. (adversarial senior)
+73. **The core log after a core update is not read.** `open` · 30.09.2026 —
+    tracked in [#24](https://github.com/brusini/hass-update-agent/issues/24).
 74. **HACS through the Installer.** `closed` · 12.11.2026 — built: WF4 installs `hacs`, and the owner restarts HA
     with «🔄 Restart HA».
     Context: `update.install` works, but the entity shows the new version once the files are downloaded, an
@@ -551,11 +516,9 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     none for HACS itself; `supported_features` 23 on every HACS entity), 10773 (42 config entries through the
     Supervisor proxy, none failed), 10776 (the start of HA, 15:09:10 UTC after a restart; the code as a whole); mock
     runs 11458, 11459 (WF4) and 11460–11463 (WF3). The first HACS install with the press is the live test.
-75. **The Supervisor issue `no_current_backup` is not a pipeline check.** `open` · 30.09.2026
-    Context: `resolution/info` can report `no_current_backup` and suggest `create_full_backup`; the pipeline leaves
-    backups to HA (item 31).
-    Decision: not a pipeline issue; the owner's step — check that the automatic backups are full and recent. A core
-    install asks HA for a backup of its own either way.
+75. **The Supervisor issue `no_current_backup` is not a pipeline check.** `closed` · 23.12.2026 —
+    not a matter of the agent: backups are left to HA (item 31); whether the automatic
+    backups are full and recent is for each installation to check.
 76. **The WF3 export of 30.09 was assembled, not downloaded.** `closed` · 23.10.2026 — the export of 23.10 came as
     a file: against the assembled one only the key order and the new `Code: pick locale` differ.
     Context: as in item 45, the export is the local draft with the new `versionId`, the edits read back with
@@ -583,10 +546,8 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     the moment invisible parts usually change too; a part added while nothing visible changes stays the owner's to
     remember.
     Evidence: mock run 7408.
-79. **OS notes by board.** `open` · 21.10.2026
-    Context: the notes of an OS release are grouped by board (Raspberry Pi, Yellow, Green, OVA, generic x86-64, …).
-    Decision: candidate — with `system_hardware.board` known, `Code: build signals` keeps only the general part and
-    this board's section, as core notes are filtered to the loaded integrations.
+79. **OS notes by board.** `open` · 21.10.2026 —
+    tracked in [#25](https://github.com/brusini/hass-update-agent/issues/25).
 82. **The first live core install is untested.** `closed` · 05.11.2026 — core installed live twice: 2026.10.1 on
     16.10 (row 2984) and 2026.10.4 on 28.10 (row 3003), both `done` / `ok` with the integration check (`history_stats`
     missing on 28.10, for reference).
@@ -672,7 +633,7 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     - (11) nothing tests the alert path of a new instance → WF0 fires a synthetic error into Global Error Handler
       through an Execute Workflow Trigger.
     - (12) the silence alarm shows only in the HA UI → an optional push through a notify action; an external
-      heartbeat later, with item 72.
+      heartbeat later ([#28](https://github.com/brusini/hass-update-agent/issues/28)).
     - (13) the GitHub token expires after the default 30 days → the guide sets the longest expiry and lists
       `Bad credentials`; WF0 warns before the expiry.
     - (14) no README and LICENSE → both before the repository is public, Apache-2.0 (owner).
@@ -798,7 +759,7 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     Decision (owner, 18.11): the line takes an optional `Z` or `±hh:mm` after the time, and the offset is taken off the
     instant; a line without one is UTC as before. Not chosen now: reading PostgreSQL error lines (`… UTC [pid] FATAL:`),
     which would have shown the `no pg_hba.conf entry` lines of the migration window of TimescaleDB, transient there; and,
-    for later, a cheap model (Claude Haiku 5.5) that reads the masked log instead of per-format patterns.
+    for later, a cheap model (Claude Haiku 5.5) that reads the masked log instead of per-format patterns ([#26](https://github.com/brusini/hass-update-agent/issues/26)).
     Evidence: the TimescaleDB journal of 17.11, read again over SSH: `log: unparsed` before, `new=1 … | container
     started again` after (one restart after the database upgrade; no error after it, the add-on `started`); tests with
     `+01:00`, `+02:00`, `-05:00`, `+0530` and `Z` give the result of UTC; mock run 12762.
@@ -923,28 +884,12 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     stays).
 96. **The later patches of the installed minor were labelled as a skipped minor.** `closed` · 22.12.2026 — labelled
     `left out: bug fixes of the installed minor`, and named so in `release_notes_note` (WF2 `786ea132`).
-97. **A press while its row is analysed again.** `open` · 22.12.2026
-    Context: the gate reads a `waiting` or `awaiting_approval` row at the start of the run; an «Install» pressed on its
-    earlier card before the verdict is written makes it `approved`. The write then matches nothing (compare-and-set, as
-    meant), but the new card has gone out: it can say `wait` under a row that will be installed, and nothing tells the
-    owner. Reproduced locally in the review of the fixes of items 52–61.
-    Decision: candidate — read the row again before the card is sent and leave the card out when `Status` changed.
-    Consequences: a window of minutes a day; since item 60 it also covers `awaiting_approval` rows.
-98. **An approved row can wait without a word.** `open` · 22.12.2026
-    Context: WF4 leaves an approved row alone while its entity is `unavailable` or its read fails, and core waits behind
-    such a HACS row. WF1 closes a row only on an explicit `off`, on a newer version or as an orphan, so this can last,
-    and no message says so: a successful run of WF4 is not saved, and `_reason` with it.
-    Decision: candidate — one Telegram line when a row stays `approved` for more than a day inside the install window.
-99. **A verdict can run out of output tokens.** `open` · 22.12.2026
-    Context: on 16.12 a second instance got no verdict for HAOS 18.3 → 18.5: "The AI model returned an empty response
-    to the Structured Output Parser". The first answer of the model used all 8192 tokens of `Model: claude sonnet`.
-    The node sets no Thinking Mode, so n8n sends no `thinking`, and Claude Sonnet 5 then thinks by default, inside the
-    same limit; nothing was left for the answer.
-    Decision: wait (owner, 17.12); if it comes back, raise the limit to 16 000, which still needs no streaming.
-    Consequences: the row is analysed again on the next run, its card goes without buttons, and the third failure in a
-    row alerts (item 55). A change of the limit changes `ConfigHash` once.
-    Evidence: run 12337 there; the next evening the same row got a verdict. One failure in the 9 verdicts of that
-    instance so far; the largest answer on the first instance took 5601 tokens.
+97. **A press while its row is analysed again.** `open` · 22.12.2026 —
+    tracked in [#11](https://github.com/brusini/hass-update-agent/issues/11).
+98. **An approved row can wait without a word.** `open` · 22.12.2026 —
+    tracked in [#18](https://github.com/brusini/hass-update-agent/issues/18).
+99. **A verdict can run out of output tokens.** `open` · 22.12.2026 —
+    tracked in [#10](https://github.com/brusini/hass-update-agent/issues/10).
 
 ---
 

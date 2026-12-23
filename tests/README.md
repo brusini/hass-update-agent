@@ -114,7 +114,7 @@ r.failed;                         // the message of a Stop and Error node, or nu
 
 - **Every Code node has a test file.** `coverage.test.js` of each workflow lists its Code nodes and fails when one is
   missing from the list.
-- **A known gap is a `todo` test.** It is reported but doesn't fail the run. When the gap is fixed, remove `todo`.
+- **A known gap is a `todo` test.** It is reported but doesn't fail the run, and it names its GitHub issue. When the gap is fixed, remove `todo`.
 - **Model answers are fixtures.** No test calls a model or any other service.
 - **A change a contract sees updates the contract in the same commit**, for example a new `HassUpdates` status in the
   table of `statuses.test.js`.
