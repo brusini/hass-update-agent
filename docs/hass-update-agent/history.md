@@ -452,9 +452,9 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
 68. **The audit does not read the log check.** `open` · 29.09.2026 —
     tracked in [#23](https://github.com/brusini/hass-update-agent/issues/23).
 69. **Nginx Proxy Manager logs real errors every day.** `closed` · 23.12.2026 —
-    not a matter of the agent: the errors of the add-on's own log (logrotate `unknown user 'npm'`, `host not found in
-    upstream` at a host start) are for the installation to fix; they show as ⚠️ after an install only if new inside
-    the check window.
+    not an agent issue: the logrotate error `unknown user 'npm'` is fixed in the add-on itself (4.1.0 and later);
+    `host not found in upstream` comes from a proxy location that names the n8n container, which nginx resolves at its
+    start, before n8n is up: a matter of the proxy configuration, solved by resolving the name per request.
 70. **The core path of the release notes has not run live.** `closed` · 21.12.2026 — ran live from the first core row
     on: the model got the backward-incompatible changes of the target's minor from the blog post and the patch notes of
     the minor, filtered to the loaded integrations.
@@ -517,8 +517,8 @@ happen), 52–61 real but rare — fix when cheap. What was not pursued is §6.9
     Supervisor proxy, none failed), 10776 (the start of HA, 15:09:10 UTC after a restart; the code as a whole); mock
     runs 11458, 11459 (WF4) and 11460–11463 (WF3). The first HACS install with the press is the live test.
 75. **The Supervisor issue `no_current_backup` is not a pipeline check.** `closed` · 23.12.2026 —
-    not a matter of the agent: backups are left to HA (item 31); whether the automatic
-    backups are full and recent is for each installation to check.
+    not an agent issue, no change needed: `no_current_backup` is a false positive, as the Supervisor counts only
+    `full` backups and the automatic backups of HA are always `partial`; backups stay with HA (item 31).
 76. **The WF3 export of 30.09 was assembled, not downloaded.** `closed` · 23.10.2026 — the export of 23.10 came as
     a file: against the assembled one only the key order and the new `Code: pick locale` differ.
     Context: as in item 45, the export is the local draft with the new `versionId`, the edits read back with
