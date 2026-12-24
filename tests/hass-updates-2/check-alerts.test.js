@@ -10,7 +10,7 @@ const { WF, httpError } = require('./fixtures');
 
 const FEED = fs.readFileSync(path.join(__dirname, 'alerts.json'), 'utf8');
 const EVENING = '2026-12-11T20:30:00.000Z';   // the first run after the alert was published
-const UNKNOWN = '⚠️ Home Assistant security alerts could not be checked today.\n';
+const UNKNOWN = '⚠️ <b>Home Assistant security alerts could not be checked today</b>\n';
 
 const check = ({ version = '2026.12.1', components = ['mqtt'], feed = FEED, config, answer, now = EVENING } = {}) => runCode({
   workflow: WF, node: 'Code: check alerts', now,
@@ -85,23 +85,48 @@ test('a Core alert that is not about security is called an alert', async () => {
   assert.match((await check({ feed })).items[0].text, /^🔴 <b>Alert for Home Assistant 2026\.12\.1<\/b>\n/);
 });
 
-test('a feed that could not be read is said, never taken for no alert', async () => {
+// Never taken for "no alert": the message names the cause and what to do about it.
+test('no answer: the message says it can be temporary and where to look', async () => {
+  const feed = /^No answer from alerts\.home-assistant\.io: .*\n\nThis can be temporary\. If it comes again tomorrow, check the internet access of n8n and the address in HTTP GET: HA alerts in HASS Updates 2 · AI verdict\.$/;
+  const version = /^Home Assistant did not tell its version: .*\n\nThis can be temporary\. If it comes again tomorrow, check HTTP GET: HA config in HASS Updates 2 · AI verdict\.$/;
   const cases = [
-    [{ answer: httpError('getaddrinfo ENOTFOUND alerts.home-assistant.io') }, /alerts\.home-assistant\.io: .*ENOTFOUND/],
-    [{ feed: '<!DOCTYPE html><title>Down</title>' }, /unexpected answer/],
-    [{ feed: '{"message":"moved"}' }, /unexpected answer/],
-    [{ feed: '[]' }, /unexpected answer/],
-    [{ answer: {} }, /unexpected answer/],
-    [{ config: httpError('connect ECONNREFUSED') }, /The installed version could not be read: .*ECONNREFUSED/],
-    [{ config: { version: '2026.12.3' } }, /The installed version could not be read/],
+    [{ answer: httpError('getaddrinfo ENOTFOUND alerts.home-assistant.io') }, feed, /ENOTFOUND/],
+    [{ answer: {} }, feed, /no data/],
+    [{ feed: ' ' }, feed, /no data/],
+    [{ config: httpError('connect ECONNREFUSED') }, version, /ECONNREFUSED/],
+    [{ config: { version: '2026.12.3' } }, version, /no data/],
   ];
-  for (const [input, why] of cases) {
+  for (const [input, text, why] of cases) {
     const { items } = await check(input);
     assert.equal(items.length, 1, String(why));
-    assert.equal(items[0].state, 'unknown');
+    assert.deepEqual([items[0].state, items[0].cause], ['unknown', 'no_answer']);
     assert.ok(items[0].text.startsWith(UNKNOWN));
+    assert.match(items[0].text.slice(UNKNOWN.length), text);
     assert.match(items[0].text, why);
   }
+});
+
+test('the format of the feed changed: the message says so and which node needs the fix', async () => {
+  const real = JSON.parse(FEED);
+  const renamed = real.map(({ integrations, ...rest }) => ({ ...rest, components: integrations }));
+  const flat = real.map(e => ({ ...e, integrations: e.integrations.map(i => i.package) }));
+  const cases = [
+    ['<!DOCTYPE html><title>Moved</title>', 'it is no longer a JSON list'],
+    [{ alerts: real }, 'it is no longer a JSON list'],
+    [[], 'the list is empty'],
+    [renamed, 'no entry names an integration'],
+    [flat, 'no entry names an integration'],
+    [[null, 7, {}], 'no entry names an integration'],
+  ];
+  for (const [feed, why] of cases) {
+    const { items } = await check({ feed });
+    assert.deepEqual([items[0].state, items[0].cause], ['unknown', 'format'], why);
+    assert.equal(items[0].text, `${UNKNOWN}The format of alerts.home-assistant.io changed: ${why}.\n\n`
+      + 'This needs a fix: HASS Updates 2 · AI verdict → Code: check alerts. Until then no security alert is reported here; '
+      + 'read them at https://alerts.home-assistant.io');
+  }
+  // one good entry is enough: the others are judged as before
+  assert.deepEqual((await check({ version: '2026.12.3', feed: [...renamed.slice(1), real[0]] })).items, []);
 });
 
 test('broken entries do not hide a good one; texts are escaped, other links dropped, a long list is cut', async () => {

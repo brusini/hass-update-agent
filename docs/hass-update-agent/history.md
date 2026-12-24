@@ -266,7 +266,7 @@ Owner decisions. The open ones are issues with the label `decision` ([list](http
     the notes name them. The new texts are English: a catalogue key would change `Code: pick locale` in five workflows.
     Evidence: the feed had two Core security alerts since 2021 and no false one; strict wording matched 13 of 1141
     releases in 18 repositories; mock runs 45122 (alert and card line), 45123 (nothing to say), 45124 (feed down, OS
-    18.5 card).
+    18.5 card), 45165 (feed with a renamed field: the message asks for a fix).
 
 ---
 

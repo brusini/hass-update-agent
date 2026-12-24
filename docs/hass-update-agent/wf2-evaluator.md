@@ -61,8 +61,11 @@ at the installed Home Assistant Core, not at an update, so it depends on no row,
   `resolved_in_version`. Other integration alerts (a cloud service that shut down) and Supervisor alerts (it updates
   itself) stay out. It returns one item, or none when no alert applies:
   - `state: active` with the alerts and the message: title, fixed version, link;
-  - `state: unknown` when the feed did not answer, was not a list or was empty, or when the installed version could not
-    be read. The message then says that the check did not happen.
+  - `state: unknown` when the check did not happen; the message names the reason and what to do:
+    - `cause: no_answer`: the feed or Home Assistant did not answer. This can be temporary; when it comes again the
+      next day, the message names the node to check;
+    - `cause: format`: the feed is no longer a JSON list, is empty, or no entry names an integration. The message says
+      that `Code: check alerts` needs a fix and links the alerts to read until then.
 - `Telegram: security alert` sends the text as HTML to the owner chat (`HASS_UPDATES_CHAT_ID`) through Updates Bot, 3
   tries, and continues on error.
 - Nothing is stored: the message repeats every evening until the installed version carries the fix. An alert without a
