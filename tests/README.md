@@ -36,6 +36,7 @@ Some fixtures are recorded data, kept because n8n deletes executions after about
 - `hass-updates-2/replay-nginx-proxy-manager.js`: one full verdict run, the answer of the agent included.
 - `hass-updates-2/release-notes/`: GitHub and npm releases, an HA blog post and the list of HA components, as
   recorded.
+- `hass-updates-2/alerts.json`: the alert feed of Home Assistant with the alert fixed in Core 2026.12.2.
 - `hass-updates-4/logs.js`: add-on journal lines in the formats Home Assistant returns.
 - `hass-updates-5/hass-tables-2026-09-27.json`: the verdict log and the update table of one instance, for the audit.
 

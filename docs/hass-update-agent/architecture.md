@@ -456,7 +456,9 @@ language of `HASS_UPDATES_LOCALE` ([`locales/README.md`](../../locales/README.md
 [`wf2-evaluator.md`](wf2-evaluator.md) §8.
 
 - Bot: credential `Updates Bot`; chat `HASS_UPDATES_CHAT_ID` from the n8n environment. The same chat gets the
-  hardware reminder of WF2, without buttons ([`wf2-evaluator.md`](wf2-evaluator.md) §2).
+  hardware reminder and the security alert of WF2, without buttons ([`wf2-evaluator.md`](wf2-evaluator.md) §2).
+- A 🔒 line under the name says that an update fixes a security problem: an alert of Home Assistant that a core update
+  closes, or a security fix named in the release notes (§7 item 100 of [`history.md`](history.md)).
 - Buttons: ✅ / ⏭ / 😴 with the labels `button.install` / `button.skip` / `button.snooze7` («Install» / «Skip» /
   «+7 days» in English), `callback_data` `<row id>:install|skip|snooze7`. The doubled
   `=` in the expression was removed on 17.09; live run 3037 confirmed the data (`2925:install`).
@@ -504,6 +506,7 @@ language of `HASS_UPDATES_LOCALE` ([`locales/README.md`](../../locales/README.md
 | GitHub | credential `GitHub PAT`, Bearer Auth; fine-grained token, public repositories (WF5 reads `architecture.md` and `history.md` from `main` of the repository in `HASS_UPDATES_DOCS_REPO`, default `brusini/hass-update-agent`; a private one needs Contents: read). 5000 requests/hour, 30 searches/minute |
 | Claude | credential `Anthropic account` |
 | Telegram | credential `Updates Bot`; the owner's chat is `HASS_UPDATES_CHAT_ID` and the alert chat (the error group) `HASS_UPDATES_ALERT_CHAT_ID`, both in the environment of the n8n add-on; no chat id is written into a workflow (`tests/contracts/buttons.test.js`) |
+| Security alerts | `https://alerts.home-assistant.io/alerts.json`, public, no credential. WF2 compares it with the installed Home Assistant Core every evening and writes to the owner chat while an alert applies, or when the feed could not be read ([`wf2-evaluator.md`](wf2-evaluator.md) §2) |
 | Hardware note | `HASS_UPDATES_HARDWARE_NOTE` in the environment of the n8n add-on: the parts the Supervisor cannot see (HATs, adapters, network radios), read by WF2 into `system_hardware.not_visible_to_api`; what to write and when to update it — [`wf2-evaluator.md`](wf2-evaluator.md) §5, "The hardware note"; WF2 says in the owner chat when the hardware the Supervisor reports changes (§2 there) |
 | Error Workflow | Global Error Handler: assigned to WF1–WF5 |
 | Time zone | the time zone of n8n (`GENERIC_TIMEZONE`): schedules, the install window and `$now` follow it; no workflow pins its own (until 22.10 WF1–WF5 pinned one) |

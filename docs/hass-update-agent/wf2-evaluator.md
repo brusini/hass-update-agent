@@ -50,6 +50,31 @@ execution order v1 runs them top to bottom by canvas position, so the liveness b
 - Mock runs: 3890 (real `/rate_limit` 200 and real `getWebhookInfo`: webhook registered, no errors, no alert; the
   liveness branch ran first), 3892 (a broken webhook pinned: alert text built, the main chain continued).
 
+**Security alerts** ([`history.md`](history.md) §7 item 100). `HTTP GET: HA config` has two branches: the alert check
+first (two sticky notes keep `HTTP GET: HA alerts` above `HTTP GET: Supervisor os info`), then the evaluation. It looks
+at the installed Home Assistant Core, not at an update, so it depends on no row, aging period or verdict.
+
+- `HTTP GET: HA alerts` reads `https://alerts.home-assistant.io/alerts.json`, the feed behind the alerts of Home
+  Assistant itself, as text (n8n would turn the array into one item per alert); 15 s, 3 tries, continues on error.
+- `Code: check alerts` keeps an alert that names Core (`homeassistant`), and one whose title speaks of security and whose
+  integration is loaded here, when the installed version is in its range: from `affected_from_version`, below
+  `resolved_in_version`. Other integration alerts (a cloud service that shut down) and Supervisor alerts (it updates
+  itself) stay out. It returns one item, or none when no alert applies:
+  - `state: active` with the alerts and the message: title, fixed version, link;
+  - `state: unknown` when the check did not happen; the message names the reason and what to do:
+    - `cause: no_answer`: the feed or Home Assistant did not answer. This can be temporary; when it comes again the
+      next day, the message names the node to check;
+    - `cause: format`: the feed is no longer a JSON list, is empty, or no entry names an integration. The message says
+      that `Code: check alerts` needs a fix and links the alerts to read until then.
+- `Telegram: security alert` sends the text as HTML to the owner chat (`HASS_UPDATES_CHAT_ID`) through Updates Bot, 3
+  tries, and continues on error.
+- Nothing is stored: the message repeats every evening until the installed version carries the fix. An alert without a
+  fixed version has no such end: it goes out on the first two evenings, then once a week from its publication.
+- `Code: format telegram` reads the same item for a core card (§8).
+- Not covered: Home Assistant OS, add-ons and HACS have no feed with affected versions; their cards rely on the release
+  notes (§8). When GitHub is down the run stops before this branch, and the Global Error Handler alerts.
+- The texts are English, in the code, not in `Code: pick locale`.
+
 **Hardware reminder** ([`history.md`](history.md) §8 item 78). `HTTP GET: Supervisor network info` has two branches
 as well: `Code: check hardware` first (two sticky notes keep it above `Table: get all`), then the evaluation.
 
@@ -71,7 +96,9 @@ Trigger: daily evaluate (21:30; 08:30 until 22.09)
  ├─ first (liveness): HTTP POST: HA evaluator timestamp → HTTP GET: Telegram webhook info
  │        → Code: check webhook → Telegram: webhook alert → Skip: webhook alert sent
  └─ then: HTTP GET: GitHub rate limit
- → HTTP GET: HA config → HTTP GET: Supervisor os info → HTTP GET: Supervisor host info
+ → HTTP GET: HA config
+ ├─ first (security alerts): HTTP GET: HA alerts → Code: check alerts → Telegram: security alert
+ └─ then: HTTP GET: Supervisor os info → HTTP GET: Supervisor host info
  → HTTP GET: Supervisor hardware info → HTTP GET: Supervisor network info
  ├─ first (hardware): Code: check hardware → Telegram: hardware alert → Skip: hardware alert sent
  └─ then: Table: get all → Code: aging gate
@@ -523,6 +550,15 @@ shown as written.
 - First line: 🧩 and the name as `<code>` (monospace, set apart from the text; the « Update» suffix of
   `FriendlyName` dropped, `EntityId` when empty), then `InstalledVersion → TargetVersion` — owner decision 22.09
   (sample C of four sent to Telegram; plain bold merged with the text).
+- Under the name, when it applies, one line on security ([`history.md`](history.md) §7 item 100), in English, set in the
+  code. It changes neither the verdict nor the buttons, and the model does not get it:
+  - 🔒 "Closes a security alert: …" on a core card, when an alert that `Code: check alerts` found is fixed in a version
+    above the installed one and not above the target;
+  - 🔒 "Release notes name a security fix", with up to three CVE or GHSA ids, for every class, when
+    `release_notes_text` names an id or speaks of a security release, update, fix or vulnerability. The tag
+    `[SECURITY]` that bots put on library updates does not count;
+  - ⚠️ "Home Assistant security alerts could not be checked" on a core card, when the check did not happen.
+  No line means that nothing was found, not that the update fixes nothing.
 - Divider, then the verdict: ✅ `card.head.install` / ⏳ `card.head.wait` / ⛔ `card.head.invalid` (invalid verdict),
   confidence and risk in words (`card.confidence`, `card.risk`, `level.*`), `card.auto` when `autoAllowed`.
 - One line: class, delta; ages — `card.age.queue`, or `card.age.version` · `card.age.line` for a hotfix in an older

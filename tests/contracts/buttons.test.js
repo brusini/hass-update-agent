@@ -134,7 +134,7 @@ test('every message of the updates bot goes to the chat HASS Updates 3 accepts p
       checked++;
     }
   }
-  assert.equal(checked, 10);   // setup report, send verdict, send no verdict, hardware alert, press lost, test reply, send result, send done, send reboot, audit digest
+  assert.equal(checked, 11);   // setup report, send verdict, send no verdict, hardware alert, security alert, press lost, test reply, send result, send done, send reboot, audit digest
 });
 
 test('the webhook alert of HASS Updates 2 goes where the Global Error Handler sends, and the setup check tests that very node', () => {

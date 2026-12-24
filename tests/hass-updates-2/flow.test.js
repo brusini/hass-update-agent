@@ -9,6 +9,10 @@ const { runFlow } = require('../n8n-flow');
 const { WF, NOW, row: tableRow, haState, addonInfo, httpError, ghRelease, ghReleases, ghRepo, ghSearch,
   loopRow, agentOutput, verdict, supOs, supHost, supHardware, supNetwork } = require('./fixtures');
 
+// A feed whose only alert was fixed before the installed version.
+const ALERTS = { data: JSON.stringify([{ title: 'Security Bulletin', integrations: [{ package: 'homeassistant' }],
+  homeassistant: { resolved_in_version: '2021.1.2' } }]) };
+
 function start({ hardware = supHardware(), staticData = {}, over = {} } = {}) {
   const pins = {
     'Trigger: daily evaluate': [{}],
@@ -17,6 +21,8 @@ function start({ hardware = supHardware(), staticData = {}, over = {} } = {}) {
     'Telegram: webhook alert': [{ ok: true }],
     'HTTP GET: GitHub rate limit': [{ resources: { core: { limit: 5000, remaining: 4999, reset: 0 } } }],
     'HTTP GET: HA config': [{ version: '2026.10.4', components: [] }],
+    'HTTP GET: HA alerts': [ALERTS],
+    'Telegram: security alert': [{ ok: true }],
     'HTTP GET: Supervisor os info': [supOs()],
     'HTTP GET: Supervisor host info': [supHost()],
     'HTTP GET: Supervisor hardware info': [hardware],
@@ -57,6 +63,8 @@ test('HA, the Supervisor and Telegram down at the start: no branch stops the run
     'HTTP GET: Telegram webhook info': down('getaddrinfo ENOTFOUND api.telegram.org'),
     'Telegram: webhook alert': down('getaddrinfo ENOTFOUND api.telegram.org'),
     'HTTP GET: HA config': down(),
+    'HTTP GET: HA alerts': down('getaddrinfo ENOTFOUND alerts.home-assistant.io'),
+    'Telegram: security alert': down('getaddrinfo ENOTFOUND api.telegram.org'),
     'HTTP GET: Supervisor os info': down(),
     'HTTP GET: Supervisor host info': down(),
     'HTTP GET: Supervisor hardware info': down(),
@@ -65,6 +73,9 @@ test('HA, the Supervisor and Telegram down at the start: no branch stops the run
   assert.equal(r.failed, null);
   assert.match(r.output('Code: check webhook')[0].text, /getWebhookInfo failed: getaddrinfo ENOTFOUND/);
   assert.ok(r.ran('Telegram: webhook alert'));
+  // An alert check that did not happen is said.
+  assert.equal(r.output('Code: check alerts')[0].state, 'unknown');
+  assert.ok(r.ran('Telegram: security alert'));
   // Hardware that could not be read is no hardware change.
   assert.deepEqual(r.output('Code: check hardware'), []);
   assert.ok(!r.ran('Telegram: hardware alert'));
@@ -80,6 +91,23 @@ test('a hardware alert that Telegram does not take: the rows are still read', as
   assert.equal(r.failed, null);
   assert.ok(r.ran('Telegram: hardware alert'));
   assert.ok(r.ran('Table: get all'));
+});
+
+// The alert check only reports, and Code: format telegram reads its result: it runs before the rows, and its message
+// must not cost them their verdicts.
+test('a security alert goes out before the rows are read, whether Telegram takes it or not', async () => {
+  const feed = JSON.stringify([{ title: 'orjson vulnerabilities', integrations: [{ package: 'homeassistant' }],
+    homeassistant: { resolved_in_version: '2026.10.5' } }]);
+  for (const answer of [[{ ok: true }], down('Too Many Requests')]) {
+    const r = await start({ over: { 'HTTP GET: HA alerts': [{ data: feed }], 'Telegram: security alert': answer } });
+    assert.equal(r.failed, null);
+    assert.ok(r.ran('Telegram: security alert'));
+    assert.ok(r.order.indexOf('Telegram: security alert') < r.order.indexOf('HTTP GET: Supervisor os info'), r.order.join(' > '));
+    assert.ok(r.ran('Table: get all'));
+  }
+  const quiet = await start();
+  assert.ok(quiet.ran('Code: check alerts'));
+  assert.ok(!quiet.ran('Telegram: security alert'));
 });
 
 // One row from the table to the loop: the checks before the verdict and the GitHub chain, in their order.

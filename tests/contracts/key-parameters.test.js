@@ -212,6 +212,7 @@ const MESSAGES = {
   'HASS Updates 2 · AI verdict → Telegram: send no verdict': ['={{ $json._tg.text }}', 'HTML'],
   'HASS Updates 2 · AI verdict → Telegram: webhook alert': ['={{ $json.text }}', 'HTML'],
   'HASS Updates 2 · AI verdict → Telegram: hardware alert': ['={{ $json.text }}', 'HTML'],
+  'HASS Updates 2 · AI verdict → Telegram: security alert': ['={{ $json.text }}', 'HTML'],
   'HASS Updates 3 · Verdict buttons → Telegram: press lost': ["={{ $('Code: build reply').first().json.lostText }}", 'HTML'],
   'HASS Updates 3 · Verdict buttons → Telegram: test reply': ["={{ $('Code: pick locale').first().json._i18n.strings['setup.buttons.test'].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}", 'HTML'],
   'HASS Updates 4 · Install and verify → Telegram: send result': ['={{ $json.text }}', 'HTML'],

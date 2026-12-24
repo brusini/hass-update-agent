@@ -18,7 +18,7 @@ with the verdict and three buttons: **Install**, **Skip**, or **+7 days**. Nothi
 |---|---|
 | HASS Updates 0 · Setup check | Run by hand: creates the data tables and checks every setting, key and connection, with a fix for each gap. |
 | HASS Updates 1 · Poll HA | Every evening: records the pending updates of Home Assistant in a table. |
-| HASS Updates 2 · AI verdict | Every evening: for each update the agent has seen for about a week, reads the release notes, bug reports and the Home Assistant blog, weighs them against your system and hardware, and sends the verdict to Telegram. |
+| HASS Updates 2 · AI verdict | Every evening: for each update the agent has seen for about a week, reads the release notes, bug reports and the Home Assistant blog, weighs them against your system and hardware, and sends the verdict to Telegram. Also tells you when a published security alert affects your Home Assistant Core. |
 | HASS Updates 3 · Verdict buttons | Records your button presses; **Reboot** reboots the host for a new OS, **Restart HA** restarts Home Assistant for a HACS integration. |
 | HASS Updates 4 · Install and verify | Every 20 minutes during the day: installs what you approved, one update at a time, then checks the add-on's log or, for Home Assistant Core and OS, the loaded integrations, for a HACS integration the integrations that did not set up. A new OS waits for your **Reboot**, a HACS integration for your **Restart HA**. |
 | HASS Updates 5 · Monthly audit | On the first of each month: reviews last month's verdicts against what happened and sends a digest. |
