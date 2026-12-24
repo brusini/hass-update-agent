@@ -234,3 +234,53 @@ test('a quote in a source URL is escaped in the href, the link stays whole (hist
   const out = await format({ sources: ['https://github.com/hassio-addons/addon-glances/issues/7"><b>x'] });
   assert.ok(out._tg.text.includes('<a href="https://github.com/hassio-addons/addon-glances/issues/7&quot;&gt;&lt;b&gt;x">'), out._tg.text);
 });
+
+// ── The security line (issue #12) ──
+
+const ORJSON = { title: 'Update Home Assistant Core to address orjson vulnerabilities', security: true, fixed: '2026.12.2', integrations: [], url: null };
+const card = (over, notes, alerts) => runCode({
+  workflow: WF, node: 'Code: format telegram',
+  input: [{ ...over, _signals: signals({ update_class: over.UpdateClass, release_notes_text: notes }), _verdict: baseVerdict({ verdict: 'wait', autoAllowed: false }) }],
+  refs: { 'Table: get all': [], ...(alerts ? { 'Code: check alerts': alerts } : {}) },
+}).then(r => lines(r.items[0]));
+const core = (InstalledVersion, TargetVersion) => coreRow({ InstalledVersion, TargetVersion });
+const active = [{ state: 'active', installed: '2026.12.1', alerts: [ORJSON] }];
+
+test('core 2026.12.1 → 2026.12.2: the card names the alert it closes, right under the name, a "wait" too', async () => {
+  const out = await card(core('2026.12.1', '2026.12.2'), 'Bump orjson', active);
+  assert.equal(out[1], '🔒 Closes a security alert: Update Home Assistant Core to address orjson vulnerabilities');
+  assert.equal(out[2], '━━━━━━━━━━━━━━━━━━━━');
+  assert.ok(out[3].startsWith('⏳ <b>WAIT</b>'));
+});
+
+test('a later target carries the fix too; a target before it does not', async () => {
+  assert.match((await card(core('2026.9.4', '2026.12.3'), null, active))[1], /^🔒 Closes a security alert/);
+  assert.equal((await card(core('2026.11.3', '2026.12.1'), null, active))[1], '━━━━━━━━━━━━━━━━━━━━');
+  const noFix = [{ state: 'active', alerts: [{ ...ORJSON, fixed: null }] }];
+  assert.equal((await card(core('2026.12.1', '2026.12.2'), null, noFix))[1], '━━━━━━━━━━━━━━━━━━━━');
+});
+
+test('core with alerts not checked: the card says so; no alert: no line', async () => {
+  const unknown = '⚠️ Home Assistant security alerts could not be checked';
+  assert.equal((await card(core('2026.12.1', '2026.12.2'), null, [{ state: 'unknown', alerts: [] }]))[1], unknown);
+  assert.equal((await card(core('2026.12.1', '2026.12.2'), null, null))[1], unknown, 'the check did not run');
+  assert.equal((await card(core('2026.12.1', '2026.12.2'), null, []))[1], '━━━━━━━━━━━━━━━━━━━━');
+  assert.equal((await card(row(), null, [{ state: 'unknown', alerts: [] }]))[1], '━━━━━━━━━━━━━━━━━━━━', 'other classes have no feed');
+});
+
+test('release notes that name a security fix mark the card of every class', async () => {
+  const os = row({ EntityId: 'update.home_assistant_operating_system_update', UpdateClass: 'os', InstalledVersion: '18.4', TargetVersion: '18.5' });
+  assert.equal((await card(os, 'Home Assistant OS 18.5 is a **Raspberry Pi only** security release … the fix for CVE-2026-98432, a use-after-free'))[1],
+    '🔒 Release notes name a security fix: CVE-2026-98432');
+  assert.equal((await card(os, 'Home Assistant OS 18.4 is a bugfix and security release'))[1], '🔒 Release notes name a security fix');
+  assert.equal((await card(row(), 'Do not follow symlinks (GHSA-74w8-9vgx-wqxg)'))[1], '🔒 Release notes name a security fix: GHSA-74w8-9vgx-wqxg');
+  assert.match((await card(hacsRow(), 'CVE-2026-10001 CVE-2026-10002 cve-2026-10002 CVE-2026-10003 CVE-2026-10004'))[1],
+    /: CVE-2026-10001, CVE-2026-10002, CVE-2026-10003, …$/);
+  assert.match((await card(core('2026.12.2', '2026.12.3'), 'Fixes a vulnerability in the login page', []))[1], /^🔒 Release notes/);
+});
+
+test('a bot tag, a security camera or plain notes are no security fix', async () => {
+  for (const notes of ['Update dependency aiohttp to v3.13.3 [SECURITY]', 'Add support for security cameras', 'Security panel: new icons', '', null]) {
+    assert.equal((await card(row(), notes))[1], '━━━━━━━━━━━━━━━━━━━━', String(notes));
+  }
+});

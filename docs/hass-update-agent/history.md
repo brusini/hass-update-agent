@@ -253,6 +253,20 @@ Owner decisions. The open ones are issues with the label `decision` ([list](http
     Not chosen: a setting in `env_vars_list` (typed by hand, wrong after a forgotten update); a release with a tag for
     every row of §9 (a step outside the repository for every change); only the date of §9 (lost when not written
     down).
+100. **Security releases.** `decided` · 24.12.2026
+    Context: Core 2026.12.2 fixed critical orjson vulnerabilities; its card said `wait` for good reasons and did not say
+    what waiting costs ([#12](https://github.com/brusini/hass-update-agent/issues/12)).
+    Decision (owner): say it, change no verdict. WF2 compares the installed Core with the alert feed of Home Assistant
+    every evening and writes until the fix is installed; a card has a 🔒 line for an alert it closes or a security fix
+    named in its release notes. The aging period, the prompt and the signals stay.
+    Not chosen: GitHub advisories (for Core published 4 to 384 days after the fixing release; none for 2026.12.2, none
+    in the OS and Supervisor repositories); skipping the aging period (a crash of 2026.12.2 on a Raspberry Pi 5 was
+    reported a day after the alert); a prompt rule or a signal for the model (the 2026.12.2 verdict would be the same).
+    Consequences: no feed names affected versions of the OS, add-ons or HACS; their fixes show on the card only when
+    the notes name them. The new texts are English: a catalogue key would change `Code: pick locale` in five workflows.
+    Evidence: the feed had two Core security alerts since 2021 and no false one; strict wording matched 13 of 1141
+    releases in 18 repositories; mock runs 45122 (alert and card line), 45123 (nothing to say), 45124 (feed down, OS
+    18.5 card).
 
 ---
 

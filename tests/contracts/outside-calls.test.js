@@ -50,6 +50,7 @@ const CALLS = {
   'HASS Updates 2 · AI verdict → HTTP GET: Supervisor hardware info': 'GET http://supervisor/hardware/info',
   'HASS Updates 2 · AI verdict → HTTP GET: Supervisor network info': 'GET http://supervisor/network/info',
   'HASS Updates 2 · AI verdict → HTTP GET: HA config': 'GET http://supervisor/core/api/config',
+  'HASS Updates 2 · AI verdict → HTTP GET: HA alerts': 'GET https://alerts.home-assistant.io/alerts.json · 15 s',
   'HASS Updates 2 · AI verdict → HTTP GET: HA read entity': 'GET http://supervisor/core/api/states/{EntityId}',
   'HASS Updates 2 · AI verdict → HTTP POST: HA evaluator timestamp': 'POST http://supervisor/core/api/services/input_datetime/set_datetime',
   'HASS Updates 3 · Verdict buttons → HTTP POST: Telegram remove buttons': 'POST https://api.telegram.org/bot<bot token>/editMessageReplyMarkup',

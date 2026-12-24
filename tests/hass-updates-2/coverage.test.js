@@ -23,6 +23,7 @@ const COVERED = {
   'Code: check verdict log': 'note-log-failure.test.js',
   'Code: check webhook': 'check-webhook.test.js',
   'Code: check hardware': 'check-hardware.test.js',
+  'Code: check alerts': 'check-alerts.test.js',
 };
 const EXCLUDED = new Set();
 

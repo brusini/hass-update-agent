@@ -553,7 +553,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// ── WF2 · Code: format telegram ──────────────────────────────────────────────\n// A notification, not a report. Verdict, identity and one decisive sentence are\n// always visible; reasons and manual steps go into an expandable blockquote,\n// which Telegram folds client-side — no callback, no second request.\n// The texts come from Code: pick locale (locales/*.json): t() fills a text, h()\n// escapes the values for HTML; the texts themselves carry no markup. The labels\n// of the verdict buttons are set here (_tg.buttons → Telegram: send verdict);\n// HASS Updates 3 · Verdict buttons → Code: build reply draws the same ones\n// (tests/contracts/buttons.test.js). Under a class the Installer does not handle\n// the first button says «By hand»: Telegram: send verdict always draws three,\n// and the press answers where to install it (owner, 05.11; history §8 item 72).\n// A verdict that was not obtained goes without buttons (IF: verdict valid →\n// Telegram: send no verdict): HASS Updates 3 acts on no button of a row that has\n// no verdict (history §8 item 55).\n// A core verdict also names the HACS updates still waiting (history §8 item 88).\n\nconst TG_LIMIT = 3900;\n\nfunction esc(s) {\n  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n}\n// Inside an attribute the quote ends the value: a URL with a quote in it broke the message (history §8 item 58).\nconst escAttr = (s) => esc(s).replace(/\"/g, '&quot;');\nconst L = $('Code: pick locale').first().json._i18n;\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\nconst h = (key, vars = {}) => t(key, Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, esc(v)])));\n// The Code node has no URL class: the host is read with a pattern.\nconst hostOf = (u) => {\n  const m = /^[a-z][a-z0-9+.-]*:\\/\\/(?:[^@/?#\\s]*@)?([^/?#:\\s]+)/i.exec(String(u));\n  return m ? m[1].toLowerCase() : null;\n};\nfunction linkLabel(url) {\n  const i = String(url).match(/\\/(?:issues|pull)\\/(\\d+)/);\n  if (i) {\n    const r = String(url).match(/github\\.com\\/[\\w.-]+\\/([\\w.-]+)/);\n    return (r ? r[1] + ' ' : '') + '#' + i[1];\n  }\n  const t = String(url).match(/\\/releases\\/tag\\/(.+)$/);\n  if (t) return 'release ' + t[1];\n  const host = hostOf(url);\n  return host ? host.replace(/^www\\./, '') : 'link';\n}\nconst clip = (s, n) => { s = String(s ?? '').replace(/\\s+/g, ' ').trim();\n  return s.length > n ? s.slice(0, n - 1) + '…' : s; };\n\nconst row = $json;\nconst v   = row._verdict || {};\nconst s   = row._signals || {};\n\nconst head = v._valid === false\n  ? `⛔ <b>${h('card.head.invalid')}</b>`\n  : (v.verdict === 'install' ? `✅ <b>${h('card.head.install')}</b>` : `⏳ <b>${h('card.head.wait')}</b>`);\n\n// Name first, set apart as monospace (owner decision 22.09, sample C): plain bold\n// merged with the text. HA names every update entity '<name> Update'; the suffix says nothing.\nconst name = String(row.FriendlyName || '').replace(/\\s+update$/i, '').trim() || row.EntityId;\n\nconst top = [];\ntop.push(`🧩 <code>${esc(name)}</code>  ·  ${esc(row.InstalledVersion)} → <b>${esc(row.TargetVersion)}</b>`);\ntop.push('━━━━━━━━━━━━━━━━━━━━');\n// Confidence and risk are enum values (Code: validate verdict); anything else is shown as is.\nconst LEVEL = {\n  confidence: { high: t('level.confidence.high'), medium: t('level.confidence.medium'), low: t('level.confidence.low') },\n  risk:       { high: t('level.risk.high'),       medium: t('level.risk.medium'),       low: t('level.risk.low') },\n};\nconst level = (kind, x) => LEVEL[kind][x] ?? String(x ?? '');\ntop.push(`${head}  ·  ${h('card.confidence', { level: level('confidence', v.confidence) })}  ·  ` +\n  `${h('card.risk', { level: level('risk', v.risk) })}${v.autoAllowed ? `  ·  <i>${h('card.auto')}</i>` : ''}`);\n\nconst bits = [s.update_class || row.UpdateClass, s.semver_delta || '?'];\nif (s.version_age_days != null && s.age_days != null && s.version_age_days !== s.age_days) {\n  bits.push(t('card.age.version', { days: s.version_age_days }), t('card.age.line', { days: s.age_days }));\n} else if (s.age_days != null) {\n  bits.push(t('card.age.queue', { days: s.age_days }));\n}\nif (s.release_age_days != null)    bits.push(t('card.age.release', { days: s.release_age_days }));\nif (s.post_release_issues != null) bits.push(`issues ${s.post_release_issues}`);\nif (bits.length) top.push(esc(bits.join(' · ')));\n\n// What the validator filled in is a code (Code: validate verdict), worded here.\nconst blocker = v._fallback === 'no_verdict' ? t('fallback.no_verdict', { reason: v._fallbackReason ?? '' })\n  : v._fallback === 'no_blocker' ? t('fallback.no_blocker') : v.blocker;\nif (blocker) { top.push(''); top.push(esc(blocker)); }\nif ((v.affected_components || []).length) {\n  top.push(''); top.push(h('card.affected', { components: v.affected_components.join(', ') }));\n}\nif ((v._adjusted || []).length) {\n  top.push(''); top.push(`⚠️ ${esc(v._adjusted.join('; '))}`);\n}\nif ((v._offDomain || []).length) {\n  const hosts = [...new Set(v._offDomain.map(u => {\n    const host = hostOf(u);\n    return host ? host.replace(/^www\\./, '') : String(u);\n  }))];\n  top.push(''); top.push(`🌐 ${h('card.foreign_sources', { hosts: hosts.join(', ') })}`);\n}\n\n// Under a core verdict, the HACS updates still waiting in the table (owner, 13.11; history §8 item 88): an\n// integration from HACS may need its update to run on the new core, as Sonoff LAN 3.13.3 did for core 2026.11.\n// Approved, they are installed before core (HASS Updates 4 · Install and verify → Code: plan run). The rows come\n// from Table: get all, which every run reads whole; one per entity, the newest.\nconst PENDING = ['discovered', 'waiting', 'awaiting_approval', 'approved', 'installing', 'verifying', 'awaiting_reboot'];\nif (String(row.UpdateClass || s.update_class || '').toLowerCase() === 'core') {\n  const latest = new Map();\n  for (const r of $('Table: get all').all().map(i => i.json || {})) {\n    if (String(r.UpdateClass || '').toLowerCase() !== 'hacs') continue;\n    if (!PENDING.includes(String(r.Status || '').toLowerCase())) continue;\n    const seen = latest.get(r.EntityId);\n    if (!seen || Number(r.id) > Number(seen.id)) latest.set(r.EntityId, r);\n  }\n  const pending = [...latest.values()].sort((a, b) => a.id - b.id).map(r =>\n    `${String(r.FriendlyName || '').replace(/\\s+update$/i, '').trim() || r.EntityId} ${r.InstalledVersion} → ${r.TargetVersion}`);\n  if (pending.length) {\n    top.push(''); top.push(`⚠️ ${h('card.hacs_pending', { list: clip(pending.join(', '), 400) })}`);\n  }\n}\n\n// The model folds the issues it dismissed into one last reason that starts with\n// \"Dismissed:\" (the verdict prompt); the card names that marker in its language.\nconst dismissed = x => String(x ?? '').replace(/^\\s*Dismissed:/, () => t('card.dismissed'));\nconst d = [];\nif ((v.reasons || []).length) {\n  d.push(`<b>${h('card.why')}</b>`);\n  v.reasons.forEach(x => d.push(`• ${esc(clip(dismissed(x), 400))}`));\n}\nif ((v.manual_steps || []).length) {\n  if (d.length) d.push('');\n  d.push(`<b>${h('card.manual')}</b>`);\n  v.manual_steps.forEach(x => d.push(`• ${esc(clip(x, 300))}`));\n}\nconst details = d.length ? ['', `<blockquote expandable>${d.join('\\n')}</blockquote>`] : [];\n\nconst srcs = (v.sources || []).length\n  ? ['', v.sources.slice(0, 5).map(u => `<a href=\"${escAttr(u)}\">${esc(linkLabel(u))}</a>`).join(' · ')]\n  : [];\n\n// If even the collapsed message is too long, drop blocks whole — never cut\n// mid-tag, Telegram rejects broken markup outright.\nconst tiers = [[...top, ...details, ...srcs], [...top, ...srcs], [...top]];\nconst picked = tiers.find(t => t.join('\\n').length <= TG_LIMIT) || tiers[tiers.length - 1];\n\nlet text = picked.join('\\n');\nif (picked !== tiers[0]) text += `\\n\\n<i>${h('card.shortened')}</i>`;\n// Last resort: a hard cut, but never through the middle of an HTML entity or tag.\nif (text.length > 4096) {\n  text = text.slice(0, 4080).replace(/&[#a-z0-9]*$/i, '').replace(/<[^>]*$/, '') + '\\n<i>…</i>';\n}\n\n// The same list as INSTALL_CLASSES of HASS Updates 4 · Install and verify → Code:\n// plan run (tests/contracts/classes.test.js).\nconst INSTALL_CLASSES = ['addon', 'core', 'os', 'hacs'];\nconst installable = INSTALL_CLASSES.includes(String(row.UpdateClass || s.update_class || '').toLowerCase());\nconst buttons = { install: installable ? `✅ ${t('button.install')}` : `🖐 ${t('button.by_hand')}`,\n  skip: `⏭ ${t('button.skip')}`, snooze7: `😴 ${t('button.snooze7')}` };\n\nreturn { json: { ...row, _tg: { text, length: text.length, buttons } } };"
+        "jsCode": "// ── WF2 · Code: format telegram ──────────────────────────────────────────────\n// A notification, not a report. Verdict, identity and one decisive sentence are\n// always visible; reasons and manual steps go into an expandable blockquote,\n// which Telegram folds client-side — no callback, no second request.\n// The texts come from Code: pick locale (locales/*.json): t() fills a text, h()\n// escapes the values for HTML; the texts themselves carry no markup. The labels\n// of the verdict buttons are set here (_tg.buttons → Telegram: send verdict);\n// HASS Updates 3 · Verdict buttons → Code: build reply draws the same ones\n// (tests/contracts/buttons.test.js). Under a class the Installer does not handle\n// the first button says «By hand»: Telegram: send verdict always draws three,\n// and the press answers where to install it (owner, 05.11; history §8 item 72).\n// A verdict that was not obtained goes without buttons (IF: verdict valid →\n// Telegram: send no verdict): HASS Updates 3 acts on no button of a row that has\n// no verdict (history §8 item 55).\n// A core verdict also names the HACS updates still waiting (history §8 item 88).\n// Under the name, a line when the update fixes a security problem (issue #12), in English, set here.\n\nconst TG_LIMIT = 3900;\n\nfunction esc(s) {\n  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n}\n// Inside an attribute the quote ends the value: a URL with a quote in it broke the message (history §8 item 58).\nconst escAttr = (s) => esc(s).replace(/\"/g, '&quot;');\nconst L = $('Code: pick locale').first().json._i18n;\nconst t = (key, vars = {}) => L.strings[key].replace(/\\{([a-z_][a-z0-9_]*)\\}/g, (m, k) => (k in vars ? String(vars[k]) : m));\nconst h = (key, vars = {}) => t(key, Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, esc(v)])));\n// The Code node has no URL class: the host is read with a pattern.\nconst hostOf = (u) => {\n  const m = /^[a-z][a-z0-9+.-]*:\\/\\/(?:[^@/?#\\s]*@)?([^/?#:\\s]+)/i.exec(String(u));\n  return m ? m[1].toLowerCase() : null;\n};\nfunction linkLabel(url) {\n  const i = String(url).match(/\\/(?:issues|pull)\\/(\\d+)/);\n  if (i) {\n    const r = String(url).match(/github\\.com\\/[\\w.-]+\\/([\\w.-]+)/);\n    return (r ? r[1] + ' ' : '') + '#' + i[1];\n  }\n  const t = String(url).match(/\\/releases\\/tag\\/(.+)$/);\n  if (t) return 'release ' + t[1];\n  const host = hostOf(url);\n  return host ? host.replace(/^www\\./, '') : 'link';\n}\nconst clip = (s, n) => { s = String(s ?? '').replace(/\\s+/g, ' ').trim();\n  return s.length > n ? s.slice(0, n - 1) + '…' : s; };\n\nconst row = $json;\nconst v   = row._verdict || {};\nconst s   = row._signals || {};\n\nconst head = v._valid === false\n  ? `⛔ <b>${h('card.head.invalid')}</b>`\n  : (v.verdict === 'install' ? `✅ <b>${h('card.head.install')}</b>` : `⏳ <b>${h('card.head.wait')}</b>`);\n\n// Name first, set apart as monospace (owner decision 22.09, sample C): plain bold\n// merged with the text. HA names every update entity '<name> Update'; the suffix says nothing.\nconst name = String(row.FriendlyName || '').replace(/\\s+update$/i, '').trim() || row.EntityId;\n\n// ── Does this update fix a security problem? (issue #12) ──\n// Core: the alert that Code: check alerts found for the installed version, when the target carries its fix. Every\n// class: the release notes, when they name a CVE or GHSA id or speak of a security release, update or fix. The bot\n// tag [SECURITY] of an updated library is not such a word. No line means nothing was found, not that there is no\n// fix; for core a check that did not happen is said. The verdict and the aging do not depend on it.\nconst SECURITY_ID = /\\bCVE-\\d{4}-\\d{4,}\\b|\\bGHSA(?:-[a-z0-9]{4}){3}\\b/gi;\nconst SECURITY_WORDS = /\\bsecurity (?:release|update|fix(?:es)?|patch(?:es)?|advisor(?:y|ies)|issues?|vulnerabilit(?:y|ies)|hotfix)\\b|\\bvulnerabilit(?:y|ies)\\b/i;\nconst versionNumbers = (x) => (String(x || '').match(/\\d+/g) || []).map(Number);\nfunction cmpVersion(a, b) {\n  const x = versionNumbers(a), y = versionNumbers(b);\n  for (let i = 0; i < Math.max(x.length, y.length); i++) {\n    const diff = (x[i] || 0) - (y[i] || 0);\n    if (diff) return diff;\n  }\n  return 0;\n}\nfunction securityLines() {\n  const out = [];\n  if (String(row.UpdateClass || s.update_class || '').toLowerCase() === 'core') {\n    let found = null;   // null: the check did not run\n    try { found = $('Code: check alerts').all().map(i => i.json || {}); } catch (e) { /* unknown */ }\n    if (!found || found.some(x => x.state === 'unknown')) {\n      out.push('⚠️ Home Assistant security alerts could not be checked');\n    } else {\n      const closed = found.flatMap(x => x.alerts || []).filter(a => a.fixed\n        && cmpVersion(a.fixed, row.InstalledVersion) > 0 && cmpVersion(a.fixed, row.TargetVersion) <= 0);\n      closed.slice(0, 3).forEach(a => out.push(`🔒 Closes ${a.security ? 'a security alert' : 'an alert'}: ${esc(a.title)}`));\n      if (closed.length) return out;\n    }\n  }\n  const notes = String(s.release_notes_text || '');\n  const ids = [...new Set((notes.match(SECURITY_ID) || []).map(x => x.replace(/^(?:cve|ghsa)/i, m => m.toUpperCase())))];\n  if (ids.length || SECURITY_WORDS.test(notes)) {\n    out.push(`🔒 Release notes name a security fix${ids.length ? ': ' + esc(ids.slice(0, 3).join(', ')) + (ids.length > 3 ? ', …' : '') : ''}`);\n  }\n  return out;\n}\n\nconst top = [];\ntop.push(`🧩 <code>${esc(name)}</code>  ·  ${esc(row.InstalledVersion)} → <b>${esc(row.TargetVersion)}</b>`);\ntop.push(...securityLines());\ntop.push('━━━━━━━━━━━━━━━━━━━━');\n// Confidence and risk are enum values (Code: validate verdict); anything else is shown as is.\nconst LEVEL = {\n  confidence: { high: t('level.confidence.high'), medium: t('level.confidence.medium'), low: t('level.confidence.low') },\n  risk:       { high: t('level.risk.high'),       medium: t('level.risk.medium'),       low: t('level.risk.low') },\n};\nconst level = (kind, x) => LEVEL[kind][x] ?? String(x ?? '');\ntop.push(`${head}  ·  ${h('card.confidence', { level: level('confidence', v.confidence) })}  ·  ` +\n  `${h('card.risk', { level: level('risk', v.risk) })}${v.autoAllowed ? `  ·  <i>${h('card.auto')}</i>` : ''}`);\n\nconst bits = [s.update_class || row.UpdateClass, s.semver_delta || '?'];\nif (s.version_age_days != null && s.age_days != null && s.version_age_days !== s.age_days) {\n  bits.push(t('card.age.version', { days: s.version_age_days }), t('card.age.line', { days: s.age_days }));\n} else if (s.age_days != null) {\n  bits.push(t('card.age.queue', { days: s.age_days }));\n}\nif (s.release_age_days != null)    bits.push(t('card.age.release', { days: s.release_age_days }));\nif (s.post_release_issues != null) bits.push(`issues ${s.post_release_issues}`);\nif (bits.length) top.push(esc(bits.join(' · ')));\n\n// What the validator filled in is a code (Code: validate verdict), worded here.\nconst blocker = v._fallback === 'no_verdict' ? t('fallback.no_verdict', { reason: v._fallbackReason ?? '' })\n  : v._fallback === 'no_blocker' ? t('fallback.no_blocker') : v.blocker;\nif (blocker) { top.push(''); top.push(esc(blocker)); }\nif ((v.affected_components || []).length) {\n  top.push(''); top.push(h('card.affected', { components: v.affected_components.join(', ') }));\n}\nif ((v._adjusted || []).length) {\n  top.push(''); top.push(`⚠️ ${esc(v._adjusted.join('; '))}`);\n}\nif ((v._offDomain || []).length) {\n  const hosts = [...new Set(v._offDomain.map(u => {\n    const host = hostOf(u);\n    return host ? host.replace(/^www\\./, '') : String(u);\n  }))];\n  top.push(''); top.push(`🌐 ${h('card.foreign_sources', { hosts: hosts.join(', ') })}`);\n}\n\n// Under a core verdict, the HACS updates still waiting in the table (owner, 13.11; history §8 item 88): an\n// integration from HACS may need its update to run on the new core, as Sonoff LAN 3.13.3 did for core 2026.11.\n// Approved, they are installed before core (HASS Updates 4 · Install and verify → Code: plan run). The rows come\n// from Table: get all, which every run reads whole; one per entity, the newest.\nconst PENDING = ['discovered', 'waiting', 'awaiting_approval', 'approved', 'installing', 'verifying', 'awaiting_reboot'];\nif (String(row.UpdateClass || s.update_class || '').toLowerCase() === 'core') {\n  const latest = new Map();\n  for (const r of $('Table: get all').all().map(i => i.json || {})) {\n    if (String(r.UpdateClass || '').toLowerCase() !== 'hacs') continue;\n    if (!PENDING.includes(String(r.Status || '').toLowerCase())) continue;\n    const seen = latest.get(r.EntityId);\n    if (!seen || Number(r.id) > Number(seen.id)) latest.set(r.EntityId, r);\n  }\n  const pending = [...latest.values()].sort((a, b) => a.id - b.id).map(r =>\n    `${String(r.FriendlyName || '').replace(/\\s+update$/i, '').trim() || r.EntityId} ${r.InstalledVersion} → ${r.TargetVersion}`);\n  if (pending.length) {\n    top.push(''); top.push(`⚠️ ${h('card.hacs_pending', { list: clip(pending.join(', '), 400) })}`);\n  }\n}\n\n// The model folds the issues it dismissed into one last reason that starts with\n// \"Dismissed:\" (the verdict prompt); the card names that marker in its language.\nconst dismissed = x => String(x ?? '').replace(/^\\s*Dismissed:/, () => t('card.dismissed'));\nconst d = [];\nif ((v.reasons || []).length) {\n  d.push(`<b>${h('card.why')}</b>`);\n  v.reasons.forEach(x => d.push(`• ${esc(clip(dismissed(x), 400))}`));\n}\nif ((v.manual_steps || []).length) {\n  if (d.length) d.push('');\n  d.push(`<b>${h('card.manual')}</b>`);\n  v.manual_steps.forEach(x => d.push(`• ${esc(clip(x, 300))}`));\n}\nconst details = d.length ? ['', `<blockquote expandable>${d.join('\\n')}</blockquote>`] : [];\n\nconst srcs = (v.sources || []).length\n  ? ['', v.sources.slice(0, 5).map(u => `<a href=\"${escAttr(u)}\">${esc(linkLabel(u))}</a>`).join(' · ')]\n  : [];\n\n// If even the collapsed message is too long, drop blocks whole — never cut\n// mid-tag, Telegram rejects broken markup outright.\nconst tiers = [[...top, ...details, ...srcs], [...top, ...srcs], [...top]];\nconst picked = tiers.find(t => t.join('\\n').length <= TG_LIMIT) || tiers[tiers.length - 1];\n\nlet text = picked.join('\\n');\nif (picked !== tiers[0]) text += `\\n\\n<i>${h('card.shortened')}</i>`;\n// Last resort: a hard cut, but never through the middle of an HTML entity or tag.\nif (text.length > 4096) {\n  text = text.slice(0, 4080).replace(/&[#a-z0-9]*$/i, '').replace(/<[^>]*$/, '') + '\\n<i>…</i>';\n}\n\n// The same list as INSTALL_CLASSES of HASS Updates 4 · Install and verify → Code:\n// plan run (tests/contracts/classes.test.js).\nconst INSTALL_CLASSES = ['addon', 'core', 'os', 'hacs'];\nconst installable = INSTALL_CLASSES.includes(String(row.UpdateClass || s.update_class || '').toLowerCase());\nconst buttons = { install: installable ? `✅ ${t('button.install')}` : `🖐 ${t('button.by_hand')}`,\n  skip: `⏭ ${t('button.skip')}`, snooze7: `😴 ${t('button.snooze7')}` };\n\nreturn { json: { ...row, _tg: { text, length: text.length, buttons } } };"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -2239,6 +2239,103 @@
           "name": "Updates Bot"
         }
       }
+    },
+    {
+      "id": "0e5dece6-87cc-4852-b3c7-c2b72146adfd",
+      "name": "HTTP GET: HA alerts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -576,
+        -144
+      ],
+      "parameters": {
+        "url": "https://alerts.home-assistant.io/alerts.json",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "cea3cf98-053d-457d-b956-621729e06101",
+      "name": "Sticky Note6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -624,
+        -448
+      ],
+      "parameters": {
+        "content": "Keep node \"HTTP GET: HA alerts\" higher than node \"HTTP GET: Supervisor os info\": branches run top to bottom, and \"Code: format telegram\" reads the result of the alert check",
+        "height": 80,
+        "width": 352
+      }
+    },
+    {
+      "id": "2eaa5d75-b800-4fb9-b8e3-de287e37f363",
+      "name": "Sticky Note7",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -624,
+        128
+      ],
+      "parameters": {
+        "content": "Keep node \"HTTP GET: Supervisor os info\" lower than node \"HTTP GET: HA alerts\"",
+        "height": 80,
+        "width": 352
+      }
+    },
+    {
+      "id": "e5bf0e82-feef-4099-88aa-74a8bd674a87",
+      "name": "Code: check alerts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -352,
+        -144
+      ],
+      "parameters": {
+        "jsCode": "// ── WF2 · Code: check alerts ─────────────────────────────────────────────────\n// Is the installed Home Assistant Core affected by a published alert? The feed of\n// alerts.home-assistant.io names the affected and the fixed versions (issue #12).\n// An alert counts when it is about Core itself, or when its title speaks of security\n// and its integration is loaded here. Other integration alerts (a cloud that shut\n// down) and Supervisor alerts (it updates itself) stay out.\n// No state is kept: the message repeats every evening until the installed version\n// carries the fix. An alert without a fixed version has no such end, so it repeats\n// weekly, counted from the day it was published.\n// Returns one item when there is something to say: state \"active\", or \"unknown\" when\n// the feed or the installed version could not be read — never silence for a check\n// that did not happen. Code: format telegram reads the same item for a core card.\n// The texts are English here, not in Code: pick locale.\n\nconst DAY = 86400000;\nconst SECURITY = /\\bsecurity\\b|vulnerabilit|\\bCVE-\\d|\\bGHSA-|\\bexploit/i;\nconst MAX_SHOWN = 5;\n\nconst html = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst clip = (s, n) => { s = String(s ?? '').replace(/\\s+/g, ' ').trim();\n  return s.length > n ? s.slice(0, n - 1) + '…' : s; };\nconst nums = (v) => (String(v || '').match(/\\d+/g) || []).map(Number);\nfunction cmpVersion(a, b) {\n  const x = nums(a), y = nums(b);\n  for (let i = 0; i < Math.max(x.length, y.length); i++) {\n    const d = (x[i] || 0) - (y[i] || 0);\n    if (d) return d;\n  }\n  return 0;\n}\n\nconst read = (name) => { try { return $(name).first().json || {}; } catch (e) { return {}; } };\nconst reason = (j) => clip(j.error ? (j.error.message || j.error.description || j.error) : 'unexpected answer', 150);\n\nfunction unknown(why) {\n  console.log(`Check alerts: unknown, ${why}`);\n  return [{ json: { state: 'unknown', alerts: [],\n    text: `⚠️ Home Assistant security alerts could not be checked today.\\n${html(why)}` } }];\n}\n\nconst conf = read('HTTP GET: HA config');\nif (!nums(conf.version).length || !Array.isArray(conf.components)) {\n  return unknown(`The installed version could not be read: ${reason(conf)}`);\n}\nconst installed = String(conf.version);\nconst loaded = new Set(conf.components.map(c => String(c).split('.')[0]));\n\nconst answer = read('HTTP GET: HA alerts');\nlet feed = null;\ntry { feed = JSON.parse(answer.data); } catch (e) { /* not JSON: feed stays null */ }\n// The feed has never been empty: an empty one is a broken one.\nif (!Array.isArray(feed) || !feed.length) return unknown(`alerts.home-assistant.io: ${reason(answer)}`);\n\nconst alerts = [];\nfor (const a of feed) {\n  if (!a || typeof a !== 'object') continue;\n  const packages = (Array.isArray(a.integrations) ? a.integrations : []).map(i => i && i.package).filter(Boolean);\n  const core = packages.includes('homeassistant');\n  const security = SECURITY.test(String(a.title || ''));\n  const versions = a.homeassistant && typeof a.homeassistant === 'object' ? a.homeassistant : null;\n  if (!core && (a.supervisor && !versions)) continue;\n  const affected = packages.filter(p => p !== 'homeassistant' && loaded.has(p));\n  if (!core && !(security && affected.length)) continue;\n\n  const fixed = versions && versions.resolved_in_version ? String(versions.resolved_in_version) : null;\n  const from = versions && versions.affected_from_version ? String(versions.affected_from_version) : null;\n  if (fixed && cmpVersion(installed, fixed) >= 0) continue;\n  if (from && cmpVersion(installed, from) < 0) continue;\n  if (!fixed) {\n    const age = Math.floor((Date.now() - Date.parse(a.created)) / DAY);\n    if (Number.isFinite(age) && age >= 2 && age % 7 !== 0) continue;   // the first two evenings, then weekly\n  }\n  alerts.push({\n    title: clip(a.title || a.id || 'untitled alert', 200),\n    security, fixed,\n    integrations: core ? [] : affected,\n    url: /^https:\\/\\/\\S+$/.test(String(a.alert_url || '')) ? String(a.alert_url) : null,\n  });\n}\nif (!alerts.length) {\n  console.log(`Check alerts: none of ${feed.length} for ${installed}`);\n  return [];\n}\n\nconst head = `🔴 <b>${alerts.some(a => a.security) ? 'Security alert' : 'Alert'} for Home Assistant ${html(installed)}</b>`;\nconst blocks = alerts.slice(0, MAX_SHOWN).map(a => [\n  html(a.title),\n  ...(a.integrations.length ? [`Integration: ${html(a.integrations.join(', '))}`] : []),\n  `${a.fixed ? `Fixed in ${html(a.fixed)}` : 'No fixed version named'}${a.url ? ` · <a href=\"${html(a.url)}\">details</a>` : ''}`,\n].join('\\n'));\nif (alerts.length > MAX_SHOWN) blocks.push(`… and ${alerts.length - MAX_SHOWN} more`);\n\nconsole.log(`Check alerts: ${alerts.length} active for ${installed}: ${alerts.map(a => a.title).join('; ')}`);\nreturn [{ json: { state: 'active', installed, alerts, text: [head, blocks.join('\\n\\n')].join('\\n') } }];\n"
+      }
+    },
+    {
+      "id": "c215395c-bc46-4f46-88e4-39bb2931ce02",
+      "name": "Telegram: security alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -128,
+        -144
+      ],
+      "parameters": {
+        "chatId": "={{ $env.HASS_UPDATES_CHAT_ID }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Updates Bot"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -2823,6 +2920,11 @@
             "node": "HTTP GET: Supervisor os info",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "HTTP GET: HA alerts",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -2884,6 +2986,28 @@
           }
         ]
       ]
+    },
+    "HTTP GET: HA alerts": {
+      "main": [
+        [
+          {
+            "node": "Code: check alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: check alerts": {
+      "main": [
+        [
+          {
+            "node": "Telegram: security alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
@@ -2892,7 +3016,7 @@
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "versionId": "786ea132-83b8-408d-a097-b785bf0fef35",
+  "versionId": "94339258-b662-4110-869e-b58f3d4db26b",
   "meta": null,
   "nodeGroups": [],
   "tags": []
